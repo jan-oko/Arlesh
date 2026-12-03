@@ -14,7 +14,7 @@ const identity = (over: Record<string, unknown> = {}) => ({
 })
 
 /** An attached session with an Arlesh server, and a fake that answers `arlesh_agents`. */
-function session(on: On, agents: AgentInfo[], stored: Record<string, unknown> = {}, pause: () => Answer = () => ok(identity({ standing: 'paused' })), opts: { unattached?: boolean } = {}) {
+function session(on: On, agents: AgentInfo[], stored: Record<string, unknown> = {}, pause: () => Answer = () => ok(identity({ standing: 'paused' })), opts: { unattached?: boolean; claim?: string; onFetch?: (url: string) => void } = {}) {
   const calls: Call[] = []
   if (opts.unattached !== true) stored['agent:s1'] ??= { token: 'agent-token' }
   const intercept: { answer?: (args: Record<string, unknown>) => Answer | undefined } = {}
@@ -30,10 +30,14 @@ function session(on: On, agents: AgentInfo[], stored: Record<string, unknown> = 
           throw new Error('no such file')
         })(),
   )
-  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('process.run', (_, e) =>
+    opts.claim !== undefined && JSON.stringify(e).includes('ARLESH_CLAIM')
+      ? { value: { exitCode: 0, stdout: `${opts.claim}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      : { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } },
+  )
   on('http.fetch', (_, e) =>
-    e.url.includes('/agents/pin')
-      ? opts.unattached === true
+    (opts.onFetch?.(e.url), e.url.includes('/agents/pin'))
+      ? opts.unattached === true && opts.claim === undefined
         ? { value: { status: 500, ok: false, headers: {}, text: 'no' } }
         : { value: { status: 200, ok: true, headers: {}, text: '{"pin":"1234"}' } }
       : { value: { status: 200, ok: true, headers: {}, text: '{}' } },
@@ -503,7 +507,7 @@ test('a refused attach call is not retried: the attach is the way back in', asyn
 })
 
 test('a token the server refuses falls back to the PIN door, and the new token is kept', async ($, on) => {
-  const { calls, stored, intercept } = session(on, [])
+  const { calls, stored, intercept } = session(on, [], {}, undefined, { claim: 'project:ARL' })
   refusesFirst(on, 1)
   await attach($)
   intercept.answer = (args) =>
@@ -827,16 +831,24 @@ test('with no stored token the mod never attaches by itself at a spawn: the mark
   expect(attaches(calls)).toEqual([])
 })
 
-const noProcess = { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+test('a token the server refuses with no ARLESH_CLAIM is not replaced by a PIN attach', async ($, on) => {
+  const { calls, stored, intercept } = session(on, [])
+  refusesFirst(on, 1)
+  await attach($)
+  intercept.answer = (args) =>
+    args['operation'] === 'attach' && args['token'] !== undefined
+      ? { value: { content: [], isError: true, structuredContent: { kind: 'not_permitted', message: 'that agent token is not valid: attach again with a PIN' } } }
+      : undefined
+
+  await $.tool.call({ tool: 'mcp__arlesh__arlesh_snapshot', operation: 'load' })
+
+  expect(attaches(calls).filter((call) => call.args['pin'] !== undefined)).toEqual([])
+  expect(stored['agent:s1']).toBeUndefined()
+})
 
 test('a session with no ARLESH_CLAIM and no stored token is left unattached and asks the door for nothing', async ($, on) => {
-  const { calls } = session(on, [], {}, undefined, { unattached: true })
   const fetched: string[] = []
-  on('http.fetch', (_, e) => {
-    fetched.push(e.url)
-    return { value: { status: 200, ok: true, headers: {}, text: '{"pin":"1234"}' } }
-  })
-  on('process.run', () => ({ value: noProcess }))
+  const { calls } = session(on, [], {}, undefined, { unattached: true, onFetch: (url) => fetched.push(url) })
 
   const started = await $.classic.SessionStart({ source: 'startup' })
 
@@ -846,13 +858,7 @@ test('a session with no ARLESH_CLAIM and no stored token is left unattached and 
 })
 
 test('a session with ARLESH_CLAIM attaches by PIN and claims it', async ($, on) => {
-  const { calls } = session(on, [], {}, undefined, { unattached: true })
-  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '{"pin":"1234"}' } }))
-  on('process.run', (_, e) =>
-    JSON.stringify(e).includes('ARLESH_CLAIM')
-      ? { value: { ...noProcess, exitCode: 0, stdout: 'project:ARL\n' } }
-      : { value: noProcess },
-  )
+  const { calls } = session(on, [], {}, undefined, { unattached: true, claim: 'project:ARL' })
 
   await $.classic.SessionStart({ source: 'startup' })
 
