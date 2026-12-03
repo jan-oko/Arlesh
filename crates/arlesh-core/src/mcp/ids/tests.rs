@@ -47,16 +47,19 @@ fn a_derived_row_keeps_its_own_uuid() {
 }
 
 #[test]
-fn every_short_id_is_a_prefix_of_three_or_more_that_no_other_node_shares() {
+fn every_short_id_is_three_or_more_digits_that_no_other_node_matches() {
     let names = board();
 
     for node in &names.nodes {
         assert!(node.short_id.len() >= SHORTEST, "{}", node.short_id);
-        assert!(node.hex.starts_with(&node.short_id));
+        // The board's ids are time-ordered, so they are named from the end.
+        assert!(node.hex.ends_with(&node.short_id));
         let sharing = names
             .nodes
             .iter()
-            .filter(|other| other.hex.starts_with(&node.short_id))
+            .filter(|other| {
+                other.hex.starts_with(&node.short_id) || other.hex.ends_with(&node.short_id)
+            })
             .count();
         assert_eq!(sharing, 1, "{} is unique", node.short_id);
     }
@@ -113,7 +116,7 @@ fn a_short_id_a_longer_prefix_and_the_full_id_all_resolve() {
 
     for text in [
         search.short_id.clone(),
-        search.hex[..(search.short_id.len() + 1).min(search.hex.len())].to_string(),
+        search.hex[search.hex.len().saturating_sub(search.short_id.len() + 1)..].to_string(),
         search.id.clone(),
         search.id.to_uppercase(),
     ] {
@@ -308,8 +311,8 @@ fn a_time_ordered_short_id_lengthens_until_no_other_suffix_shares_it() {
         named(&v7("01a23d9b3c07", "000000007388"), NodeTable::Task, 2),
     ]);
 
-    assert_eq!(short_of(&names, 1), "d057388");
-    assert_eq!(short_of(&names, 2), "0007388");
+    assert_eq!(short_of(&names, 1), "57388");
+    assert_eq!(short_of(&names, 2), "07388");
 }
 
 #[test]
