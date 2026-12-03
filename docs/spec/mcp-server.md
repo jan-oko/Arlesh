@@ -199,6 +199,25 @@ is not a string `invalid_request`, and in-process callers (no session) are refus
 `invalid_request`. The instructions on `initialize` stay the session's; the `arlesh_agents`
 description says how a subagent uses its sub-token.
 
+**Leftover agents** (2026-12-03, Task `01a`; the rules are in [Agents](agents.md#attaching)).
+Settled while building:
+
+- A PIN attach for a session id that already has a top-level Agent is that Agent again (oldest
+  first, if a session came to have two). When that Agent holds a Claim and the attach names a
+  different `subtree`, the attach **replaces** the Claim, as `claim` does, or answers
+  `claim_refused` beside the Agent when another Agent's active Claim overlaps; the Agent and its
+  token are kept either way.
+- A session id alone never makes a session an Agent: the PIN is redeemed (counted, spent, locked
+  out after five wrong ones) before the session id is looked at, and a token attach never reads it.
+  Whoever holds a valid PIN could make any Agent anyway, so taking over the session's own adds no
+  power.
+- A Claim-less top-level Agent unseen for 7 days is removed (on attach, and when Settings lists
+  the Agents). `last_seen_at` is written by an attach and by any call of the session, at most every
+  30 minutes. It is not replicated (see the replication rules), so the write adds no change.
+- `finish_child` looks for the child under every top-level Agent that shares the caller's session
+  id, so a child left under an earlier Agent of the same session is no longer reported "already
+  gone" and kept: that was why two children of one session were never removed, once the session
+  had been given a second Agent.
 
 ## Tools
 

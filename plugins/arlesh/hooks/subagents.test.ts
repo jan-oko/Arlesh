@@ -826,3 +826,36 @@ test('with no stored token the mod never attaches by itself at a spawn: the mark
   expect(spawns[0]).toEqual({ description: 'Fix CI', prompt: 'go' })
   expect(attaches(calls)).toEqual([])
 })
+
+const noProcess = { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+
+test('a session with no ARLESH_CLAIM and no stored token is left unattached and asks the door for nothing', async ($, on) => {
+  const { calls } = session(on, [], {}, undefined, { unattached: true })
+  const fetched: string[] = []
+  on('http.fetch', (_, e) => {
+    fetched.push(e.url)
+    return { value: { status: 200, ok: true, headers: {}, text: '{"pin":"1234"}' } }
+  })
+  on('process.run', () => ({ value: noProcess }))
+
+  const started = await $.classic.SessionStart({ source: 'startup' })
+
+  expect(fetched.filter((url) => url.includes('/agents/pin'))).toEqual([])
+  expect(calls.filter((call) => call.args['operation'] === 'attach')).toEqual([])
+  expect((started.additionalContext ?? []).join('\n')).toContain('ARLESH_CLAIM')
+})
+
+test('a session with ARLESH_CLAIM attaches by PIN and claims it', async ($, on) => {
+  const { calls } = session(on, [], {}, undefined, { unattached: true })
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '{"pin":"1234"}' } }))
+  on('process.run', (_, e) =>
+    JSON.stringify(e).includes('ARLESH_CLAIM')
+      ? { value: { ...noProcess, exitCode: 0, stdout: 'project:ARL\n' } }
+      : { value: noProcess },
+  )
+
+  await $.classic.SessionStart({ source: 'startup' })
+
+  const attach = calls.find((call) => call.args['operation'] === 'attach')
+  expect(attach?.args).toMatchObject({ pin: '1234', subtree: { node_type: 'project', node_id: 'ARL' } })
+})

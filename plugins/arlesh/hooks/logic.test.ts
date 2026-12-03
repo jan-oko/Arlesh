@@ -355,6 +355,13 @@ test('the context block says whether the session is attached and how a claim wor
   expect(waiting).toContain('arlesh_agents.attach')
 })
 
+test('a failed re-attach after an earlier attach says the agent still stands and sends nobody for a new PIN', () => {
+  const said = contextBlock({ kind: 'unattached', reason: 'attaching failed', earlier: 'arl-ab12' })
+  expect(said).toContain('attached earlier as arl-ab12')
+  expect(said).toContain('do not ask for a new PIN')
+  expect(said).not.toContain('is not attached')
+})
+
 test('a review raised with raise_review is a wait to watch, read as the server answers it', () => {
   const reviewed = {
     full_id: '24a2ff72-dada',
