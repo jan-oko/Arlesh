@@ -69,13 +69,18 @@ impl Board {
     }
 
     async fn attach(&self, name: &str, account: &str, now: &str) -> Attached {
+        self.attach_in(&format!("session-{name}"), name, account, now)
+            .await
+    }
+
+    async fn attach_in(&self, session: &str, name: &str, account: &str, now: &str) -> Attached {
         let pin = self.pin(now).await;
         attach(
             &self.factory,
             at(now),
             AttachRequest {
                 credential: Credential::Pin(pin),
-                session_uuid: format!("session-{name}"),
+                session_uuid: session.to_owned(),
                 name: Some(name.to_owned()),
                 account: Some(account.to_owned()),
             },
@@ -243,11 +248,170 @@ async fn a_token_nobody_issued_is_refused() {
 async fn two_agents_asking_for_one_name_get_two_names() {
     let board = board().await;
 
-    let first = board.attach("writer", "work", NOW).await;
-    let second = board.attach("writer", "work", NOW).await;
+    let first = board.attach_in("session-a", "writer", "work", NOW).await;
+    let second = board.attach_in("session-b", "writer", "work", NOW).await;
 
     assert_eq!(first.agent.name, "writer");
     assert_eq!(second.agent.name, "writer-2");
+}
+
+#[tokio::test]
+async fn a_second_pin_attach_of_the_same_session_is_the_same_agent_with_a_new_token() {
+    let board = board().await;
+    let first = board.attach_in("session-a", "writer", "work", NOW).await;
+
+    let again = board
+        .attach_in("session-a", "other-name", "other", "2026-11-07T11:00:00")
+        .await;
+
+    assert_eq!(again.agent.id, first.agent.id);
+    assert_eq!(again.agent.name, "writer");
+    assert!(again.token.is_some());
+    assert_ne!(again.token, first.token);
+    let old = attach(
+        &board.factory,
+        at(NOW),
+        AttachRequest {
+            credential: Credential::Token(first.token.unwrap()),
+            session_uuid: "session-a".to_owned(),
+            name: None,
+            account: None,
+        },
+    )
+    .await;
+    assert!(matches!(old, Err(AgentError::TokenInvalid)));
+    let mut db = board.db().await;
+    assert_eq!(db.agents().all().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_session_id_alone_does_not_become_an_agent() {
+    let board = board().await;
+    board.attach_in("session-a", "writer", "work", NOW).await;
+
+    let outcome = attach(
+        &board.factory,
+        at(NOW),
+        AttachRequest {
+            credential: Credential::Pin("00000000".to_owned()),
+            session_uuid: "session-a".to_owned(),
+            name: None,
+            account: None,
+        },
+    )
+    .await;
+
+    assert!(matches!(outcome, Err(AgentError::PinInvalid)));
+}
+
+#[tokio::test]
+async fn an_agent_that_holds_a_claim_is_kept_when_its_session_attaches_again() {
+    let board = board().await;
+    let first = board.attach_in("session-a", "writer", "work", NOW).await;
+    board
+        .claim(first.agent.id, node(NodeTable::Goal, 10), NOW)
+        .await
+        .unwrap();
+
+    let again = board
+        .attach_in("session-a", "writer", "work", "2026-11-07T11:00:00")
+        .await;
+
+    assert_eq!(again.agent.id, first.agent.id);
+    assert!(again.agent.claim.is_some());
+}
+
+#[tokio::test]
+async fn a_claimless_agent_unseen_for_seven_days_is_removed_and_one_holding_a_claim_is_not() {
+    let board = board().await;
+    let idle = board.attach_in("session-idle", "idle", "work", NOW).await;
+    let holder = board
+        .attach_in("session-holder", "holder", "work", NOW)
+        .await;
+    board
+        .claim(holder.agent.id, node(NodeTable::Goal, 10), NOW)
+        .await
+        .unwrap();
+    board
+        .act(holder.agent.id, AgentAction::Pause)
+        .await
+        .unwrap();
+
+    let mut db = board.db().await;
+    let before = expire_unseen(&mut db, at("2026-11-14T09:59:59"))
+        .await
+        .unwrap();
+    let after = expire_unseen(&mut db, at("2026-11-14T10:00:00"))
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    assert_eq!((before, after), (0, 1));
+    let mut db = board.db().await;
+    assert!(db.agents().get(idle.agent.id).await.unwrap().is_none());
+    assert!(db.agents().get(holder.agent.id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn activity_keeps_a_claimless_agent_from_expiring() {
+    let board = board().await;
+    let agent = board.attach("alive", "work", NOW).await.agent.id;
+    let mut db = board.db().await;
+    note_activity(&mut db, agent, at("2026-11-12T10:00:00"))
+        .await
+        .unwrap();
+
+    let removed = expire_unseen(&mut db, at("2026-11-14T10:00:00"))
+        .await
+        .unwrap();
+
+    assert_eq!(removed, 0);
+}
+
+#[tokio::test]
+async fn an_agent_with_a_child_holding_a_claim_is_kept() {
+    let board = board().await;
+    let parent = board.attach("parent", "work", NOW).await.agent.id;
+    let mut db = board.db().await;
+    let (child, _) = register_child(&mut db, parent, "kid", "client-1", at(NOW))
+        .await
+        .unwrap();
+    db.agents()
+        .set_claim(child.id, node(NodeTable::Task, 100), NOW)
+        .await
+        .unwrap();
+
+    let removed = expire_unseen(&mut db, at("2026-12-31T10:00:00"))
+        .await
+        .unwrap();
+
+    assert_eq!(removed, 0);
+}
+
+#[tokio::test]
+async fn a_child_is_finished_through_another_agent_of_the_same_session() {
+    let board = board().await;
+    let first = board.attach_in("session-a", "writer", "work", NOW).await;
+    let mut db = board.db().await;
+    register_child(&mut db, first.agent.id, "kid", "client-1", at(NOW))
+        .await
+        .unwrap();
+    // A second Agent of the same session, as an older attach by PIN could leave behind.
+    let second = db
+        .agents()
+        .insert("writer-2", "work", "session-a", "digest", NOW)
+        .await
+        .unwrap();
+
+    let finished = finish_child(&mut db, second, "client-1").await.unwrap();
+
+    assert!(finished.removed);
+    assert!(db
+        .agents()
+        .child_by_client(first.agent.id, "client-1")
+        .await
+        .unwrap()
+        .is_none());
 }
 
 #[tokio::test]

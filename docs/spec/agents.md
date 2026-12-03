@@ -23,7 +23,10 @@ refuses with `not_permitted`, naming the way in. `arlesh_agents.attach(session_i
 name?, account?, subtree?)`:
 
 - With a **PIN** it makes a new Agent and answers its **agent token**, once. The token is a
-  stored digest; keep it.
+  stored digest; keep it. A session (`session_id`) that **already has a top-level Agent** becomes
+  that Agent again instead (2026-12-03, Task `01a`): same id and name, a **fresh token** answered
+  (the old one stops working; `name` and `account` are ignored), never a `name-2`. A `subtree` named
+  with it is claimed as `claim` claims. The PIN is still required and spent.
 - With the agent **token** it brings the same Agent back, with its Claim, under a new session id
   (a restarted server, `claude --resume`).
 - `subtree` claims in the same call. A refused claim does not lose the token: the answer carries
@@ -49,6 +52,16 @@ arlesh mod uses it to attach unprompted.
 session and the attach tool and nothing else, issued with `arlesh-server connect-token` (issuing
 replaces the old one). Device tokens do not work on `/mcp`. The desktop's own endpoint is loopback
 and needs none.
+
+**Leftover Agents** (2026-12-03, Task `01a`). Nothing removed a top-level Agent, so the ones that
+never claimed piled up. The server now removes a top-level Agent that **holds no Claim** (active or
+paused) and was **not seen for 7 days**, and never one with a child that holds a Claim. The removal
+is `service::expire_unseen`, the rule `agents/rules/expiry.rs`, and it deletes the row as
+Settings → Remove does (children go with it), so the list and the events follow. It runs on every
+attach and whenever Settings → Agents is listed, on the server and in the desktop's local mode
+alike, so no timer is needed. *Seen* is `last_seen_at`: set by an attach, and by any call the
+session makes (written at most every 30 minutes per session), so a long-lived attached session is
+never taken for a leftover.
 
 ## Claims
 

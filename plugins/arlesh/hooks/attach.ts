@@ -187,7 +187,12 @@ export type Standing =
       agentId?: number
       automatic: boolean
     }
-  | { kind: 'unattached'; reason: string }
+  | {
+      kind: 'unattached'
+      reason: string
+      /** The agent this process attached as before, when it did: re-attaching just now failed, it did not go away. */
+      earlier?: string
+    }
 
 /**
  * The short block added to the session-start context: that the session tracks work on Arlesh, whether
@@ -197,11 +202,19 @@ export function contextBlock(standing: Standing): string {
   const how =
     'Claim a subtree with `arlesh_agents.claim`, pause it (`pause`, `resume`) to let another agent take it, or `release` it; ' +
     'a Claim is your whole view of the board. See the Arlesh server\'s instructions.'
+  if (standing.kind === 'unattached' && standing.earlier !== undefined) {
+    return (
+      `This session tracks work on Arlesh and attached earlier as ${standing.earlier}; attaching again just now failed ` +
+      `(${standing.reason}). That agent still stands: do not ask for a new PIN. The next Arlesh call attaches again ` +
+      'with the stored token by itself. Ask for a PIN only if the user says the agent was removed.'
+    )
+  }
   if (standing.kind === 'unattached') {
     return (
       'This session tracks work on Arlesh but is not attached (' + standing.reason + '). ' +
-      'Ask the user for a one-time PIN (Settings → Agents), then call `arlesh_agents.attach` with it, ' +
-      'your session id, a name, your account and the subtree to work. Until then Arlesh shows you nothing.'
+      'When you need the board, ask the user for a one-time PIN (Settings → Agents), then call `arlesh_agents.attach` with it, ' +
+      'your session id, a name, your account and the subtree to work. If this session already has an agent, a PIN makes you that ' +
+      'agent again, not a second one. Until then Arlesh shows you nothing.'
     )
   }
   const held = standing.claim === undefined ? 'no claim yet' : `claim: ${standing.claim}`

@@ -88,6 +88,8 @@ let queue: Promise<unknown> = Promise.resolve()
 let standing: Standing | undefined
 /** An attach in flight, so two triggers do not attach twice. */
 let attaching: Promise<Standing> | undefined
+/** The agent this process last attached as: kept so a failed re-attach does not read as never attached. */
+let lastAttachedAs: string | undefined
 let lastReport: Reported | undefined
 /** Which `Agent` call started each subagent, so its row can be found again. */
 const spawned = new Map<string, string>()
@@ -721,6 +723,8 @@ function attach($: Engine, connection: ServerEntry | undefined): Promise<Standin
       $.ui.log(`arlesh: could not attach: ${String(error)}`, { to: 'debug' })
       standing = { kind: 'unattached', reason: 'attaching failed' }
     }
+    if (standing.kind === 'attached') lastAttachedAs = standing.name
+    else if (lastAttachedAs !== undefined) standing = { ...standing, earlier: lastAttachedAs }
     return standing
   })().finally(() => {
     attaching = undefined
@@ -752,6 +756,11 @@ async function attachTo($: Engine, connection: ServerEntry): Promise<Standing> {
       }
     }
     await $.store.delete(key) // the agent was removed: a PIN makes a new one
+  }
+  // A session attaches by PIN by itself only when it was told what to claim: one that never claims
+  // would only leave an agent behind. It attaches when it needs the board, by the context block.
+  if (subtree === undefined) {
+    return { kind: 'unattached', reason: 'no ARLESH_CLAIM is set, so it did not attach by itself' }
   }
   const port = doorPort(await environment($, 'ARLESH_DOOR_PORT'))
   let pin: string | undefined
