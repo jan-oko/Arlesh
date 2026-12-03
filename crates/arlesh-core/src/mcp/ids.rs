@@ -2,19 +2,23 @@
 //!
 //! A node's **full id** is its id: the UUID a stored row is stored under, or the derived UUID of a
 //! Habit occurrence (`nodes::id`). Nothing is hashed here any more (ADR 0017, decision 9): a row
-//! that predates UUID identity kept, as its id, the full id it was always shown under. Its **short
-//! id** is the shortest prefix of that UUID's hex digits, 3 at least, that no other node the MCP can
-//! see **right now** shares — worked out from a sorted list at each read.
+//! that predates UUID identity kept, as its id, the full id it was always shown under.
 //!
-//! Every id an agent gives is read as a string and matched as a prefix (3 characters or more) of a
-//! visible node's full id. One match is that node; several are refused as `ambiguous_id`, listing
-//! them. Row numbers no longer exist, so an id is never read as one: before UUID identity a short id
-//! also had to avoid every row number written in decimal, and since the rule had nothing left to
-//! avoid it went, which lets a short id that once needed a fourth character read three.
+//! Its **short id** is a handle of 3 hex digits or more, worked out from the nodes the MCP can see
+//! **right now**. A time-ordered id (UUID version 7, the kind new nodes get) is named from its
+//! **end**, because its first 12 digits are the creation time and every new id starts alike; any
+//! other id is named from its **start**, as it always was. Either way the short id is the shortest
+//! handle that **no other visible node matches, as a prefix or as a suffix** (cross-kind
+//! collisions included), so it reads back to the node it came from.
 //!
-//! The trade-off, accepted with the user on 2026-09-24: a prefix an agent saw earlier can become
+//! Every id an agent gives is read as a string and matched as a prefix **or a suffix** (3
+//! characters or more, hyphens optional) of a visible node's full id. An exact full id wins
+//! outright; one match is that node; several are refused as `ambiguous_id`, listing them. Row
+//! numbers no longer exist, so an id is never read as one.
+//!
+//! The trade-off, accepted with the user on 2026-09-24: a short id an agent saw earlier can become
 //! ambiguous as nodes are added. It then refuses as `ambiguous_id`, listing the candidates, rather
-//! than ever naming the wrong node.
+//! than ever naming the wrong node. For a time-ordered id this is rare (its suffix is random).
 
 use std::collections::HashMap;
 
@@ -247,22 +251,14 @@ impl NodeNames {
     /// Sorts `nodes`, gives each its short id and indexes them.
     fn from_named(mut nodes: Vec<Named>) -> Self {
         nodes.sort_by(|left, right| left.hex.cmp(&right.hex));
-
-        // The shortest unique prefix of each is one past the longest prefix it shares with a
-        // neighbour in sorted order.
-        let shared: Vec<usize> = nodes
-            .windows(2)
-            .map(|pair| common_prefix(&pair[0].hex, &pair[1].hex))
+        let handles = Handles::of(&nodes);
+        let short_ids: Vec<String> = nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| handles.short_id(&node.hex, |other| other == index))
             .collect();
-        for (index, node) in nodes.iter_mut().enumerate() {
-            let before = index
-                .checked_sub(1)
-                .and_then(|previous| shared.get(previous))
-                .copied()
-                .unwrap_or(0);
-            let after = shared.get(index).copied().unwrap_or(0);
-            node.short_id =
-                node.hex[..(before.max(after) + 1).max(SHORTEST).min(node.hex.len())].to_string();
+        for (node, short_id) in nodes.iter_mut().zip(short_ids) {
+            node.short_id = short_id;
         }
         let by_node = nodes
             .iter()
@@ -339,22 +335,13 @@ impl NodeNames {
     }
 
     /// The short id the node with full id `full` goes by among these nodes — whether or not it is
-    /// one of them, as a node written a moment ago is not.
+    /// one of them, as a node written a moment ago is not. The same rule as a listed node's; a
+    /// listed node with the same digits is not counted against it.
     pub fn short_id_among(&self, full: &str) -> String {
         let hex = hex_digits(full).unwrap_or_default();
-        let at = self.nodes.partition_point(|node| node.hex < hex);
-        let before = at
-            .checked_sub(1)
-            .and_then(|index| self.nodes.get(index))
-            .map_or(0, |node| common_prefix(&node.hex, &hex));
-        let after = self
-            .nodes
-            .iter()
-            .skip(at)
-            .find(|node| node.hex != hex)
-            .map_or(0, |node| common_prefix(&node.hex, &hex));
-        let length = (before.max(after) + 1).max(SHORTEST).min(hex.len());
-        hex[..length].to_string()
+        Handles::of(&self.nodes).short_id(&hex, |other| {
+            self.nodes.get(other).is_some_and(|node| node.hex == hex)
+        })
     }
 
     /// The one node the MCP can see that `text` names, of any kind — see [`resolve_as`].
@@ -367,18 +354,18 @@ impl NodeNames {
 
     /// The one node the MCP can see that `text` names, as a node of `table` when one is given.
     ///
-    /// `text` is matched as a **prefix** — 3 characters or more, hyphens optional — of a node's full
-    /// id. An exact full id wins outright. Only nodes of `table` count; when none does but a node of
+    /// `text` is matched as a **prefix or a suffix** — 3 characters or more, hyphens optional — of
+    /// a node's full id. An exact full id wins outright. Only nodes of `table` count; when none does but a node of
     /// another kind would, the refusal says which.
     pub fn resolve_as(&self, text: &str, table: Option<NodeTable>) -> Result<&Named, IdRefusal> {
         let text = text.trim();
         let wanted = hex_digits(text).filter(|wanted| wanted.len() >= SHORTEST);
-        let by_prefix = |node: &&Named| {
+        let by_handle = |node: &&Named| {
             wanted
                 .as_deref()
-                .is_some_and(|wanted| node.hex.starts_with(wanted))
+                .is_some_and(|wanted| node.hex.starts_with(wanted) || node.hex.ends_with(wanted))
         };
-        let all: Vec<&Named> = self.nodes.iter().filter(by_prefix).collect();
+        let all: Vec<&Named> = self.nodes.iter().filter(by_handle).collect();
         let fits = |node: &&&Named| table.is_none_or(|table| node.table == table);
         let matches: Vec<&Named> = all.iter().filter(fits).copied().collect();
         if let Some(exact) = matches
@@ -398,11 +385,88 @@ impl NodeNames {
     }
 }
 
-fn common_prefix(left: &str, right: &str) -> usize {
-    left.bytes()
-        .zip(right.bytes())
-        .take_while(|(a, b)| a == b)
-        .count()
+/// Whether `hex` is a time-ordered id: a UUID whose version nibble (the 13th digit) is `7`.
+fn is_time_ordered(hex: &str) -> bool {
+    hex.len() == UUID_DIGITS && hex.as_bytes().get(VERSION_DIGIT) == Some(&b'7')
+}
+
+/// How many hex digits a UUID has.
+const UUID_DIGITS: usize = 32;
+
+/// The index of a UUID's version digit among its hex digits.
+const VERSION_DIGIT: usize = 12;
+
+/// The ends a short id can be matched by, over the nodes it must be unique among: every node's
+/// digits in order, and every node's reversed digits in order, so the nodes sharing a prefix or a
+/// suffix sit side by side.
+struct Handles<'a> {
+    nodes: &'a [Named],
+    /// Node indices, by digits (`nodes` is already sorted this way).
+    by_start: Vec<usize>,
+    /// Reversed digits with the node's index, sorted.
+    by_end: Vec<(String, usize)>,
+}
+
+impl<'a> Handles<'a> {
+    fn of(nodes: &'a [Named]) -> Self {
+        let mut by_end: Vec<(String, usize)> = nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node.hex.chars().rev().collect(), index))
+            .collect();
+        by_end.sort();
+        Self {
+            nodes,
+            by_start: (0..nodes.len()).collect(),
+            by_end,
+        }
+    }
+
+    /// The shortest handle of `hex` — from its end when time-ordered, from its start otherwise,
+    /// 3 digits at least — that matches, as a prefix or a suffix, no node but `is_own` ones.
+    fn short_id(&self, hex: &str, is_own: impl Fn(usize) -> bool) -> String {
+        let from_end = is_time_ordered(hex);
+        let longest = hex.len().max(SHORTEST);
+        let length = (SHORTEST..=longest)
+            .find(|&length| {
+                let handle = match from_end {
+                    true => hex.get(hex.len().saturating_sub(length)..),
+                    false => hex.get(..length),
+                };
+                handle.is_none_or(|handle| self.is_unique(handle, &is_own))
+            })
+            .unwrap_or(longest);
+        match from_end {
+            true => hex[hex.len().saturating_sub(length)..].to_string(),
+            false => hex[..length.min(hex.len())].to_string(),
+        }
+    }
+
+    /// Whether every node `handle` starts or ends is an own one.
+    fn is_unique(&self, handle: &str, is_own: &impl Fn(usize) -> bool) -> bool {
+        let reversed: String = handle.chars().rev().collect();
+        let starts = self.by_start.partition_point(|&index| {
+            self.nodes
+                .get(index)
+                .is_some_and(|node| node.hex.as_str() < handle)
+        });
+        let starting = self.by_start[starts..]
+            .iter()
+            .take_while(|&&index| {
+                self.nodes
+                    .get(index)
+                    .is_some_and(|node| node.hex.starts_with(handle))
+            })
+            .all(|&index| is_own(index));
+        let ends = self
+            .by_end
+            .partition_point(|(digits, _)| digits.as_str() < reversed.as_str());
+        let ending = self.by_end[ends..]
+            .iter()
+            .take_while(|(digits, _)| digits.starts_with(&reversed))
+            .all(|&(_, index)| is_own(index));
+        starting && ending
+    }
 }
 
 /// The titles of the nearest visible ancestors, outermost first — at most [`PATH_SEGMENTS`], with
