@@ -97,8 +97,9 @@ pub struct DurationSpec {
 }
 
 /// A node's id, as an agent may give it: a string, matched against everything the MCP can see as a
-/// **prefix** (3 characters or more) of a node's full id — the snapshot's `short_id` is always one,
-/// and a whole UUID is the longest. A match of several nodes is refused as `ambiguous_id`, listing
+/// **prefix or suffix** (3 characters or more) of a node's full id — the snapshot's `short_id` is
+/// always one (the end of a time-ordered id, the start of any other), and a whole UUID is the
+/// longest. A match of several nodes is refused as `ambiguous_id`, listing
 /// them; no match as `not_permitted`. A JSON number is refused: row numbers went when ids became
 /// UUIDs (ADR 0017), and read as a prefix a stale one would name some other node.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +122,7 @@ impl<'de> Deserialize<'de> for NodeIdParam {
         match serde_json::Value::deserialize(deserializer)? {
             serde_json::Value::String(text) => Ok(Self(text)),
             other => Err(serde::de::Error::custom(format!(
-                "a node id is a string, the id or its short_id (3 or more characters), not {other}: \
+                "a node id is a string, the id or its short_id (3 or more characters, from the start or the end of the id), not {other}: \
                  row numbers no longer exist"
             ))),
         }
@@ -136,8 +137,8 @@ impl JsonSchema for NodeIdParam {
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
             "type": "string",
-            "description": "A node id: a prefix (3+ characters) of its full id, such as the \
-                            snapshot's short_id, or the whole id."
+            "description": "A node id: a prefix or a suffix (3+ characters) of its full id, such \
+                            as the snapshot's short_id, or the whole id."
         })
     }
 }

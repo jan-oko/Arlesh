@@ -277,3 +277,177 @@ fn a_node_of_another_kind_is_named_in_the_refusal() {
         Err(IdRefusal::Unknown)
     ));
 }
+
+/// A version-7 id: the first 12 digits are the time, `tail` fills the last 12 digits.
+fn v7(time: &str, tail: &str) -> String {
+    format!("{time}7a23{}{tail}", "8227")
+}
+
+fn short_of(names: &NodeNames, id: i64) -> String {
+    names
+        .short_id(NodeTable::Task, &NodeId::Stored(tid(id)))
+        .unwrap_or("")
+        .to_string()
+}
+
+#[test]
+fn two_time_ordered_ids_made_in_the_same_millisecond_are_named_from_their_end() {
+    let names = with_short_ids(vec![
+        named(&v7("01a23d9b3c06", "16fded057388"), NodeTable::Task, 1),
+        named(&v7("01a23d9b3c06", "2a1e00bc9f45"), NodeTable::Task, 2),
+    ]);
+
+    assert_eq!(short_of(&names, 1), "388");
+    assert_eq!(short_of(&names, 2), "f45");
+}
+
+#[test]
+fn a_time_ordered_short_id_lengthens_until_no_other_suffix_shares_it() {
+    let names = with_short_ids(vec![
+        named(&v7("01a23d9b3c06", "16fded057388"), NodeTable::Task, 1),
+        named(&v7("01a23d9b3c07", "000000007388"), NodeTable::Task, 2),
+    ]);
+
+    assert_eq!(short_of(&names, 1), "d057388");
+    assert_eq!(short_of(&names, 2), "0007388");
+}
+
+#[test]
+fn an_id_that_is_not_time_ordered_keeps_its_prefix_short_id() {
+    let v5 = "142f0e3c8b5d5a2f9c1e6b7a4d3c2b1a";
+    let names = with_short_ids(vec![
+        named(v5, NodeTable::Task, 1),
+        named(&v7("01a23d9b3c06", "16fded057388"), NodeTable::Task, 2),
+    ]);
+
+    assert_eq!(short_of(&names, 1), "142");
+    assert_eq!(short_of(&names, 2), "388");
+}
+
+#[test]
+fn a_suffix_short_id_that_another_node_starts_with_lengthens() {
+    // The v5 node starts with the digits the v7 node ends with.
+    let v5 = "388f0e3c8b5d5a2f9c1e6b7a4d3c2b1a";
+    let names = with_short_ids(vec![
+        named(v5, NodeTable::Task, 1),
+        named(&v7("01a23d9b3c06", "16fded057388"), NodeTable::Task, 2),
+    ]);
+
+    assert_eq!(
+        short_of(&names, 2),
+        "7388",
+        "388 would also be a prefix of the other"
+    );
+    assert_eq!(
+        short_of(&names, 1),
+        "388f",
+        "and the other lengthens past the suffix it shadows"
+    );
+    assert_eq!(
+        names.resolve("7388").map(|n| n.node_id.clone()).ok(),
+        Some(NodeId::Stored(tid(2)))
+    );
+    assert_eq!(
+        names.resolve("388f").map(|n| n.node_id.clone()).ok(),
+        Some(NodeId::Stored(tid(1)))
+    );
+}
+
+#[test]
+fn a_prefix_short_id_that_another_node_ends_with_lengthens() {
+    let v5 = "abc0e3c8b5d5a2f9c1e6b7a4d3c2b1a9";
+    let names = with_short_ids(vec![
+        named(v5, NodeTable::Task, 1),
+        named(&v7("01a23d9b3c06", "16fded057abc"), NodeTable::Task, 2),
+    ]);
+
+    assert_eq!(short_of(&names, 1), "abc0");
+    assert_eq!(short_of(&names, 2), "7abc");
+}
+
+#[test]
+fn every_short_id_names_exactly_its_own_node_among_mixed_kinds() {
+    let mut nodes = Vec::new();
+    for index in 0..40_i64 {
+        let tail = format!("{:012x}", index * 7919 % 4096);
+        nodes.push(named(
+            &v7("01a23d9b3c06", &tail),
+            NodeTable::Task,
+            index + 1,
+        ));
+        let prefix = format!(
+            "{:03x}0e3c8b5d5a2f9c1e6b7a4d3c2b1{:x}",
+            index * 13 % 4096,
+            index % 16
+        );
+        nodes.push(named(&prefix, NodeTable::Task, index + 100));
+    }
+    let names = with_short_ids(nodes);
+
+    for node in &names.nodes {
+        let resolved = names
+            .resolve(&node.short_id)
+            .map(|found| found.node_id.clone());
+        assert_eq!(
+            resolved.ok(),
+            Some(node.node_id.clone()),
+            "{}",
+            node.short_id
+        );
+    }
+}
+
+#[test]
+fn a_text_that_is_one_nodes_prefix_and_anothers_suffix_is_ambiguous() {
+    let names = with_short_ids(vec![
+        named("abc0e3c8b5d5a2f9c1e6b7a4d3c2b1a9", NodeTable::Task, 1),
+        named("1230e3c8b5d5a2f9c1e6b7a4d3c2babc", NodeTable::Task, 2),
+    ]);
+
+    assert!(matches!(names.resolve("abc"), Err(IdRefusal::Ambiguous(found)) if found.len() == 2));
+}
+
+#[test]
+fn a_suffix_resolves_and_the_full_id_wins_outright() {
+    let full = v7("01a23d9b3c06", "16fded057388");
+    let names = with_short_ids(vec![named(&full, NodeTable::Task, 1)]);
+
+    assert_eq!(
+        names.resolve("7388").map(|n| n.node_id.clone()).ok(),
+        Some(NodeId::Stored(tid(1)))
+    );
+    assert_eq!(
+        names
+            .resolve("16fd-ed05-7388")
+            .map(|n| n.node_id.clone())
+            .ok(),
+        Some(NodeId::Stored(tid(1)))
+    );
+    assert_eq!(
+        names.resolve(&full).map(|n| n.node_id.clone()).ok(),
+        Some(NodeId::Stored(tid(1)))
+    );
+}
+
+#[test]
+fn a_time_ordered_node_not_yet_listed_gets_the_suffix_short_id_it_would_have() {
+    let names = with_short_ids(vec![named(
+        &v7("01a23d9b3c06", "16fded057388"),
+        NodeTable::Task,
+        1,
+    )]);
+
+    assert_eq!(
+        names.short_id_among(&v7("01a23d9b3c08", "00000000a111")),
+        "111"
+    );
+    assert_eq!(
+        names.short_id_among(&v7("01a23d9b3c08", "0000000b7388")),
+        "b7388"
+    );
+    assert_eq!(
+        names.short_id_among(&v7("01a23d9b3c06", "16fded057388")),
+        "388",
+        "a listed node is not its own collision"
+    );
+}

@@ -778,7 +778,8 @@ async fn a_short_id_a_longer_prefix_and_the_full_id_name_the_same_task() {
     let short = short_id(&mcp, "tasks", board.inside_task).await;
     let full = board.inside_task.to_string();
     assert!(
-        full.replace('-', "").starts_with(&short) && short.len() >= 3,
+        (full.replace('-', "").starts_with(&short) || full.replace('-', "").ends_with(&short))
+            && short.len() >= 3,
         "{short} of {full}"
     );
 
@@ -854,11 +855,12 @@ async fn colliding_tasks(app: &App<MockRuntime>, board: &Board) -> (RowId, RowId
         for &earlier in &made {
             let length = shared(&hex(earlier), &hex(id));
             let prefix = hex(id)[..length].to_string();
-            let alone = others.iter().all(|other| !other.starts_with(&prefix))
+            let matches = |other: &str| other.starts_with(&prefix) || other.ends_with(&prefix);
+            let alone = others.iter().all(|other| !matches(other))
                 && made
                     .iter()
                     .filter(|&&other| other != earlier)
-                    .all(|&other| !hex(other).starts_with(&prefix));
+                    .all(|&other| !matches(&hex(other)));
             if length >= 3 && alone {
                 return (earlier, id, prefix);
             }
@@ -896,7 +898,9 @@ async fn a_prefix_several_visible_nodes_share_is_refused_listing_them() {
         assert_eq!(candidate["kind"], "task");
         assert_eq!(candidate["id"], id.to_string());
         let short = candidate["short_id"].as_str().unwrap_or("");
-        assert!(short.len() > 3 && short.starts_with(&prefix), "{short}");
+        // A new task is named from the end of its id, so the short id need not start with the
+        // prefix; it only has to name this task alone.
+        assert!(short.len() >= 3, "{short}");
         assert_eq!(candidate["path"], "Opened");
         assert!(candidate["title"]
             .as_str()

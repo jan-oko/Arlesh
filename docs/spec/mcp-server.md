@@ -590,8 +590,8 @@ identity kept, as its id, the UUID-v5 of `{kind}:{old row number}` it had always
 the ids and short ids an agent holds still work. The snapshot's `id` and `full_id` are therefore the
 same string; both stay.
 
-**Resolving.** A string is matched against everything the MCP can see as a **prefix** of a node's
-full id — 3 characters or more, hyphens optional. An exact full id wins outright. Only nodes of the
+**Resolving.** A string is matched against everything the MCP can see as a **prefix or a suffix** of
+a node's full id — 3 characters or more, hyphens optional. An exact full id wins outright. Only nodes of the
 kind the parameter names count (a `task_id` counts Tasks); when none does but a node of another kind
 would, the refusal says which. One match is that node. **None** is `not_permitted`, as any node
 outside the roots. **Several** are refused as `ambiguous_id`, with `details.candidates` listing
@@ -599,22 +599,38 @@ each: its current unique short id, its full id, its kind, its title and a short 
 `Growth › CODE › ARLESH`, the form the instructions name roots in. Only nodes the MCP can see are
 matched, listed or counted, so a hidden node never makes an id ambiguous and is never named.
 
-**Short ids.** A node's **short id** is the shortest prefix of its full id's hex digits, **three
-at least**, that no other visible node's full id shares. It is worked out at each read from a
-sorted list over **everything inside the roots**, never over one page, filter or query result, so a
-node goes by the same short id in every view. It may be all digits (`269`). Until UUID identity it
-also had to avoid every visible row number written in decimal; with no row numbers left that rule
-went, so a short id that once needed a fourth character may now read three (about 6% of the nodes
-on a real board of 774). The old, longer short id is still a prefix of the full id and still
-resolves. Every node the MCP returns carries `id`, `short_id` and `full_id`.
+**Short ids.** A node's **short id** is a handle of its full id's hex digits, **three at least**,
+that no other visible node matches. Which end it is taken from depends on the id (settled with the
+user on 2026-12-03):
+
+- A **time-ordered id** (UUID version 7: the 13th hex digit is `7`, what every node made since 1.1.0
+  gets) is named from its **end**. Its first 12 digits are the creation time, so every new id starts
+  alike (`01a…`) and a prefix short id ran to 8 to 12 characters and grew as nodes were made. Its
+  last digits are random, so three of them nearly always do.
+- **Every other id** (the older UUID-v5 ones, v4, a derived row's v8) keeps its **prefix** short id,
+  so existing names such as `142` or `ccc` did not change.
+
+**Unique across both kinds.** Typing a short id matches prefixes and suffixes alike (see
+*Resolving*), so a short id must match **no other visible node at either end**: a suffix short id
+lengthens until no other id starts or ends with it, and a prefix short id likewise. A v7 node's
+suffix can therefore be lengthened by a v5 node whose id starts with the same digits, and the
+reverse. The check is a binary search in two sorted lists (ids, and ids reversed), per node, at each
+read. `short_id_among` — the short id a node written a moment ago would have among the listed ones,
+which the writes use to stamp it — follows the same rule, ignoring a listed node with the same digits.
+
+It is worked out at each read over **everything inside the roots**, never over one page, filter or
+query result, so a node goes by the same short id in every view. It may be all digits (`269`). Every
+node the MCP returns carries `id`, `short_id` and `full_id`. The old, longer prefix of a v7 id still
+resolves, so a name an agent holds from before keeps working.
 
 **Creating with an id.** `arlesh_tasks.create`, `arlesh_infos.create` and `arlesh_waits`
 (`ask`, `raise`, `raise_review`) take an optional `id`: a UUID (version 4 or 7, never the nil UUID or
 a version-8 one, which is a derived node's) the new row is stored under. Without one the server mints
 a UUIDv7. An id already in use is refused as the database's uniqueness error.
 
-The trade-off, accepted with the user: a short id is unique **now**, not forever — a prefix an
-agent saw earlier can become ambiguous as nodes are added. It is then refused and the candidates
+The trade-off, accepted with the user: a short id is unique **now**, not forever — one an
+agent saw earlier can become ambiguous as nodes are added. For a v7 id this is rare (a later node
+must share its random end); it is not engineered around. It is then refused and the candidates
 listed, never read as the wrong node. An agent that needs an id to stay good holds the full one.
 
 ## Agentic waits
