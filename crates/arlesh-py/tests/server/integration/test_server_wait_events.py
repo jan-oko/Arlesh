@@ -189,8 +189,8 @@ def test_a_released_wait_is_a_typed_change_with_ids(live: str, agent_board: dict
     assert created["changes"][0]["wait_id"] == asked["full_id"]
     assert change["change"] == "released"
     assert change["wait_id"] == asked["full_id"]
-    # A short id is the shortest handle (the end of a new id) unique at the moment it is read, so two
-    # reads can differ in length: compare as a suffix.
+    # A short id is the shortest handle (the end of a new id) unique at the moment it is read, so
+    # two reads can differ in length: compare as a suffix.
     assert asked["full_id"].replace("-", "").endswith(change["short_id"])
     assert change["task_id"] == task["full_id"]
     assert task["full_id"].replace("-", "").endswith(change["task_short_id"])
