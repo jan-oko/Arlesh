@@ -4,13 +4,12 @@ import FilterSearchModal from "./FilterSearchModal";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import { useFilterDisplay } from "@/hooks/use-filter-display";
 import { useGlobalHotkeys } from "@/hooks/use-global-hotkeys";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { dismissTopSheet } from "@/utils/dismiss-sheet";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => "ltr" } }),
@@ -42,8 +41,8 @@ const DISPLAY = {
 };
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER }, searchOpen: false, popoverOpen: false });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER }, searchOpen: false, popoverOpen: false });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
   useViewStore.setState({ view: "list" });
   mockUseFilterDisplay.mockReturnValue(DISPLAY);
 });
@@ -230,7 +229,7 @@ describe("FilterSearchModal", () => {
     });
 
     it("offers the Private flag while Private Mode is on: Enter only private, Alt not private", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
       render(<FilterSearchModal onClose={vi.fn()} />);
       fireEvent.change(box(), { target: { value: "not_private" } });
       expect(optionLabels()).toEqual(["privateState.private"]);
@@ -245,7 +244,7 @@ describe("FilterSearchModal", () => {
     });
 
     it("does not offer the Private flag outside the List View", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
       useViewStore.setState({ view: "mindmap" });
       render(<FilterSearchModal onClose={vi.fn()} />);
       fireEvent.change(box(), { target: { value: "privateState" } });
@@ -263,7 +262,7 @@ describe("FilterSearchModal", () => {
     });
 
     it("refuses to hide the last kind, with a toast saying why", () => {
-      useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, kinds: ["task"] } });
+      useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, kinds: ["task"] } });
       useMindmapStore.setState({ pendingToast: null });
       render(<FilterSearchModal onClose={vi.fn()} />);
       fireEvent.change(box(), { target: { value: "rowKind.task" } });
@@ -303,9 +302,9 @@ describe("FilterSearchModal", () => {
 
 describe("FilterSearchModal — active filters", () => {
   function withActive() {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(1), mode: "all" }] } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(1), mode: "all" }] } });
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, taskStatus: [{ value: "done", mode: "exclude" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, taskStatus: [{ value: "done", mode: "exclude" }] } },
     });
   }
   const activeGroup = () => screen.getByRole("group", { name: "search.activeHeading" });

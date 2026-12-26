@@ -4,12 +4,12 @@ import { DERIVED_WAIT_CAPABILITIES } from "@/test/capabilities";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { canParentNewChild, isValidDropTarget } from "@/utils/node-meta";
 import { pasteRefusal, PASTE_REFUSAL } from "@/utils/paste-refusal";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { FilterState } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER, filterExpectationList, isListOnlyPreset } from "@/utils/list-filter";
+import { filterExpectationList, isListOnlyPreset } from "@/utils/list-filter";
 import type { ExpectationListRow, ListFilterState } from "@/utils/list-filter";
 import { flattenExpectationRows } from "@/utils/list-data";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 function n(id: string, kind: NodeKind, over: Partial<MindmapNode> = {}): MindmapNode {
   return { id, kind, title: id, position: 0, tagIds: [], children: [], rowId: storedRowId(1), ...over };
@@ -52,8 +52,8 @@ describe("pasting a wait", () => {
 });
 
 describe("filterExpectationList", () => {
-  const shared = (over: Partial<FilterState> = {}): FilterState => ({ ...DEFAULT_FILTER, ...over });
-  const list = (preset: ListFilterState["preset"]): ListFilterState => ({ ...DEFAULT_LIST_FILTER, preset });
+  const shared = (over: Partial<FilterState> = {}): FilterState => ({ ...ALL_FILTER, ...over });
+  const list = (preset: ListFilterState["preset"]): ListFilterState => ({ ...ALL_LIST_FILTER, preset });
   const root = n("root", "domain", {
     children: [
       n("pending", "expectation", { status: "pending" }),

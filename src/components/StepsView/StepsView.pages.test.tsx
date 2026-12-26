@@ -5,9 +5,9 @@ import { useMindmapData } from "@/components/MindmapView/use-mindmap-data";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { fixtureRowId } from "@/test/node-fixture";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
+import { ALL_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -69,7 +69,7 @@ function press(code: string): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
   useMindmapStore.setState({ subtreeRootId: "goal-1", pendingToast: null, searchOpen: false });
   useViewStore.setState({ stepsZoom: 3 });
   const tasks = [1, 2, 3, 4, 5].map((index) => n(`task-${index}`, "task"));

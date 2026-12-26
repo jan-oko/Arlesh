@@ -5,11 +5,10 @@ import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import { useFilterDisplay } from "@/hooks/use-filter-display";
 import { dismissTopSheet } from "@/utils/dismiss-sheet";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => "ltr" } }),
@@ -31,8 +30,8 @@ const EMPTY_DISPLAY = {
 };
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
   useViewStore.setState({ view: "mindmap" });
   mockUseFilterDisplay.mockReturnValue(EMPTY_DISPLAY);
 });
@@ -68,14 +67,14 @@ describe("FilterPopover — switch block", () => {
   it("shows the include-flows subtoggle only in Plan/Start", () => {
     render(<FilterPopover />);
     expect(screen.queryByText("includeFlows")).not.toBeInTheDocument(); // All
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
     const { unmount } = render(<FilterPopover />);
     expect(screen.getAllByText("includeFlows").length).toBeGreaterThan(0);
     unmount();
   });
 
   it("no longer carries the Plan scope, which lives in the top bar", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
     render(<FilterPopover />);
     expect(screen.queryByRole("button", { name: "filter:planScopeLabel" })).not.toBeInTheDocument();
   });
@@ -135,10 +134,10 @@ describe("FilterPopover — switch block", () => {
   });
 
   it("reset clears the shared filter (and the list filter, while List View is active)", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true, archivedMode: "exclude" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true, archivedMode: "exclude" } });
     useViewStore.setState({ view: "list" });
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "all" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "all" }] } },
     });
     render(<FilterPopover />);
     fireEvent.click(screen.getByRole("button", { name: "reset" }));
@@ -263,7 +262,7 @@ describe("FilterPopover — rows", () => {
     });
 
     it("adds a Private pill to the Yes / no row only while Private Mode is on", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
       render(<FilterPopover />);
       const row = screen.getByRole("group", { name: "rows.yesNo" });
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(
@@ -274,7 +273,7 @@ describe("FilterPopover — rows", () => {
     });
 
     it("turning Private Mode off removes the Private pill and says so in a toast", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
       useListFilterStore.getState().addPill("private", "private", "all");
       useMindmapStore.setState({ pendingToast: null });
       render(<FilterPopover />);
@@ -363,7 +362,7 @@ describe("FilterPopover — rows", () => {
 
     it("cycles a set pill in the row and, on Delete, moves focus to the next one or the box", () => {
       useFilterStore.setState({
-        filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(1), mode: "all" }, { tagId: storedRowId(2), mode: "all" }] },
+        filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(1), mode: "all" }, { tagId: storedRowId(2), mode: "all" }] },
       });
       mockUseFilterDisplay.mockReturnValue({
         ...EMPTY_DISPLAY,
@@ -421,7 +420,7 @@ describe("FilterPopover — letter keys (List View)", () => {
   });
 
   it("refuses to hide the last kind, with a toast", () => {
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, kinds: ["expectation"] } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, kinds: ["expectation"] } });
     render(<FilterPopover />);
     press("KeyE");
     expect(kinds()).toEqual(["expectation"]);
@@ -461,7 +460,7 @@ describe("FilterPopover — letter keys (List View)", () => {
   });
 
   it("Shift+P adds Private as Any, like any flag", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
     render(<FilterPopover />);
     press("KeyP", { shiftKey: true });
     expect(pills().private).toEqual([{ value: "private", mode: "any" }]);
@@ -469,7 +468,7 @@ describe("FilterPopover — letter keys (List View)", () => {
   });
 
   it("Ctrl+P toggles Private Mode, removing a Private pill when it turns off", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
     useListFilterStore.getState().addPill("private", "private", "all");
     render(<FilterPopover />);
     press("KeyP", { ctrlKey: true });
@@ -571,7 +570,7 @@ describe("FilterPopover row-kind selector", () => {
 
   it("will not turn the last kind off", () => {
     useViewStore.setState({ view: "list" });
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, kinds: ["commitment"] } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, kinds: ["commitment"] } });
     render(<FilterPopover />);
     expect(kindButton("commitment")).toBeDisabled();
     expect(kindButton("commitment")).toHaveAttribute("title", "rowKindRefused.lastKind");
@@ -582,7 +581,7 @@ describe("FilterPopover row-kind selector", () => {
 
   it("stands aside under the Expectations option, which is a kind choice of its own", () => {
     useViewStore.setState({ view: "list" });
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "expectations" } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "expectations" } });
     render(<FilterPopover />);
     for (const kind of ["task", "commitment", "expectation"] as const) {
       expect(kindButton(kind)).toBeDisabled();
@@ -598,7 +597,7 @@ describe("FilterPopover row-kind selector", () => {
 
   it("Reset shows every kind again", () => {
     useViewStore.setState({ view: "list" });
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, kinds: ["task"] } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, kinds: ["task"] } });
     render(<FilterPopover />);
     fireEvent.click(screen.getByRole("button", { name: "reset" }));
     expect(useListFilterStore.getState().filter.kinds).toEqual(["task", "commitment", "expectation"]);

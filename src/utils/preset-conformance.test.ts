@@ -8,13 +8,13 @@ import {
 } from "@/test/conformance-board";
 import type { FilterState, ArchivedMode, ScopeMatch, StatusMode, TagFilter, TagFilterMode } from "@/utils/filter-tree";
 import type { ScopeKey } from "@/api/scopes";
-import { DEFAULT_FILTER, filterTree } from "@/utils/filter-tree";
+import { filterTree } from "@/utils/filter-tree";
 import type { ListFilterState, ListPreset, ListRowKind, PillDimension, PillFilter } from "@/utils/list-filter";
 import {
-  DEFAULT_LIST_FILTER, LIST_ROW_KINDS, PILL_DIMENSIONS, filterCommitmentList, filterExpectationList, filterTaskList,
-  isListPreset, isListRowKind,
+  LIST_ROW_KINDS, PILL_DIMENSIONS, filterCommitmentList, filterExpectationList, filterTaskList, isListPreset, isListRowKind,
 } from "@/utils/list-filter";
 import { flattenCommitmentRows, flattenExpectationRows, flattenTaskRows } from "@/utils/list-data";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 /**
  * The status presets have two evaluators: these predicates, which the Mindmap and the List View
@@ -190,7 +190,7 @@ function parseCorpus(): Corpus {
 /** The shared filter a corpus filter names, with every unstated axis at its persisted default. */
 function toSharedFilter(filter: CorpusFilter): FilterState {
   return {
-    ...DEFAULT_FILTER,
+    ...ALL_FILTER,
     // Unblock is the List View's own option and never writes through to the shared preset — which
     // is exactly why the corpus carries the two separately.
     statusMode: asStatusMode(filter.preset),
@@ -213,7 +213,7 @@ function toSharedFilter(filter: CorpusFilter): FilterState {
 
 /** The shared preset a corpus preset names. The List-View-only options never write through to it. */
 function asStatusMode(preset: ListPreset): StatusMode {
-  return STATUS_MODES.find((mode) => mode === preset) ?? DEFAULT_FILTER.statusMode;
+  return STATUS_MODES.find((mode) => mode === preset) ?? ALL_FILTER.statusMode;
 }
 
 const STATUS_MODES: readonly StatusMode[] = ["all", "plan", "start", "do", "backlog"];
@@ -226,7 +226,7 @@ function toListFilter(filter: CorpusFilter): ListFilterState {
   return {
     preset,
     kinds: filter.kinds ?? [...LIST_ROW_KINDS],
-    pills: { ...DEFAULT_LIST_FILTER.pills, ...filter.pills },
+    pills: { ...ALL_LIST_FILTER.pills, ...filter.pills },
   };
 }
 
