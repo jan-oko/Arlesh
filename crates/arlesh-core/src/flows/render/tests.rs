@@ -25,6 +25,7 @@ fn flow() -> Flow {
         verdict_window_n: None,
         verdict_window_kind: None,
         is_habit: false,
+        archived: false,
         position: 0,
         is_private: false,
         template: Default::default(),

@@ -2133,6 +2133,20 @@ impl<'session> FlowOperator<'session> {
         Ok(self.clone_template(flow_id, None).await?.flow)
     }
 
+    /// Records that the Habit was archived at `now`.
+    async fn mark_archived(
+        &mut self,
+        flow_id: FlowId,
+        now: NaiveDateTime,
+    ) -> Result<(), FlowError> {
+        sqlx::query("UPDATE flows SET archived_at = ? WHERE id = ?")
+            .bind(now.format("%Y-%m-%dT%H:%M:%S").to_string())
+            .bind(flow_id.0)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
+    }
+
     /// Copies one template item's privacy flag onto its clone.
     ///
     /// [`Self::clone_template`] writes the bare template and leaves privacy to its callers, and a
@@ -2986,12 +3000,8 @@ pub async fn fork_flow(db: &mut Db<Transactional>, flow_id: FlowId) -> Result<Fl
 }
 
 /// The habit editor's **Archive & new**: forks the flow's template (see [`fork_flow`]) and archives
-/// the original Habit, in one transaction.
+/// the original Habit (see [`archive_habit`]), in one transaction.
 ///
-/// Archiving a Habit means it **stops recurring**, and nothing else: its Recurrence is ended on the
-/// Day holding `now` (by the 02:00 day boundary), so an iteration that has already begun — today's,
-/// or this week's for a weekly Habit — still stands with its history, and no later one is ever
-/// generated. An end that is already on or before that Day is left alone rather than pushed later.
 /// A flow with no Recurrence is only forked.
 ///
 /// One transaction, and so, called from one command, one Gesture: a single `Ctrl+Z` takes back the
@@ -3003,15 +3013,15 @@ pub async fn archive_and_fork(
     now: NaiveDateTime,
 ) -> Result<Flow, FlowError> {
     let clone = db.flows().fork_flow(flow_id).await?;
-    stop_recurring(db, flow_id, now).await?;
+    archive_habit(db, flow_id, now).await?;
     Ok(clone)
 }
 
-/// Archives a Habit: it **stops recurring** after the Day holding `now` (by the 02:00 day
-/// boundary), so an iteration that has already begun still stands with its history and no later
-/// one is generated. An end already on or before that Day is left alone rather than pushed later,
-/// and a flow with no Recurrence has nothing to stop.
-pub(crate) async fn stop_recurring(
+/// Archives a Habit: it reads Archived from `now` on, its unfinished occurrences with it, and it
+/// **stops recurring** after the Day holding `now` (by the 02:00 day boundary). An end already on
+/// or before that Day is left alone rather than pushed later, and a flow with no Recurrence is not
+/// a Habit, so has nothing to archive.
+pub(crate) async fn archive_habit(
     db: &mut Db<Transactional>,
     flow_id: FlowId,
     now: NaiveDateTime,
@@ -3019,6 +3029,7 @@ pub(crate) async fn stop_recurring(
     let Some(recurrence) = db.flows().get_recurrence(flow_id).await? else {
         return Ok(());
     };
+    db.flows().mark_archived(flow_id, now).await?;
     let today = if now < day_boundary(now.date()) {
         now.date() - Duration::days(1)
     } else {

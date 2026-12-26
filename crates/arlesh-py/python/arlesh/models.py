@@ -3166,6 +3166,11 @@ class Flow(BaseModel):
     """
     Whether every occurrence is set aside in the Backlog. Task templates only.
     """
+    archived: bool
+    """
+    Whether the Habit has been **archived** (by Archive & new): it reads Archived, and so does
+    every occurrence of it that is not finished.
+    """
     async_template: AsyncTemplate | None = None
     """
     The wait template every instance's completion spawns its wait from, kept only while the

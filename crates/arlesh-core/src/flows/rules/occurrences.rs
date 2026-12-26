@@ -2131,7 +2131,47 @@ pub fn derive_habit_from(
                 now,
             )?,
         };
-    derive_habit_in(flow, habit, &readings, now, horizon)
+    let mut rows = derive_habit_in(flow, habit, &readings, now, horizon)?;
+    if flow.archived {
+        archive_unfinished(&mut rows);
+    }
+    Ok(rows)
+}
+
+/// An **archived Habit**'s unfinished occurrences read Archived, whatever window they are in —
+/// today's, one not yet open, and one carried or owed from an earlier window. A finished one (a
+/// done Task, an achieved Goal, a judged Commitment, a released wait) stays as it is, in history.
+fn archive_unfinished(rows: &mut DerivedRows) {
+    let unfinished: HashSet<(&str, &NodeId)> = rows
+        .tasks
+        .iter()
+        .filter(|task| !task.status.is_done())
+        .map(|task| ("task", &task.id))
+        .chain(
+            rows.goals
+                .iter()
+                .filter(|goal| goal.status != "achieved")
+                .map(|goal| ("goal", &goal.id)),
+        )
+        .chain(
+            rows.commitments
+                .iter()
+                .filter(|commitment| commitment.verdict == Verdict::Unresolved)
+                .map(|commitment| ("commitment", &commitment.id)),
+        )
+        .chain(
+            rows.expectations
+                .iter()
+                .filter(|wait| wait.status == ExpectationStatus::Pending)
+                .map(|wait| ("expectation", &wait.id)),
+        )
+        .collect();
+    for lifecycle in &mut rows.lifecycles {
+        if unfinished.contains(&(lifecycle.node_type.as_str(), &lifecycle.node_id)) {
+            lifecycle.archival = Archival::Archived;
+            lifecycle.overdue = false;
+        }
+    }
 }
 
 #[cfg(test)]

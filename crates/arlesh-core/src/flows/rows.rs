@@ -159,6 +159,7 @@ pub(crate) struct FlowRow {
     verdict_window_kind: Option<String>,
     #[sqlx(default)]
     is_habit: bool,
+    archived_at: Option<String>,
     position: i64,
     is_private: bool,
 }
@@ -184,6 +185,7 @@ impl From<FlowRow> for Flow {
             verdict_window_n: row.verdict_window_n,
             verdict_window_kind: row.verdict_window_kind,
             is_habit: row.is_habit,
+            archived: row.archived_at.is_some(),
             position: row.position,
             is_private: row.is_private,
             template: Default::default(),

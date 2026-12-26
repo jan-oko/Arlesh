@@ -678,6 +678,7 @@ export function buildTree(
       rowId: flow.id,
       kind: "flow",
       title: flow.title,
+      ...(flow.archived ? { archived: true } : {}),
       position: flow.position,
       isPrivate: flow.is_private,
       flow: {

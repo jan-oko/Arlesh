@@ -111,6 +111,10 @@ pub struct Flow {
     pub verdict_window_kind: Option<String>,
     /// Whether this flow is a Habit (has a Recurrence) — derived, not stored on the flows row.
     pub is_habit: bool,
+    /// Whether the Habit has been **archived** (by Archive & new): it reads Archived, and so does
+    /// every occurrence of it that is not finished.
+    #[serde(default)]
+    pub archived: bool,
     /// Sort position among siblings.
     pub position: i64,
     /// Whether this flow is private (hidden unless Private Mode is on).
