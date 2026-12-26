@@ -1848,7 +1848,10 @@ async fn dispatch(
         }
         Request::ListAgents => {
             transaction(factory, async |db| {
-                agents::service::overview(db, now()).await.wired()
+                agents::service::overview_after_expiry(db, now())
+                    .await
+                    .map(|(overview, _removed)| overview)
+                    .wired()
             })
             .await
         }

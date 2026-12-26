@@ -326,6 +326,7 @@ impl ServerHandler for ArleshMcp {
         if let Some(refusal) = self.admit(&request.name) {
             return refusal.map(Into::into);
         }
+        self.note_activity().await;
         let acting_as_child;
         let handler = match sub_token {
             None => self,

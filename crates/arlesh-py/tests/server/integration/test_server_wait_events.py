@@ -9,6 +9,7 @@ import socket
 import sqlite3
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,7 @@ class Agent:
         self._base = base
         self._headers = {"Authorization": f"Bearer {token}", **MCP_HEADERS}
         self.agent_token = ""
+        self._session_id = f"pytest-session-{uuid.uuid4().hex[:8]}"
         self._next = 1
         initialised = self._post(
             {
@@ -76,7 +78,7 @@ class Agent:
             "arlesh_agents",
             operation="attach",
             pin=pin,
-            session_id="pytest-session",
+            session_id=self._session_id,
             name="agent-box",
             subtree={"node_type": "domain", "node_id": str(domain)},
         )
