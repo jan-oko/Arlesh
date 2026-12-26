@@ -9,6 +9,18 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Changed
+- **New Tasks and notes get a short id that does not look like the last one.** Everything made since 1.1.0 has an id that starts with its creation time, so its short id was 8 to 12 characters long and looked like its neighbours' (`01a23d9b4`). A new node's short id is now taken from the end of its id and is usually three characters (`388`). Older nodes keep the short id they had. An agent can name a node by the start or the end of its id: either resolves, and a text that fits two nodes is refused as ambiguous.
+
+- **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
+
+### Fixed
+- **Agents that never claimed are cleaned up.** An agent that holds no Claim and has not been seen for 7 days is removed on its own; one holding a Claim, active or paused, never is. A subagent's leftover is now finished even if its session was given a second agent.
+
+- **A session that attaches again is the same agent.** Attaching with a new PIN from a session that already has an agent now gives you that agent back (new token, same name), instead of a second `name-2` that could not take the Claim.
+
+## [1.1.0] — 2026-11-22
+
 ### Added
 - **Stage answers, then send them together.** An agent's question now has **Stage** and **Send** beside its answer field. Stage writes your answer down without sending it (press it again to unstage and edit); `Ctrl+Enter` stages, and `Ctrl+Enter` again in the staged field sends. **Send** sends every staged answer on the board at once, so an agent that asked three questions is woken once, with all three answered, instead of acting on the first while you write the rest. A review works the same way: Approve, Approve and merge and Request changes now only choose your verdict, and Stage and Send follow. Staged answers are saved on the server and show on your other devices, and the agent sees nothing of them until you send. While anything is staged the top bar's agent status shows a staged icon, and its menu gains a Send line (and the phone's command palette has a Send entry); a Task is marked staged once all its open questions are. If an answer's question was answered or removed meanwhile, the rest are sent and a message says which was skipped. One `Ctrl+Z` takes a whole sent batch back and stages the answers again.
   Answer fields have keys of their own: `Alt+Y` / `Alt+N` choose a review's verdict, `Alt+Down` / `Alt+Up` move between answer fields, `Escape` leaves a field back to the view, `Q` in the List and Zen Views jumps to the next answer waiting for you, `Shift+Q` to the next staged one, and `Ctrl+Shift+Enter` in a staged field unstages it, keeping the text.
@@ -18,6 +30,14 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 - **Desktop notifications.** While Arlesh is running, in the tray too, your system shows a notification when an agent asks you a question, a task becomes overdue, a task is generated, or the agent capacity lock is set or cleared: the same events and defaults as the phone, in Standalone and in Client mode. Settings → Notifications has a switch for each event, kept on this device. What was already true when the app started is not announced, and neither are tasks that your own changes made overdue or generated. Clicking a notification does not open its task, because the desktop's notification service gives the app no click.
 
 ### Changed
+- **Phone notifications show the Arlesh logo.** The small icon in the status bar and the notification shade is now the Arlesh mark, the same as the desktop tray icon, instead of a star in a circle.
+
+- **Phone: roomier answer and note fields, icon buttons.** On a touchscreen an agent's question or review shows a note field two lines tall that grows as you type, with a hint that no longer mentions keyboard shortcuts, and it no longer runs past the edge of its card. The verdict (approve, request changes), Stage and Send are four icon buttons on one line, each still 44 px to tap.
+
+- **A question's notification opens the Review list.** Clicking an agent's question or review notification on the desktop (Linux) brings Arlesh to the front and shows a List tab on the Review preset with that Task selected and that question's answer box focused; an already-open Review tab is reused. Tapping it on the phone replaces the current view with the Review list, the Task selected and the question scrolled into view (the keyboard does not open). If the question is already answered, the list still opens.
+
+- **No notifications for what you do yourself.** Locking an account by hand in Settings → Agents, pressing Ctrl+Z to reopen a question or review you had released, and every other change you make on the desktop or on the phone, now notify nobody: no desktop notification on any computer and no push to the phone. Only what agents do, and what time does (a Task becoming overdue, a task being generated), notifies. When an agent's change and yours land together, you are still notified.
+
 - **Settings → Agents groups agents by account.** The separate Accounts section is gone. Each account's agents sit under a header with its lock switch and its limits, written like `Five Hours: 8% (4h left) · Week: 20% (2d left)`. When only one account is in use there is no header: the switch and the limits sit beside the "Agents" title. The agent rows no longer repeat the usage lines.
 
 - **The Claude Code plugin is now called `arlesh`.** It was `arlesh-notify`, but it also attaches your session and its subagents to Arlesh, so the name now says so. Install it with `/plugin install arlesh --marketplace jan-oko/Arlesh`. An installed `arlesh-notify` is not renamed in place: uninstall it and install `arlesh`. Behaviour is unchanged, but the new plugin starts with an empty store, so a session attaches again with a PIN.
@@ -27,6 +47,8 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 - **Agents list waits cheaply and Task writes answer briefly.** `arlesh_waits` has a `list` operation: the pending waits (or released ones, or both), optionally only those beneath a project, domain, goal or Task, or only the questions, each as a short row (ids, title, status, and the Task it hangs under) with the note and answer left to `get`. The snapshot now sends pending waits before released ones. `arlesh_tasks` writes (create, update, set status, move, archive, unarchive) and `arlesh_waits` writes now answer with the ids, title and status instead of the whole brief or note; `verbose: true` brings the full answer back.
 
 ### Fixed
+- **Phone: Send, Stage and the review verdict buttons answer a tap again.** Tapping Send on an agent's answer field in the List View or the Zen view did nothing and left the keyboard up, because the row took the tap as its own gesture. Send, Stage and the Approve / Request changes switch now receive the tap.
+
 - **No notification for a change you made yourself.** The Claude Code plugin no longer wakes a session, or a subagent, to say that a wait it released itself was released. A wait released by the user, another agent or another subagent still notifies as before.
 
 - **A review you answer now wakes the agent that raised it, and a notification is no longer lost to a turn you stop.** The `arlesh` plugin did not watch reviews at all, so answering one never notified; and a notification that arrived while the agent was mid-turn could be discarded when you interrupted that turn. It now watches reviews like questions and holds a notification until the turn is over.

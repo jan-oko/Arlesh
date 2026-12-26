@@ -156,7 +156,7 @@ How the presets read them:
 ### Two kinds of id
 - **Is:** the two ids a node can have:
   - its **id** (also its **full id**): a UUID. A stored row's is chosen by whoever creates it (a client may send one; the server mints a UUIDv7 otherwise), and a row that predates UUID identity kept the UUID-v5 of `{kind}:{old row number}` it was always shown under. A derived row's is a version-8 UUID, the hash of its value key, so the id alone says stored or derived;
-  - a **short id**, the shortest prefix of at least three hex digits that is unique among the visible nodes.
+  - a **short id**, the shortest handle of at least three hex digits that no other visible node matches: the end of a time-ordered (version 7) id, the start of any other.
 - **Why:** a client's Replica has to create rows whose ids match the server's, so the id cannot be an integer the server counts out; people still need a handle shorter than a UUID.
 - **Without:** a number meaning three different things, and a client unable to name a row before the server has.
 - **Lives:**

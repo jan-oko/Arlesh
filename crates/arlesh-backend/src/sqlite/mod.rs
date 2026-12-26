@@ -92,9 +92,9 @@ impl SqliteBackend {
     }
 
     /// Tells the publisher a write committed, so the board is derived and published again. For a
-    /// Replica, which makes its own writes through the port and announces them itself.
+    /// Replica, which makes its own writes through the port and announces them itself; they are the user's own.
     pub fn record_write(&self) {
-        self.publisher.record_write();
+        self.publisher.record_write(arlesh_core::board::WriteOrigin::User);
     }
 
     /// The publisher this backend announces through.
@@ -111,7 +111,9 @@ impl SqliteBackend {
     /// endpoint hands it to every write an agent makes.
     pub fn write_recorder(&self) -> Announce {
         let publisher = self.publisher.clone();
-        Arc::new(move |_origin: Option<&str>| publisher.record_write())
+        Arc::new(move |_origin: Option<&str>| {
+            publisher.record_write(arlesh_core::board::WriteOrigin::Agent)
+        })
     }
 }
 

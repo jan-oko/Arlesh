@@ -109,7 +109,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Three kinds of id",
-        is: "A stored row has an integer row id. Every node has a full id, a UUID. A short id is the shortest unique prefix of it, at least three characters, that is never a row id.",
+        is: "A stored row has an integer row id. Every node has a full id, a UUID. A short id is the shortest handle of it, at least three characters, that no other node matches: the end of a time-ordered id, the start of any other.",
         why: "Derived rows have no row number, and people need a handle shorter than a UUID that can't be mistaken for a row or PR number.",
         without: "Two id types in every request, and \"224\" meaning three different things.",
         lives: "nodes/id.rs · mcp/ids.rs · src/utils/uuid-v5.ts",

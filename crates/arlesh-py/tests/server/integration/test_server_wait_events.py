@@ -9,6 +9,7 @@ import socket
 import sqlite3
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,7 @@ class Agent:
         self._base = base
         self._headers = {"Authorization": f"Bearer {token}", **MCP_HEADERS}
         self.agent_token = ""
+        self._session_id = f"pytest-session-{uuid.uuid4().hex[:8]}"
         self._next = 1
         initialised = self._post(
             {
@@ -76,7 +78,7 @@ class Agent:
             "arlesh_agents",
             operation="attach",
             pin=pin,
-            session_id="pytest-session",
+            session_id=self._session_id,
             name="agent-box",
             subtree={"node_type": "domain", "node_id": str(domain)},
         )
@@ -189,11 +191,11 @@ def test_a_released_wait_is_a_typed_change_with_ids(live: str, agent_board: dict
     assert created["changes"][0]["wait_id"] == asked["full_id"]
     assert change["change"] == "released"
     assert change["wait_id"] == asked["full_id"]
-    # A short id is the shortest prefix unique at the moment it is read, and ids minted in the same
-    # millisecond share a long prefix, so two reads can differ in length: compare as prefixes.
-    assert asked["full_id"].replace("-", "").startswith(change["short_id"])
+    # A short id is the shortest handle (the end of a new id) unique at the moment it is read, so
+    # two reads can differ in length: compare as a suffix.
+    assert asked["full_id"].replace("-", "").endswith(change["short_id"])
     assert change["task_id"] == task["full_id"]
-    assert task["full_id"].replace("-", "").startswith(change["task_short_id"])
+    assert task["full_id"].replace("-", "").endswith(change["task_short_id"])
     assert (change["status"], change["archived"], change["deleted"]) == ("released", False, False)
     assert change["revision"] > 0 and change["epoch"]
 

@@ -19,7 +19,7 @@ use super::{
     rules::{
         children,
         claims::{self, Held, Lineage, Refusal},
-        names, pins,
+        expiry, names, pins,
         usage::{self, Window},
     },
     secret,
@@ -48,7 +48,8 @@ const MAX_SESSION_ID: usize = 128;
 /// What an attach presents to be let in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Credential {
-    /// A one-time PIN from a signed-in client: makes a new Agent.
+    /// A one-time PIN from a signed-in client: makes a new Agent, or, for a session that already
+    /// has one, becomes that Agent again with a fresh token.
     Pin(String),
     /// The token a previous attach answered: brings the same Agent back.
     Token(String),
@@ -72,7 +73,7 @@ pub struct AttachRequest {
 pub struct Attached {
     /// The Agent, as it stands.
     pub agent: Agent,
-    /// The agent token, shown this once: only when a PIN made the Agent.
+    /// The agent token, shown this once: only when a PIN made or renewed the Agent.
     pub token: Option<String>,
 }
 
@@ -200,30 +201,19 @@ pub async fn attach(
                 db.commit().await?;
                 return Err(error);
             }
-            let name = names::tidy(request.name.as_deref().unwrap_or(DEFAULT_NAME))
-                .unwrap_or_else(|| DEFAULT_NAME.to_owned());
-            let taken: Vec<String> = db
-                .agents()
-                .all()
-                .await?
-                .into_iter()
-                .map(|agent| agent.name)
-                .collect();
-            let account = names::tidy(request.account.as_deref().unwrap_or(DEFAULT_ACCOUNT))
-                .unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
-            db.agents().ensure_account(&account).await?;
-            let token = secret::random_token()?;
-            let id = db
-                .agents()
-                .insert(
-                    &names::unique(&name, &taken),
-                    &account,
-                    &session,
-                    &secret::digest(&token),
-                    &stamp,
-                )
-                .await?;
-            (id, Some(token))
+            // Only a PIN that was just redeemed gets here: a session id alone never becomes an
+            // Agent. A session that already has a top-level Agent is that Agent again, with a
+            // fresh token (the old one stops working), not a `name-2` beside it.
+            match db.agents().by_session(&session).await? {
+                Some(existing) => {
+                    let token = secret::random_token()?;
+                    db.agents()
+                        .set_token(existing.id, &secret::digest(&token), &stamp)
+                        .await?;
+                    (existing.id, Some(token))
+                }
+                None => make_agent(&mut db, &request, &session, &stamp).await?,
+            }
         }
         Credential::Token(token) => {
             let agent = db
@@ -235,9 +225,83 @@ pub async fn attach(
             (agent.id, None)
         }
     };
+    expire_unseen(&mut db, now).await?;
     let agent = db.agents().get(id).await?.ok_or(AgentError::NotFound(id))?;
     db.commit().await?;
     Ok(Attached { agent, token })
+}
+
+/// Makes the Agent a PIN attach asked for, named uniquely, and answers it with its first token.
+async fn make_agent<M: SessionMode>(
+    db: &mut Db<M>,
+    request: &AttachRequest,
+    session: &str,
+    stamp: &str,
+) -> Result<(AgentId, Option<String>), AgentError> {
+    let name = names::tidy(request.name.as_deref().unwrap_or(DEFAULT_NAME))
+        .unwrap_or_else(|| DEFAULT_NAME.to_owned());
+    let taken: Vec<String> = db
+        .agents()
+        .all()
+        .await?
+        .into_iter()
+        .map(|agent| agent.name)
+        .collect();
+    let account = names::tidy(request.account.as_deref().unwrap_or(DEFAULT_ACCOUNT))
+        .unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
+    db.agents().ensure_account(&account).await?;
+    let token = secret::random_token()?;
+    let id = db
+        .agents()
+        .insert(
+            &names::unique(&name, &taken),
+            &account,
+            session,
+            &secret::digest(&token),
+            stamp,
+        )
+        .await?;
+    Ok((id, Some(token)))
+}
+
+/// Removes every top-level Agent that holds no Claim and was not seen for
+/// [`expiry::UNSEEN_DAYS`] days, with its children, as a removal by hand does ([`act`]). Answers
+/// how many went. An Agent that holds a Claim, active or paused, or has a child that does, stays.
+#[tracing::instrument(skip(db))]
+pub async fn expire_unseen<M: SessionMode>(
+    db: &mut Db<M>,
+    now: NaiveDateTime,
+) -> Result<usize, AgentError> {
+    let agents = db.agents().all().await?;
+    let mut removed = 0;
+    for agent in agents.iter().filter(|agent| agent.parent_id.is_none()) {
+        let last_seen = agent.last_seen_at.as_deref().unwrap_or(&agent.created_at);
+        let Ok(last_seen) = parse_time(last_seen) else {
+            continue;
+        };
+        let standing = expiry::Standing {
+            holds_claim: agent.claim.is_some(),
+            child_holds_claim: agents
+                .iter()
+                .any(|child| child.parent_id == Some(agent.id) && child.claim.is_some()),
+            last_seen,
+        };
+        if expiry::expired(standing, now) && db.agents().delete(agent.id).await? {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+/// Notes that the Agent's session made a call at `now`, so a long-lived session is not taken for
+/// a leftover.
+#[tracing::instrument(skip(db))]
+pub async fn note_activity<M: SessionMode>(
+    db: &mut Db<M>,
+    id: AgentId,
+    now: NaiveDateTime,
+) -> Result<(), AgentError> {
+    db.agents().touch(id, &format_time(now)).await
 }
 
 /// The facts a Claim is judged against: the board's shape, what the user's roots open, and every
@@ -600,6 +664,18 @@ pub async fn overview<M: SessionMode>(
     Ok(AgentsOverview { agents, accounts })
 }
 
+/// Settings → Agents' list: first the Agents that expired are removed ([`expire_unseen`]), then
+/// every Agent and account as they stand. Answers the overview and how many Agents went, so the
+/// caller commits and announces only when something did.
+#[tracing::instrument(skip(db))]
+pub async fn overview_after_expiry<M: SessionMode>(
+    db: &mut Db<M>,
+    now: NaiveDateTime,
+) -> Result<(AgentsOverview, usize), AgentError> {
+    let removed = expire_unseen(db, now).await?;
+    Ok((overview(db, now).await?, removed))
+}
+
 /// What the capacity blocks cover now: the Claim of each agent that is at capacity.
 ///
 /// Only a Claim that is active and in force counts. A paused Claim is free for another agent, and
@@ -719,9 +795,11 @@ pub async fn finish_child<M: SessionMode>(
     parent: AgentId,
     client_id: &str,
 ) -> Result<Finished, AgentError> {
+    // Looked for under every Agent of the session, so a child left under an earlier Agent of the
+    // same session (a session that was given a second one) is still finished.
     let Some(child) = db
         .agents()
-        .child_by_client(parent, client_id.trim())
+        .child_in_session(parent, client_id.trim())
         .await?
     else {
         return Ok(Finished {
