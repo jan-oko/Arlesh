@@ -182,14 +182,11 @@ describe("NodeSearchModal", () => {
       expect(onCycle).toHaveBeenLastCalledWith("task-3");
     });
 
-    it("closes after Alt+E opened an editor, and stays open when none did", () => {
-      const opened = open();
+    it("asks for the editor on Alt+E and stays open", () => {
+      const { onEdit, onClose } = open();
       altE();
-      expect(opened.onClose).toHaveBeenCalledTimes(1);
-      opened.unmount();
-      const refused = open({ onEdit: () => false });
-      altE();
-      expect(refused.onClose).not.toHaveBeenCalled();
+      expect(onEdit).toHaveBeenCalledWith("goal-1");
+      expect(onClose).not.toHaveBeenCalled();
     });
 
     it("shows the card on Alt+S and stays open", () => {

@@ -18,8 +18,29 @@ export function useResultCycle(tree: MindmapNode) {
   const { t } = useTranslation(["warnings", "stepsView", "nodeKinds"]);
   const showToast = useMindmapStore((s) => s.showToast);
   const find = useCallback((id: string) => findNode(tree, id), [tree]);
-  const { cycleStatus, occurrencePrompt, confirmOccurrence, cancelOccurrence } = useStatusCycle({ findNode: find, showToast });
+  const { cycleStatus, toggleStarted, occurrencePrompt, confirmOccurrence, cancelOccurrence } = useStatusCycle({ findNode: find, showToast });
   const { cycleVerdict } = useCommitmentVerdict({ findNode: find, showToast });
+
+  /** Says why a blocked node's step is refused. `false` when it is not blocked. */
+  const refuseBlocked = useCallback(
+    (node: MindmapNode): boolean => {
+      if (!isNodeBlocked(node)) return false;
+      const reasons = [...(node.blockReasons ?? []), ...(node.virtualBlockers ?? [])].join("; ");
+      showToast({ nodeId: node.id, message: t("stepsView:refusedBlocked", { title: node.title, reasons }) });
+      return true;
+    },
+    [showToast, t],
+  );
+
+  /** `Alt+Enter`, as in the views: Started, or a hand back to the agent. Only a Task takes it. */
+  const start = useCallback(
+    (nodeId: string) => {
+      const node = find(nodeId);
+      if (node === undefined || node.kind !== "task" || refuseBlocked(node)) return;
+      toggleStarted(nodeId);
+    },
+    [find, refuseBlocked, toggleStarted],
+  );
 
   /** `false` when nothing was asked for. A writer may still refuse what was, and then says why. */
   const cycle = useCallback(
@@ -33,11 +54,7 @@ export function useResultCycle(tree: MindmapNode) {
           return true;
         case "task":
         case "goal":
-          if (isNodeBlocked(node)) {
-            const reasons = [...(node.blockReasons ?? []), ...(node.virtualBlockers ?? [])].join("; ");
-            showToast({ nodeId, message: t("stepsView:refusedBlocked", { title, reasons }) });
-            return false;
-          }
+          if (refuseBlocked(node)) return false;
           cycleStatus(nodeId);
           return true;
         case "expectation":
@@ -54,8 +71,8 @@ export function useResultCycle(tree: MindmapNode) {
           return false;
       }
     },
-    [find, cycleStatus, cycleVerdict, showToast, t],
+    [find, cycleStatus, cycleVerdict, refuseBlocked, showToast, t],
   );
 
-  return { cycle, occurrencePrompt, confirmOccurrence, cancelOccurrence };
+  return { cycle, start, occurrencePrompt, confirmOccurrence, cancelOccurrence };
 }

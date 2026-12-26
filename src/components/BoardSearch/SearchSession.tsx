@@ -38,7 +38,7 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
   const searchableNodes = useSearchableNodes(tree);
   const editor = useNodeEditor({ tree, allTasksAndGoals, settle });
   const { setEditorModal } = editor;
-  const { cycle, occurrencePrompt, confirmOccurrence, cancelOccurrence } = useResultCycle(tree);
+  const { cycle, start, occurrencePrompt, confirmOccurrence, cancelOccurrence } = useResultCycle(tree);
   const [cardId, setCardId] = useState<string | null>(null);
   const [press, setPress] = useState<Press | null>(null);
 
@@ -54,16 +54,21 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
     setPress((last) => (asked ? { nodeId, before: stateSignature(node), count: (last?.count ?? 0) + 1 } : null));
   }
 
-  /** Every row opens its own kind's editor; an Aspect has none, and says so. */
-  function openEditor(nodeId: string): boolean {
+  function showCard(nodeId: string) {
+    // The card shows its own changes: no card toast while it is open.
+    setPress(null);
+    setCardId(nodeId);
+  }
+
+  /** Every row opens its own kind's editor over what is up; an Aspect has none, and says so. */
+  function openEditor(nodeId: string) {
     const node = findNode(tree, nodeId);
-    if (node === undefined) return false;
+    if (node === undefined) return;
     if (!hasNodeEditor(node)) {
       showToast({ nodeId, message: t("refusedNoEditor", { title: node.title }) });
-      return false;
+      return;
     }
     setEditorModal({ nodeId, node });
-    return true;
   }
 
   return (
@@ -74,8 +79,8 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
           onSelect={onSelect}
           onCycle={cycleFromSearch}
           onEdit={openEditor}
-          onShowCard={setCardId}
-          covered={cardNode !== undefined || occurrencePrompt !== null}
+          onShowCard={showCard}
+          covered={cardNode !== undefined || editor.editorModal !== null || occurrencePrompt !== null}
           onClose={() => { setCardId(null); closeSearch(); }}
         />
       )}
@@ -84,9 +89,12 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
           tree={tree}
           node={cardNode}
           answers={editor.answers}
-          editing={editor.editorModal !== null}
+          settle={settle}
+          covered={editor.editorModal !== null || occurrencePrompt !== null}
           onStep={cycle}
+          onToggleStarted={start}
           onOpenEditor={openEditor}
+          setEditorModal={setEditorModal}
           onClose={() => setCardId(null)}
         />
       )}

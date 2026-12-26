@@ -14,11 +14,11 @@ interface Props {
   onSelect: (id: string) => void;
   /** `Alt+Enter` on the highlighted row: what `Enter` does to it in the views. The search stays open. */
   onCycle?: (id: string) => void;
-  /** `Alt+E`: open its editor. Answers whether one opened, and then the search closes. */
-  onEdit?: (id: string) => boolean;
+  /** `Alt+E`: open its editor over the search. */
+  onEdit?: (id: string) => void;
   /** `Alt+S`: show it as a card over the search. */
   onShowCard?: (id: string) => void;
-  /** Something is drawn over the search: when it goes, the search box takes the keyboard back. */
+  /** Something is drawn over the search: it has the keyboard, and the search box takes it back after. */
   covered?: boolean;
   onClose: () => void;
 }
@@ -57,7 +57,8 @@ export default function NodeSearchModal({ nodes, onSelect, onCycle, onEdit, onSh
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!covered) inputRef.current?.focus();
+    if (covered) inputRef.current?.blur();
+    else inputRef.current?.focus();
   }, [covered]);
 
   const results = useMemo(() => {
@@ -89,7 +90,7 @@ export default function NodeSearchModal({ nodes, onSelect, onCycle, onEdit, onSh
     if (node === undefined) return true;
     if (event.key === "Enter") { setHeld({ node, index: clampedActive }); onCycle?.(node.id); return true; }
     if (event.code === "KeyS") { onShowCard?.(node.id); return true; }
-    if (onEdit?.(node.id) === true) onClose();
+    onEdit?.(node.id);
     return true;
   }
 

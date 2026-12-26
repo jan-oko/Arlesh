@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import BoardSearch from "./BoardSearch";
-import { stepTaskStatus } from "@/api/node-gestures";
+import { stepTaskStatus, toggleTaskAgentic } from "@/api/node-gestures";
 import { updateTask } from "@/api/tasks";
+import { redo, undo } from "@/api/gesture";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useInputCaptureStore } from "@/stores/use-input-capture-store";
 import { usePendingWritesStore } from "@/stores/use-pending-writes-store";
@@ -16,6 +17,7 @@ vi.mock("@/api/node-gestures", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/node-gestures")>()),
   stepTaskStatus: vi.fn(),
   pressCommitmentVerdict: vi.fn(() => new Promise(() => undefined)),
+  toggleTaskAgentic: vi.fn(() => new Promise(() => undefined)),
 }));
 vi.mock("@/api/domains", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/domains")>()),
@@ -24,6 +26,12 @@ vi.mock("@/api/domains", async (importOriginal) => ({
 vi.mock("@/api/tasks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/tasks")>()),
   updateTask: vi.fn(),
+}));
+
+vi.mock("@/api/gesture", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/gesture")>()),
+  undo: vi.fn(() => Promise.resolve(null)),
+  redo: vi.fn(() => Promise.resolve(null)),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve([])) }));
@@ -64,6 +72,8 @@ const altE = () => fireEvent.keyDown(box(), { code: "KeyE", key: "e", altKey: tr
 const altS = () => fireEvent.keyDown(box(), { code: "KeyS", key: "s", altKey: true });
 const toast = () => useMindmapStore.getState().pendingToast?.message;
 const card = () => screen.queryByRole("dialog", { name: "nodeCardLabel" });
+const press = (code: string, modifiers: Partial<Record<"altKey" | "ctrlKey" | "shiftKey", boolean>> = {}) =>
+  fireEvent.keyDown(card() as HTMLElement, { code, key: code, ...modifiers });
 
 function open(tree: MindmapNode, query: string) {
   const view = render(element(tree));
@@ -75,6 +85,7 @@ function open(tree: MindmapNode, query: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(stepTaskStatus).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(updateTask).mockReturnValue(new Promise(() => undefined));
   usePendingWritesStore.getState().reset();
   usePendingWritesStore.getState().reportBoard({ read: 0, epoch: null, seq: null, revision: null, at: 0 });
   useMindmapStore.setState({ pendingToast: null, searchOpen: false });
@@ -128,11 +139,17 @@ describe("Alt+Enter in the node search", () => {
 });
 
 describe("Alt+E in the node search", () => {
-  it("closes the search and opens the node's editor", () => {
+  it("opens the node's editor over the search, and Escape returns to the same query", () => {
     open(board(), "write");
     altE();
-    expect(useMindmapStore.getState().searchOpen).toBe(false);
-    expect(screen.getByDisplayValue("Write mock")).toBeInTheDocument();
+    expect(useMindmapStore.getState().searchOpen).toBe(true);
+    const title = screen.getByDisplayValue("Write mock");
+    expect(box()).not.toHaveFocus();
+    fireEvent.keyDown(title, { key: "Escape", code: "Escape" });
+    expect(screen.queryByDisplayValue("Write mock")).not.toBeInTheDocument();
+    expect(box()).toHaveValue("write");
+    expect(box()).toHaveFocus();
+    expect(useMindmapStore.getState().searchOpen).toBe(true);
   });
 
   it("refuses an Aspect, which has no editor, and keeps the search open", () => {
@@ -177,7 +194,7 @@ describe("Alt+S in the node search", () => {
   it("opens the editor on E, over the card", () => {
     open(board(), "write");
     altS();
-    fireEvent.keyDown(card() as HTMLElement, { code: "KeyE", key: "e" });
+    press("KeyE");
     expect(screen.getByDisplayValue("Write mock")).toBeInTheDocument();
     expect(card()).toBeInTheDocument();
   });
@@ -189,6 +206,113 @@ describe("Alt+S in the node search", () => {
     open(board(), query);
     altS();
     expect(within(card() as HTMLElement).getByRole("button", { name: control })).toBeInTheDocument();
+  });
+
+  it("returns from the editor to the card, and only the editor takes keys meanwhile", () => {
+    open(board(), "write");
+    altS();
+    press("KeyE");
+    press("Enter");
+    expect(patchedFields()).toEqual([]);
+    fireEvent.keyDown(screen.getByDisplayValue("Write mock"), { key: "Escape", code: "Escape" });
+    expect(screen.queryByDisplayValue("Write mock")).not.toBeInTheDocument();
+    expect(card()).toHaveFocus();
+  });
+
+  it("cycles the Task on Enter, without a card toast", () => {
+    const view = open(board(), "write");
+    altEnter();
+    altS();
+    usePendingWritesStore.getState().reset();
+    press("Enter");
+    view.rerender(element(board({ status: "in_progress", taskStatus: ordinary("in_progress") })));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(card()).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Enter", "Enter", {}, "write", [{ status: "in_progress", taskStatus: ordinary("in_progress") }]],
+    ["Alt+Enter", "Enter", { altKey: true }, "write", [{ status: "started", taskStatus: ordinary("started") }]],
+    ["Enter on a Commitment", "Enter", {}, "walk", [{ verdict: "kept" }]],
+    ["X", "KeyX", {}, "walk", [{ verdict: "broken" }]],
+  ])("takes %s as the views do", (_name, code, modifiers, query, written) => {
+    open(board(), query);
+    altS();
+    press(code, modifiers);
+    expect(patchedFields()).toEqual(written);
+  });
+
+  it.each([
+    ["Enter", {}],
+    ["Enter", { altKey: true }],
+  ])("refuses %s %o on a blocked Task with a toast", (code, modifiers) => {
+    open(board({ blockReasons: ["x"] }), "write");
+    altS();
+    press(code, modifiers);
+    expect(toast()).toBe("stepsView:refusedBlocked");
+    expect(patchedFields()).toEqual([]);
+  });
+
+  it("says there is nothing to step on a Project", () => {
+    open(board(), "arlesh project");
+    altS();
+    press("Enter");
+    expect(toast()).toBe("warnings:searchNothingToCycle");
+  });
+
+  it.each([
+    ["B", "KeyB"],
+    ["A", "KeyA"],
+    ["W", "KeyW"],
+    ["V", "KeyV"],
+  ])("writes the Task's flag on %s", async (_name, code) => {
+    open(board(), "write");
+    altS();
+    await act(async () => { press(code); });
+    expect(vi.mocked(updateTask).mock.calls.length + vi.mocked(toggleTaskAgentic).mock.calls.length).toBe(1);
+  });
+
+  it("opens the Plan picker on P, which takes the keys and gives them back on Escape", () => {
+    open(board(), "write");
+    altS();
+    press("KeyP");
+    const picker = screen.getByRole("dialog", { name: "quickPlanPicker" });
+    press("Enter");
+    expect(patchedFields()).toEqual([]);
+    fireEvent.keyDown(picker, { key: "Escape", code: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "quickPlanPicker" })).not.toBeInTheDocument();
+    expect(card()).toHaveFocus();
+  });
+
+  it("opens the dependency picker on D", () => {
+    open(board(), "write");
+    altS();
+    press("KeyD");
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+  });
+
+  it("opens the editor at the wait on Shift+W", () => {
+    open(board(), "write");
+    altS();
+    press("KeyW", { shiftKey: true });
+    expect(screen.getByDisplayValue("Write mock")).toBeInTheDocument();
+  });
+
+  it("undoes on Ctrl+Z and redoes on Ctrl+Shift+Z", async () => {
+    open(board(), "write");
+    altS();
+    await act(async () => { press("KeyZ", { ctrlKey: true }); });
+    expect(undo).toHaveBeenCalled();
+    await act(async () => { press("KeyZ", { ctrlKey: true, shiftKey: true }); });
+    expect(redo).toHaveBeenCalled();
+  });
+
+  it.each(["Tab", "Delete"])("leaves %s alone", (code) => {
+    open(board(), "write");
+    altS();
+    press(code);
+    expect(patchedFields()).toEqual([]);
+    expect(card()).toBeInTheDocument();
   });
 
   it("holds the keyboard while the card is up", () => {
