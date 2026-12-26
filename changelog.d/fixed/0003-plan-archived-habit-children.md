@@ -1,0 +1,1 @@
+- **Plan View: what hangs on an archived Habit occurrence no longer appears.** A child added to a Habit occurrence kept showing in Plan after you archived the occurrence by hand, until the occurrence's window passed. It now reads archived with its occurrence, as what hangs on an archived Task already does.
