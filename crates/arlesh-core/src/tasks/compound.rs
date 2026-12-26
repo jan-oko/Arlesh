@@ -18,7 +18,9 @@ use crate::{
 use super::{
     error::TaskError,
     model::{Status, TaskId, UpdateTaskRequest},
-    rules::{ancestry::AncestryIndex, compound::settle_in, gestures::SubItems},
+    rules::{
+        ancestry::AncestryIndex, compound::settle_in, gestures::SubItems, leaf::reads_as_stored,
+    },
     scope_rules,
 };
 
@@ -108,14 +110,9 @@ pub struct Served {
 /// The stored Task `id` when the board serves it exactly as its row says, and nothing is counted
 /// beneath it — so its reading and its sub-items can be had without deriving the whole board.
 ///
-/// That holds for a stored Task that is not Compound, not Asynchronous (a wait template draws
-/// check Tasks beneath it) and has nothing hanging directly beneath it: no Task, Goal, Commitment or
-/// Expectation row, and no Flow aimed at it (a Habit's occurrences hang there with no row). The board changes a Task's
-/// status in two places only: [`settle`] derives it from what lies beneath, and the Review
-/// derivation raises an On Agent Task from an open question beneath it. Both read only the Task's
-/// sub-items, and a Task with none keeps the status it stores; its [`SubItems`] are then the
-/// default, which is what counting an empty subtree gives. `None` for anything else, and for a
-/// Task the table does not hold, which the board answers for itself.
+/// Which Tasks those are is [`reads_as_stored`]'s to say. A leaf's [`SubItems`] are the default,
+/// which is what counting an empty subtree gives. `None` for anything else, and for a Task the
+/// table does not hold, which the board answers for itself.
 async fn stored_leaf(
     db: &mut Db<Transactional>,
     id: &NodeId,
@@ -128,10 +125,8 @@ async fn stored_leaf(
         Err(TaskError::TaskNotFound(_)) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    if task.compound || task.asynchronous || db.tasks().has_children(TaskId(row)).await? {
-        return Ok(None);
-    }
-    Ok(Some(task))
+    let has_beneath = db.tasks().has_children(TaskId(row)).await?;
+    Ok(reads_as_stored(&task, has_beneath).then_some(task))
 }
 
 /// The Task `id` as a load serves it — what it reads, and what its sub-items say. A press cycles

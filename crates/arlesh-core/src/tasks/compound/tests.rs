@@ -2,6 +2,7 @@ use super::*;
 use crate::database::session::SessionFactory;
 use crate::database::DatabasePool;
 use crate::nodes::id::{tid, RowId};
+use crate::tasks::model::{AgenticStatus, Status};
 use sqlx::sqlite::SqlitePoolOptions;
 
 async fn scratch_pool() -> DatabasePool {
@@ -212,4 +213,103 @@ async fn require_closed_refuses_a_parent_with_open_items_and_lets_a_leaf_through
     assert!(require_closed(&mut db, &NodeId::Stored(tid(5)), now())
         .await
         .is_err());
+}
+
+/// What a corpus Task carries of its own, as a column assignment.
+const TRAITS: [&str; 7] = [
+    "title = title",
+    "compound = 1",
+    "asynchronous = 1",
+    "delegate_kind = 'person', delegate_id = '00000000-0000-7000-8000-000000000080'",
+    "archival = 'backlog'",
+    "archival = 'archived'",
+    // A window that closed before `now`.
+    "time_scope_start_id = '{\"kind\":\"week\",\"date\":\"2026-11-01\"}', \
+     time_scope_end_id = '{\"kind\":\"week\",\"date\":\"2026-11-01\"}', \
+     on_scope_exit = 'archive'",
+];
+
+/// What hangs directly beneath a corpus Task, as the insert that puts it there (`?1` its id, `?2`
+/// the Task's). Empty for nothing.
+const BENEATH: [&str; 4] = [
+    "",
+    "INSERT INTO expectations (id, title, parent_type, parent_id, agentic, agentic_question, status)
+     VALUES (?1, 'q', 'task', ?2, 1, 1, 'pending')",
+    "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+     VALUES (?1, 'child', 'task', ?2, 'in_progress')",
+    "INSERT INTO commitments (id, title, parent_type, parent_id) VALUES (?1, 'c', 'task', ?2)",
+];
+
+/// Every stored status against every trait of its own and everything that can hang beneath it:
+/// whatever [`reads_as_stored`] lets through, the derived board serves as the row says. A rule
+/// that starts deriving a status from something else fails here.
+#[tokio::test]
+async fn what_reads_as_stored_is_served_so_by_the_derived_board() {
+    let pool = scratch_pool().await;
+    let statuses = [
+        "todo",
+        "in_progress",
+        "started",
+        "done",
+        "agentic_todo",
+        "on_agent",
+        "doing",
+        "agentic_done",
+    ];
+    let mut cases = Vec::new();
+    let mut next = 1000;
+    for status in statuses {
+        for (own, assignment) in TRAITS.iter().enumerate() {
+            for (below, insert) in BENEATH.iter().enumerate() {
+                let (id, child) = (next, next + 1);
+                next += 2;
+                task(&pool, id, ("domain", 90), status, "").await;
+                sqlx::query(&format!("UPDATE tasks SET {assignment} WHERE id = ?"))
+                    .bind(tid(id))
+                    .execute(&pool)
+                    .await
+                    .expect("trait");
+                if !insert.is_empty() {
+                    sqlx::query(insert)
+                        .bind(tid(child))
+                        .bind(tid(id))
+                        .execute(&pool)
+                        .await
+                        .expect("beneath");
+                }
+                cases.push((tid(id), status, own, below));
+            }
+        }
+    }
+    let factory = SessionFactory::new(pool);
+    let mut db = factory.begin().await.expect("session");
+    let load = crate::mindmap::load(&mut db, now()).await.expect("board");
+    for (row, status, own, below) in cases {
+        let id = NodeId::Stored(row);
+        let case = format!("{status}, trait {own}, beneath {below}");
+        let served = load.tasks.iter().find(|task| task.id == id).expect("held");
+        let leaf = stored_leaf(&mut db, &id).await.expect("leaf");
+        if let Some(stored) = &leaf {
+            assert_eq!(served.status, stored.status, "{case}: status");
+            assert_eq!(
+                read_sub_items(&load, &id),
+                SubItems::default(),
+                "{case}: sub-items"
+            );
+        }
+        // Neither Compound, nor Asynchronous, nor holding anything.
+        assert_eq!(
+            leaf.is_some(),
+            own != 1 && own != 2 && below == 0,
+            "{case}: leaf-ness"
+        );
+        // The Agentic case the fast path must not answer: stored On Agent, served Review.
+        if status == "on_agent" && own == 0 && below == 1 {
+            assert_eq!(
+                served.status,
+                Status::Agentic(AgenticStatus::Review),
+                "{case}"
+            );
+        }
+    }
 }
