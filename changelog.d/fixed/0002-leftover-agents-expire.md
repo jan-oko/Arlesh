@@ -1,0 +1,1 @@
+- **Agents that never claimed are cleaned up.** An agent that holds no Claim and has not been seen for 7 days is removed on its own; one holding a Claim, active or paused, never is. A subagent's leftover is now finished even if its session was given a second agent.

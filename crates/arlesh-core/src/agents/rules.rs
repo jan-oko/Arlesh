@@ -7,6 +7,7 @@
 
 pub mod children;
 pub mod claims;
+pub mod expiry;
 pub mod names;
 pub mod pins;
 pub mod refusals;

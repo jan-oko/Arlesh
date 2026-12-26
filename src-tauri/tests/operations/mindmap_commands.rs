@@ -487,7 +487,7 @@ async fn an_empty_database_loads_an_empty_envelope() {
     );
 }
 
-/// The app's load names every Task, Goal, Commitment and wait by its short id — a prefix of its
+/// The app's load names every Task, Goal, Commitment and wait by its short id — the start or the end of its
 /// full id, three characters at least — keyed as the board keys the node.
 #[tokio::test]
 async fn the_load_carries_each_nodes_short_id() {

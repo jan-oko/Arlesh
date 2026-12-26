@@ -190,6 +190,60 @@ impl<'session> AgentOperator<'session> {
         Ok(())
     }
 
+    /// The oldest top-level Agent a session with this id attached as, if any. A child is never
+    /// one: its `session_uuid` is the client's id for a subagent.
+    #[tracing::instrument(skip(self))]
+    pub async fn by_session(&mut self, session_uuid: &str) -> Result<Option<Agent>, AgentError> {
+        let row: Option<AgentRow> = sqlx::query_as(&format!(
+            "SELECT {AGENT_COLUMNS} FROM agents WHERE session_uuid = ? AND parent_id IS NULL \
+             ORDER BY id LIMIT 1"
+        ))
+        .bind(session_uuid)
+        .fetch_optional(&mut *self.connection)
+        .await?;
+        row.map(Agent::try_from).transpose()
+    }
+
+    /// The child registered for the client's subagent `client_id` under any top-level Agent that
+    /// shares `parent`'s session id: a session that came to have two Agents has its children
+    /// under either.
+    #[tracing::instrument(skip(self))]
+    pub async fn child_in_session(
+        &mut self,
+        parent: AgentId,
+        client_id: &str,
+    ) -> Result<Option<Agent>, AgentError> {
+        let row: Option<AgentRow> = sqlx::query_as(&format!(
+            "SELECT {AGENT_COLUMNS} FROM agents WHERE session_uuid = ?1 AND parent_id IN \
+             (SELECT id FROM agents WHERE parent_id IS NULL AND session_uuid = \
+              (SELECT session_uuid FROM agents WHERE id = ?2)) ORDER BY id LIMIT 1"
+        ))
+        .bind(client_id)
+        .bind(parent.0)
+        .fetch_optional(&mut *self.connection)
+        .await?;
+        row.map(Agent::try_from).transpose()
+    }
+
+    /// Replaces the digest of a top-level Agent's token, so the old token stops working.
+    #[tracing::instrument(skip_all)]
+    pub async fn set_token(
+        &mut self,
+        id: AgentId,
+        token_sha256: &str,
+        now: &str,
+    ) -> Result<(), AgentError> {
+        sqlx::query(
+            "UPDATE agents SET token_sha256 = ?, last_seen_at = ? WHERE id = ? AND parent_id IS NULL",
+        )
+        .bind(token_sha256)
+        .bind(now)
+        .bind(id.0)
+        .execute(&mut *self.connection)
+        .await?;
+        Ok(())
+    }
+
     /// The children of `parent`, oldest first.
     #[tracing::instrument(skip(self))]
     pub async fn children(&mut self, parent: AgentId) -> Result<Vec<Agent>, AgentError> {

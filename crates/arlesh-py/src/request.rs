@@ -923,7 +923,7 @@ pub(crate) async fn run(
         }
     }?;
     // Committed: every device showing the board has to hear about it (`GET /events/changes`).
-    shared.changes.bump();
+    shared.changes.bump(arlesh_core::board::WriteOrigin::User);
     Ok(answer.to_string())
 }
 
@@ -1848,7 +1848,10 @@ async fn dispatch(
         }
         Request::ListAgents => {
             transaction(factory, async |db| {
-                agents::service::overview(db, now()).await.wired()
+                agents::service::overview_after_expiry(db, now())
+                    .await
+                    .map(|(overview, _removed)| overview)
+                    .wired()
             })
             .await
         }

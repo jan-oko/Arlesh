@@ -26,7 +26,7 @@ use arlesh_core::push::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::backend::revision::{BoardChange, BoardRevision, CurrentBoard};
+use crate::backend::revision::{BoardChange, CurrentBoard};
 
 #[cfg(test)]
 mod tests;
@@ -43,10 +43,42 @@ pub struct Notice {
     pub title: String,
     /// What happened, and to which Task.
     pub text: String,
-    /// The Task it is about, keyed as the board keys it (`task-12`), if it is about one. The
-    /// system's notification services Tauri reaches on the desktop report no click, so nothing
-    /// opens it yet; it is carried for the day one does.
+    /// The Task it is about, keyed as the board keys it (`task-12`), if it is about one.
     pub task: Option<String>,
+    /// The open wait an agent's question is about (the id after `question:` in the fact's key).
+    pub wait: Option<String>,
+}
+
+/// What a click on a notice shows: the Review list at a Task, focusing one wait's box.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewTarget<'a> {
+    /// The Task that holds the question, keyed as the board keys it.
+    pub task: &'a str,
+    /// The question itself, when the notice knows it.
+    pub wait: Option<&'a str>,
+}
+
+impl Notice {
+    /// What to show in the Review list when this notice is clicked: only an agent's question opens
+    /// anything, and only when it names its Task. Every other notice does nothing on a click, as
+    /// before.
+    pub fn review_target(&self) -> Option<ReviewTarget<'_>> {
+        match (self.channel, self.task.as_deref()) {
+            (Channel::AgentQuestion, Some(task)) => Some(ReviewTarget {
+                task,
+                wait: self.wait.as_deref(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// The wait an agent's question is about: the fact's key is `question:<wait>`.
+fn wait_of(event: &PushEvent) -> Option<String> {
+    match event.channel {
+        Channel::AgentQuestion => event.key.strip_prefix("question:").map(str::to_owned),
+        _ => None,
+    }
 }
 
 /// The words of a notification: the phone's (`push_strings.xml`), in English.
@@ -64,6 +96,7 @@ pub fn notice_for(event: &PushEvent) -> Notice {
         title: "Arlesh".to_owned(),
         text,
         task: event.task.clone(),
+        wait: wait_of(event),
     }
 }
 
@@ -181,9 +214,9 @@ impl Notifications {
         let event = Change {
             epoch: &change.epoch,
             seq: change.seq,
-            revision: change.revision,
             changes: changes.as_ref(),
             reload: change.reload || (change.changes.is_some() && changes.is_none()),
+            origin: change.origin,
         };
         let intake = lock(&self.notifier).follow(&event, &self.store.current());
         match intake {
@@ -202,24 +235,13 @@ impl Notifications {
             return;
         };
         let seq = board.seq.unwrap_or(0);
-        let shown = lock(&self.notifier).load(
-            &json,
-            &stamp.epoch,
-            seq,
-            stamp.revision,
-            &self.store.current(),
-        );
+        let shown = lock(&self.notifier).load(&json, &stamp.epoch, seq, &self.store.current());
         match shown {
             Ok(events) => self.show(&events),
             Err(error) => {
                 tracing::warn!(error = %error, "the board could not be read for notifications")
             }
         }
-    }
-
-    /// Notes that a window of this device wrote, and settled on `fence`.
-    pub fn note_own_write(&self, fence: &BoardRevision) {
-        lock(&self.notifier).note_own_write(&fence.epoch, fence.revision);
     }
 
     /// Claims the right to load the board for this service: `false` while another load runs.

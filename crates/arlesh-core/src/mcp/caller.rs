@@ -41,6 +41,28 @@ impl ArleshMcp {
         }
     }
 
+    /// Writes down that the session is alive, at most once in a while, so a session that works
+    /// without ever attaching again is not taken for a leftover. Best effort: a call is never
+    /// refused for it.
+    pub(super) async fn note_activity(&self) {
+        let Callers::Session(binding) = &self.callers else {
+            return;
+        };
+        let (Some(id), now) = (binding.agent(), self.now()) else {
+            return;
+        };
+        if !binding.activity_due(now) {
+            return;
+        }
+        binding.activity_noted(now);
+        let Ok(mut db) = self.factory.begin().await else {
+            return;
+        };
+        if service::note_activity(&mut db, id, now).await.is_ok() {
+            let _ = db.commit().await;
+        }
+    }
+
     /// The Agent this call runs as: the child its `sub_token` named, else the session's own.
     pub(super) fn acting_agent(&self) -> Option<AgentId> {
         self.acting.or_else(|| match &self.callers {
