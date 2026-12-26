@@ -3,7 +3,6 @@ import corpusJson from "@conformance/zen-contents.json";
 import type { CorpusNode } from "@/test/conformance-board";
 import { dependencyEdges, fail, ids, parseNode, record, str, toMindmapNode } from "@/test/conformance-board";
 import type { FilterState, StatusMode, TagFilterMode } from "@/utils/filter-tree";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { PillFilter } from "@/utils/list-filter";
 import { flattenCommitmentRows, flattenExpectationRows, flattenTaskRows } from "@/utils/list-data";
 import type { View } from "@/stores/use-view-store";
@@ -11,6 +10,7 @@ import { ALL_VIEWS } from "@/stores/use-view-store";
 import { lockedStatusMode } from "@/utils/view-preset";
 import type { ZenOptions } from "@/utils/zen-contents";
 import { zenContents } from "@/utils/zen-contents";
+import { ALL_FILTER } from "@/test/all-filter";
 
 /**
  * The Zen View's contents have two evaluators: `zen-contents.ts`, which the Zen View calls as it
@@ -60,7 +60,7 @@ function parseShared(value: unknown, what: string): FilterState {
   const raw = record(value, what);
   const preset = str(raw.preset, `${what}.preset`);
   return {
-    ...DEFAULT_FILTER,
+    ...ALL_FILTER,
     statusMode: STATUS_MODES.find((mode) => mode === preset) ?? fail(`${what}.preset is not a preset`),
     ...(raw.showOnAgent !== undefined ? { showOnAgent: bool(raw.showOnAgent, `${what}.showOnAgent`) } : {}),
     ...(raw.showReview !== undefined ? { showReview: bool(raw.showReview, `${what}.showReview`) } : {}),

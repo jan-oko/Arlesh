@@ -7,9 +7,9 @@ import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { useDisplayStore } from "@/stores/use-display-store";
 import { PHONE_LAYOUT_QUERY } from "@/hooks/use-media-query";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { fixtureRowId } from "@/test/node-fixture";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
+import { ALL_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -66,7 +66,7 @@ function drawnChildren(): number {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
   useMindmapStore.setState({ subtreeRootId: null, pendingToast: null, searchOpen: false, selectedNodeId: null, selectedNodeIds: new Set() });
   useViewStore.setState({ stepsZoom: 3 });
   useDisplayStore.setState({ stepsFillScreen: true });

@@ -7,10 +7,10 @@ import { useTabsStore } from "@/stores/use-tabs-store";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useDisplayStore } from "@/stores/use-display-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { DEFAULT_HABIT_COLLAPSE_THRESHOLD, habitRunId } from "@/utils/habit-collapse";
 import type { HabitIterationMeta, MindmapNode } from "@/utils/tree-layout";
 import { mockGestureProtocol } from "@/test/command-mock";
+import { ALL_FILTER } from "@/test/all-filter";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./use-mindmap-data");
@@ -129,7 +129,7 @@ beforeEach(() => {
     updateFlow: vi.fn(),
     settle: vi.fn(),
   } as unknown as ReturnType<typeof useMindmapData>);
-  useFilterStore.setState({ filter: DEFAULT_FILTER });
+  useFilterStore.setState({ filter: ALL_FILTER });
   useDisplayStore.setState({ habitCollapseThreshold: DEFAULT_HABIT_COLLAPSE_THRESHOLD });
   // Horizontal, so parent↔child runs left/right and siblings up/down — which is what the arrow
   // expectations below are written in.
