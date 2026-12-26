@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
+import NodePath from "@/components/NodePath/NodePath";
 import type { CSSProperties } from "react";
 import type { TaskListRow } from "@/utils/list-filter";
 import { deriveStatusIndicators } from "@/utils/node-status-indicators";
@@ -16,13 +17,14 @@ import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import styles from "./ZenTaskCard.module.css";
 
-const PATH_SEPARATOR = " › ";
-
 /** The status glyph's own box: TaskIcon draws in a square this wide; the badge row's CSS scales it. */
 const ICON_BOX = 24;
 
 interface Props {
-  row: TaskListRow;
+  row: Pick<TaskListRow, "node" | "ancestors">;
+  /** Set for a blocked Task: its glyph reads blocked, and the line says why. The Zen grid, which
+   * holds only work under way, gives none. */
+  blockedReason?: string | undefined;
   /** The screen corners this card touches (`zenCardCorners`), for Full screen to round them. */
   corners: string;
   width: number;
@@ -65,7 +67,7 @@ interface Props {
  */
 export default function ZenTaskCard({
   row, corners, width, height, text, showBadges, showOverdueBorder, isSelected, isFocusExempt, isEditingTitle,
-  onSelect, onOpenEditor, onCommitTitle, onCancelTitleEdit, onCycleStatus, answers,
+  onSelect, onOpenEditor, onCommitTitle, onCancelTitleEdit, onCycleStatus, answers, blockedReason,
 }: Props) {
   useInputCapture(isEditingTitle);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -136,16 +138,8 @@ export default function ZenTaskCard({
       ) : (
         <span className={styles.title} dir="auto">{node.title}</span>
       )}
-      {row.ancestors.length > 0 && (
-        <span className={styles.path} dir="ltr">
-          {row.ancestors.map((ancestor, index) => (
-            <Fragment key={ancestor.id}>
-              {index > 0 && PATH_SEPARATOR}
-              <bdi>{ancestor.title}</bdi>
-            </Fragment>
-          ))}
-        </span>
-      )}
+      <NodePath titles={row.ancestors.map((ancestor) => ancestor.title)} className={styles.path} />
+      {blockedReason !== undefined && <span className={styles.path} dir="auto">{blockedReason}</span>}
       {review && answers !== undefined && <OpenWaits task={node} actions={answers} compact />}
       {(showBadges || review || fitsContent) && (
         <span className={styles.badges}>
@@ -160,7 +154,7 @@ export default function ZenTaskCard({
               >
                 <TaskIcon
                   cx={ICON_BOX / 2} cy={ICON_BOX / 2} r={ICON_BOX * 0.45}
-                  color="var(--card-text-strong)" opacity={1} status={status} isBlocked={false}
+                  color="var(--card-text-strong)" opacity={1} status={status} isBlocked={blockedReason !== undefined}
                   compound={node.compound === true}
                 />
               </svg>

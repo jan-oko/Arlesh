@@ -30,8 +30,6 @@ import type { MindmapNode } from "@/utils/tree-layout";
 import type { MixedListRow } from "@/utils/list-data";
 import { mergeInTreeOrder, preOrderIndex } from "@/utils/list-data";
 import { showsOverdueSection, showsReviewSection, withListSections } from "@/utils/list-sections";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useNodeEditor } from "@/components/MindmapView/use-node-editor";
 import { useKeyboardListView } from "./use-keyboard-list-view";
 import { useUndo } from "@/hooks/use-undo";
@@ -41,7 +39,7 @@ import ExpectationEditorModal from "@/components/ExpectationEditorModal/Expectat
 import WaitEditors from "@/components/ExpectationEditorModal/WaitEditors";
 import { useWaitEditor } from "@/hooks/use-wait-editor";
 import { useOpenAsyncTemplate } from "@/hooks/use-open-async-template";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import TaskRow from "./TaskRow";
 import CommitmentRow from "./CommitmentRow";
 import ExpectationRow from "./ExpectationRow";
@@ -90,8 +88,6 @@ export default function ListView() {
 
   // Subtree entry is shared state, not a filter: the Mindmap and the List View re-root together.
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  // Ctrl+O is global; the flag it raises is read here, where the loaded tree is.
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const asynchronousFirst = useDisplayStore((s) => s.asynchronousFirst);
   const overdueFirst = useDisplayStore((s) => s.overdueFirst);
@@ -198,10 +194,6 @@ export default function ListView() {
     showToast,
   });
 
-  // Every node kind, exactly as the Mindmap's Ctrl+O searches them, and over the whole board
-  // rather than the subtree you are standing in — the point of the chord is to get somewhere else.
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
 
   // The focus exemption: the selected row stays in the list even once your own edit stops it matching
   // — cycling a task to Done under Plan no longer drops it out from under the cursor. It ends when the
@@ -639,14 +631,12 @@ export default function ListView() {
         </div>
       )}
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); }}
+      />
 
       {editorModal !== null && editorModal.node.kind === "task" && (
         <TaskEditorModal

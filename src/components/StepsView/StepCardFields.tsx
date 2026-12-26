@@ -3,7 +3,7 @@ import type { MindmapNode } from "@/utils/tree-layout";
 import type { StepFieldKind } from "@/utils/steps-card";
 import { useScopeRangeLabel } from "@/hooks/use-scope-range-label";
 import { useTagNames } from "@/hooks/use-tag-names";
-import { GOAL_STATUS, PROJECT_STATUS, TASK_STATUS } from "@/utils/status-mapping";
+import { useStatusLabel } from "@/hooks/use-status-label";
 import styles from "./StepCard.module.css";
 
 interface Props {
@@ -31,53 +31,20 @@ const TAG_SEPARATOR = ", ";
  * to check.
  */
 export default function StepCardFields({ node, fields }: Props) {
-  const { t } = useTranslation(["stepsView", "status", "nodeKinds"]);
+  const { t } = useTranslation(["stepsView", "nodeKinds"]);
   const scopeLabel = useScopeRangeLabel(node.timeScope);
   const planLabel = useScopeRangeLabel(node.plan);
   const tagNames = useTagNames();
+  const statusLabel = useStatusLabel();
 
   if (fields.length === 0) return null;
-
-  /**
-   * The status in words. Spelled out per kind and per value rather than assembled into a key,
-   * because the i18n keys are typed: a vocabulary that grows a status is then a compile error here
-   * instead of a card that prints the raw database word.
-   */
-  function statusLabel(): string {
-    const status = node.status ?? "";
-    if (node.kind === "task" && node.taskStatus?.kind === "agentic") {
-      return t(`status:agentic.${node.taskStatus.status}`);
-    }
-    if (node.kind === "task") {
-      if (status === TASK_STATUS.TODO) return t("status:task.todo");
-      if (status === TASK_STATUS.IN_PROGRESS) return t("status:task.in_progress");
-      if (status === TASK_STATUS.STARTED) return t("status:task.started");
-      if (status === TASK_STATUS.DONE) return t("status:task.done");
-      return status;
-    }
-    if (node.kind === "goal") {
-      if (status === GOAL_STATUS.ACTIVE) return t("status:goal.active");
-      if (status === GOAL_STATUS.ACHIEVED) return t("status:goal.achieved");
-      if (status === GOAL_STATUS.FROZEN) return t("status:goal.frozen");
-      if (status === GOAL_STATUS.ARCHIVED) return t("status:goal.archived");
-      return status;
-    }
-    if (node.kind === "project") {
-      if (status === PROJECT_STATUS.ACTIVE) return t("status:project.active");
-      if (status === PROJECT_STATUS.ACHIEVED) return t("status:project.achieved");
-      if (status === PROJECT_STATUS.FROZEN) return t("status:project.frozen");
-      if (status === PROJECT_STATUS.ARCHIVED) return t("status:project.archived");
-      return status;
-    }
-    return status;
-  }
 
   function valueFor(field: StepFieldKind): string {
     switch (field) {
       // The status vocabularies are per kind — a Task is To Do, a Goal is Active — and only the
       // three kinds that have one ever ask for this field.
       case "status":
-        return statusLabel();
+        return statusLabel(node);
       case "timeScope":
         return scopeLabel ?? t("stepsView:value.loading");
       case "plan":

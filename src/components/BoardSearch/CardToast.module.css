@@ -1,0 +1,38 @@
+/* The card toast: a node's card drawn small, washed in its aspect's colour, in the toast spot. */
+.card {
+  composes: wash from "@/styles/aspect-wash.module.css";
+  --card-base: var(--surface-raised);
+  /* Over a message toast, when both are up. */
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  max-width: min(480px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--node-border);
+  border-radius: 10px;
+  color: var(--card-text-strong);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+}
+
+.glyph {
+  flex: 0 0 auto;
+}
+
+.title {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  flex: 0 0 auto;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--node-border);
+  border-radius: 999px;
+  color: var(--card-text-muted);
+  font-size: var(--text-sm);
+}
