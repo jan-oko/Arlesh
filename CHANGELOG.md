@@ -10,6 +10,9 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ## [Unreleased]
 
 ### Changed
+- **New tabs start under Plan.** A new tab or window, and the Filter menu's Reset, now start on the
+  Plan preset instead of All. Tabs you already have stay on the preset they were on.
+
 - **New Tasks and notes get a short id that does not look like the last one.** Everything made since 1.1.0 has an id that starts with its creation time, so its short id was 8 to 12 characters long and looked like its neighbours' (`01a23d9b4`). A new node's short id is now taken from the end of its id and is usually three characters (`388`). Older nodes keep the short id they had. An agent can name a node by the start or the end of its id: either resolves, and a text that fits two nodes is refused as ambiguous.
 
 - **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
