@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { buildTree } from "@/components/MindmapView/use-mindmap-data";
 import { flattenTaskRows } from "@/utils/list-data";
-import { filterTaskList, DEFAULT_LIST_FILTER } from "@/utils/list-filter";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
+import { filterTaskList } from "@/utils/list-filter";
 import type { Domain } from "@/api/domains";
 import type { Task } from "@/api/tasks";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 /**
  * End-to-end cover for List View's Project-status filter: tree -> rows -> filter.
@@ -32,7 +32,7 @@ const TASK: Task = {
 };
 
 const ACTIVE_PILL = {
-  ...DEFAULT_LIST_FILTER.pills,
+  ...ALL_LIST_FILTER.pills,
   projectStatus: [{ value: "active", mode: "any" as const }],
 };
 
@@ -51,8 +51,8 @@ describe("List View: filtering by Project status", () => {
   it("keeps a task whose project is active", () => {
     const kept = filterTaskList(
       rowsFor([ASPECT, PROJECT]),
-      { ...DEFAULT_FILTER, statusMode: "all" },
-      { ...DEFAULT_LIST_FILTER, preset: "all", pills: ACTIVE_PILL },
+      { ...ALL_FILTER, statusMode: "all" },
+      { ...ALL_LIST_FILTER, preset: "all", pills: ACTIVE_PILL },
     );
     expect(kept).toHaveLength(1);
   });
@@ -60,8 +60,8 @@ describe("List View: filtering by Project status", () => {
   it("drops a task whose project is frozen", () => {
     const kept = filterTaskList(
       rowsFor([ASPECT, { ...PROJECT, status: "frozen" }]),
-      { ...DEFAULT_FILTER, statusMode: "all" },
-      { ...DEFAULT_LIST_FILTER, preset: "all", pills: ACTIVE_PILL },
+      { ...ALL_FILTER, statusMode: "all" },
+      { ...ALL_LIST_FILTER, preset: "all", pills: ACTIVE_PILL },
     );
     expect(kept).toHaveLength(0);
   });
@@ -75,8 +75,8 @@ describe("List View: filtering by Project status", () => {
 
     const kept = filterTaskList(
       rows,
-      { ...DEFAULT_FILTER, statusMode: "all" },
-      { ...DEFAULT_LIST_FILTER, preset: "all", pills: ACTIVE_PILL },
+      { ...ALL_FILTER, statusMode: "all" },
+      { ...ALL_LIST_FILTER, preset: "all", pills: ACTIVE_PILL },
     );
     expect(kept).toHaveLength(0);
   });
@@ -87,9 +87,9 @@ describe("List View: filtering by Project status", () => {
     const rows = rowsFor([ASPECT, { ...PROJECT, is_private: true }]);
     expect(rows[0]?.hasPrivateAncestor).toBe(true);
 
-    const listFilter = { ...DEFAULT_LIST_FILTER, preset: "all" as const, pills: ACTIVE_PILL };
-    const hidden = filterTaskList(rows, { ...DEFAULT_FILTER, statusMode: "all", privateMode: false }, listFilter);
-    const shown = filterTaskList(rows, { ...DEFAULT_FILTER, statusMode: "all", privateMode: true }, listFilter);
+    const listFilter = { ...ALL_LIST_FILTER, preset: "all" as const, pills: ACTIVE_PILL };
+    const hidden = filterTaskList(rows, { ...ALL_FILTER, statusMode: "all", privateMode: false }, listFilter);
+    const shown = filterTaskList(rows, { ...ALL_FILTER, statusMode: "all", privateMode: true }, listFilter);
 
     expect(hidden).toHaveLength(0);
     expect(shown).toHaveLength(1);

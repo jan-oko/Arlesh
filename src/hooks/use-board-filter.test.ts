@@ -3,11 +3,12 @@ import { act, renderHook } from "@testing-library/react";
 import { useBoardFilter } from "./use-board-filter";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useDisplayStore } from "@/stores/use-display-store";
-import { DEFAULT_FILTER, passesExpectationPreset } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER, filterTaskList } from "@/utils/list-filter";
+import { passesExpectationPreset } from "@/utils/filter-tree";
+import { filterTaskList } from "@/utils/list-filter";
 import type { TaskListRow } from "@/utils/list-filter";
 import type { MindmapNode } from "@/utils/tree-layout";
 import type { TimeScope } from "@/api/time-scope";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 function row(id: string, timeScope?: TimeScope): TaskListRow {
   const node: MindmapNode = {
@@ -30,7 +31,7 @@ const ROWS = [
 
 beforeEach(() => {
   useFilterStore.setState({
-    filter: { ...DEFAULT_FILTER, statusMode: "plan", planScope: { kind: "week", date: "2026-09-20" } },
+    filter: { ...ALL_FILTER, statusMode: "plan", planScope: { kind: "week", date: "2026-09-20" } },
   });
   useDisplayStore.setState({ planScopeOverlapping: false, startHidesCheckedWaits: false });
 });
@@ -38,7 +39,7 @@ beforeEach(() => {
 describe("useBoardFilter", () => {
   it("fills in the app-wide match, and toggling it changes which rows pass", () => {
     const { result } = renderHook(() => useBoardFilter());
-    const kept = () => filterTaskList(ROWS, result.current, DEFAULT_LIST_FILTER).map((r) => r.node.id);
+    const kept = () => filterTaskList(ROWS, result.current, ALL_LIST_FILTER).map((r) => r.node.id);
 
     expect(result.current.scopeMatch).toBe("contained");
     expect(kept()).toEqual(["inside"]);
@@ -54,7 +55,7 @@ describe("useBoardFilter", () => {
       id: "wait", kind: "expectation", title: "wait", position: 0, tagIds: [], children: [],
       status: "pending", checkEvery: { n: 1, kind: "hour" },
     };
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "start" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
     const { result } = renderHook(() => useBoardFilter());
     expect(result.current.startHidesCheckedWaits).toBe(false);
     expect(passesExpectationPreset(checked, result.current)).toBe(true);

@@ -4,16 +4,15 @@ import { usePresetChoice } from "./use-preset-choice";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "all" } });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "all" } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "all" } });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "all" } });
   useViewStore.setState({ view: "mindmap" });
 });
 

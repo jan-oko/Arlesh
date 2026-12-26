@@ -4,12 +4,12 @@ import ListView from "./ListView";
 import { useGlobalHotkeys } from "@/hooks/use-global-hotkeys";
 import { useListData } from "@/hooks/use-list-data";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import type { TaskListRow } from "@/utils/list-filter";
 import { TOUCH_QUERY } from "@/hooks/use-media-query";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { answerActions } from "@/test/answer-actions";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -107,7 +107,7 @@ describe("List row on a phone: tapping the answer controls", () => {
     }));
     actions = answerActions();
     held.actions = actions;
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
     showTask(question);
   });
   afterEach(() => vi.unstubAllGlobals());

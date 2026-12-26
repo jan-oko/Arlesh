@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { applyLifecycles, buildTree, lifecycleMap } from "./use-mindmap-data";
-import { DEFAULT_FILTER, filterTree, filterTreeWithFocus } from "@/utils/filter-tree";
+import { filterTree, filterTreeWithFocus } from "@/utils/filter-tree";
 import { focusExemptPath } from "@/utils/focus-exemption";
 import type { ItemLifecycle } from "@/api/scope-lifecycle";
 import type { Domain } from "@/api/domains";
@@ -12,6 +12,7 @@ import { findNode } from "@/utils/mindmap-tree";
 import { expectationNodeId } from "@/utils/node-uuid";
 import { testKey } from "@/test/scope-key";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER } from "@/test/all-filter";
 
 const ASPECT: Domain = {
   id: storedRowId(1), title: "Work", description: null, subtype: "aspect", parent_id: null, color: null,
@@ -143,12 +144,12 @@ describe("buildTree — expectations", () => {
     const after = (): MindmapNode => build([check({ status: { kind: "ordinary", status: "done" } })], [wait({ check_every: EVERY })]);
 
     it("under All the completed check is shown done", () => {
-      const shown = findNode(filterTree(after(), DEFAULT_FILTER), `task-${CHECK_ID}`);
+      const shown = findNode(filterTree(after(), ALL_FILTER), `task-${CHECK_ID}`);
       expect(shown?.status).toBe("done");
     });
 
     it("complete a selected check under Start; it stays visible dimmed", () => {
-      const start = { ...DEFAULT_FILTER, statusMode: "start" as const };
+      const start = { ...ALL_FILTER, statusMode: "start" as const };
       const selected = `task-${CHECK_ID}`;
       expect(findNode(filterTree(before(), start), selected)).toBeDefined();
       const tree = after();

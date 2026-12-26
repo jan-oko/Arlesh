@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { FilterState } from "@/utils/filter-tree";
 import { flattenCommitmentRows, flattenExpectationRows, flattenTaskRows } from "@/utils/list-data";
 import { zenContents } from "./zen-contents";
 import type { ZenOptions, ZenSourceRows } from "./zen-contents";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER } from "@/test/all-filter";
 
 function n(id: string, kind: NodeKind, over: Partial<MindmapNode> = {}): MindmapNode {
   return { id, kind, title: id, position: 0, tagIds: [], children: [], rowId: storedRowId(1), ...over };
@@ -49,7 +49,7 @@ function ids(rows: ReadonlyArray<{ node: { id: string } }>): string[] {
 }
 
 function read(shared: Partial<FilterState> = {}, strips: ZenOptions = BOTH, focusedId: string | null = null) {
-  return zenContents(source, { ...DEFAULT_FILTER, ...shared }, strips, focusedId);
+  return zenContents(source, { ...ALL_FILTER, ...shared }, strips, focusedId);
 }
 
 describe("zenContents", () => {
@@ -136,7 +136,7 @@ describe("zenContents — Agentic Tasks", () => {
     expectations: flattenExpectationRows(agentRoot),
   };
   const readAgents = (shared: Partial<FilterState> = {}, focusedId: string | null = null) =>
-    zenContents(agentSource, { ...DEFAULT_FILTER, ...shared }, BOTH, focusedId);
+    zenContents(agentSource, { ...ALL_FILTER, ...shared }, BOTH, focusedId);
 
   it("with the Review pill on, leads with Review, keeps Doing, and hides On Agent", () => {
     expect(ids(readAgents({ showReview: true }).tasks.rows)).toEqual(["task-asking", "task-mine", "task-taken"]);
@@ -164,7 +164,7 @@ describe("zenContents — Agentic Tasks", () => {
   });
 
   it("shows Review whatever the Started setting says", () => {
-    const contents = zenContents(agentSource, { ...DEFAULT_FILTER, showReview: true }, { ...BOTH, showsStarted: false }, null);
+    const contents = zenContents(agentSource, { ...ALL_FILTER, showReview: true }, { ...BOTH, showsStarted: false }, null);
     expect(ids(contents.tasks.rows)).toContain("task-asking");
   });
 });
@@ -189,7 +189,7 @@ describe("zenContents — delegation", () => {
     commitments: flattenCommitmentRows(board),
     expectations: flattenExpectationRows(board),
   };
-  const zen = (focusedId: string | null = null) => zenContents(delegated, DEFAULT_FILTER, BOTH, focusedId);
+  const zen = (focusedId: string | null = null) => zenContents(delegated, ALL_FILTER, BOTH, focusedId);
 
   it("leaves a delegated Task off the grid, In Progress or not", () => {
     expect(ids(zen().tasks.rows)).toEqual(["task-mine"]);
