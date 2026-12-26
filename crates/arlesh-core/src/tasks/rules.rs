@@ -16,6 +16,7 @@ pub mod archival;
 pub mod compound;
 pub mod dependencies;
 pub use arlesh_rules::tasks::rules::{gestures, plan};
+pub mod leaf;
 pub mod lifecycle;
 pub mod plan_inheritance;
 pub mod review;
