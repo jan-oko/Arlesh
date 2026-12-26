@@ -9,6 +9,14 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Changed
+- **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
+
+### Fixed
+- **Agents that never claimed are cleaned up.** An agent that holds no Claim and has not been seen for 7 days is removed on its own; one holding a Claim, active or paused, never is. A subagent's leftover is now finished even if its session was given a second agent.
+
+- **A session that attaches again is the same agent.** Attaching with a new PIN from a session that already has an agent now gives you that agent back (new token, same name), instead of a second `name-2` that could not take the Claim.
+
 ## [1.1.0] — 2026-11-22
 
 ### Added
