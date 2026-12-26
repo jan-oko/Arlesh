@@ -10,6 +10,7 @@
 //! The pure parts (what a write's arguments name, which ids a prediction made) are free functions
 //! at the top; the rest is the part of the [`Syncer`] that handles them.
 
+use arlesh_core::board::WriteOrigin;
 use std::{collections::HashSet, sync::Arc};
 
 use arlesh_core::{
@@ -421,9 +422,7 @@ impl Syncer {
         let buffer = std::mem::take(&mut self.queue.buffer);
         let mark = self.queue.mark;
         if self.apply_settled(mark, buffer).await.is_ok() {
-            if let Some(local) = self.shared.local.borrow().clone() {
-                local.record_write();
-            }
+            self.announce();
         }
         self.queue.buffer = self.fresh_buffer();
     }
@@ -622,7 +621,7 @@ impl Syncer {
             }
         }
         buffer.revision = buffer.revision.max(event.revision);
-        buffer.from_agent |= event.origin.as_deref() == Some("agent");
+        buffer.from_agent |= event.origin.as_deref() != Some("user");
     }
 
     /// Settles when every write is answered and the events have reached the answers.
@@ -713,9 +712,7 @@ impl Syncer {
                 dropped += 1;
             }
         }
-        if let Some(local) = self.shared.local.borrow().clone() {
-            local.record_write();
-        }
+        self.announce();
         if dropped > 0 {
             (self.on_dropped)(Dropped {
                 count: dropped,
@@ -875,7 +872,7 @@ impl Syncer {
         self.queue.waiting_since = None;
         self.queue.differed = 0;
         if let Some(local) = self.shared.local.borrow().clone() {
-            local.record_write();
+            local.record_write(WriteOrigin::User);
         }
         count
     }
@@ -927,7 +924,7 @@ impl Syncer {
             (undo.answer)(summary);
         }
         if let Some(local) = self.shared.local.borrow().clone() {
-            local.record_write();
+            local.record_write(WriteOrigin::User);
         }
         if !self.queue.holding() {
             // Nothing is pending any more: the rows held back apply now.

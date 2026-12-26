@@ -5,6 +5,7 @@
 //! and the publisher's read, derive, diff, serialize and emit; the window adds its own
 //! `ipc_apply_ms` through the shell's `report_press_timing` command.
 
+use arlesh_core::board::WriteOrigin;
 use std::{sync::Arc, time::Duration};
 
 use arlesh_core::mindmap::publisher::TurnTimings;
@@ -37,7 +38,7 @@ pub(super) fn announce(
 ) {
     let publisher = local.publisher().clone();
     let before = publisher.head().map_or(0, |head| head.seq);
-    local.record_write();
+    local.record_write(WriteOrigin::User);
     let shared = Arc::clone(shared);
     tokio::spawn(async move {
         let events = publisher.after(before, Duration::from_secs(10)).await;

@@ -42,6 +42,9 @@ or reopened its wait.
   undo or redo, an access or agents action of the app) and an *agent* write is one through the MCP
   (the endpoint's handler, in both modes). The change feed (`ChangeFeed`) keeps the revisions of
   the agents' latest writes.
+  On a Replica (Client mode), the user's own presses are *user* writes, and rows arriving from the
+  server keep the server's word: *user* only when its event says `user`. Anything else (`agent`,
+  `time`, no origin, a fetched snapshot) is counted so that it notifies.
 - **Origin of a publication.** The publisher gives each publication an `origin`, from the writes
   between the previous publication's revision and its own ([`ChangeOrigin::between`](../../crates/arlesh-core/src/board.rs)):
   `time` when there were none, `agent` when any of them is an agent's, else `user`. It travels in

@@ -8,6 +8,7 @@ use std::{
 };
 
 use arlesh_core::{
+    board::ChangeOrigin,
     domains::model::{CreateDomainRequest, DomainSubtype},
     mindmap::publisher::ChangeEvent,
     nodes::id::NodeId,
@@ -23,7 +24,8 @@ use super::{
     ReplicaBackend, ReplicaConfig,
 };
 use crate::{
-    domains::DomainsPort, http::ReadOnlyReason, sqlite::SqliteBackend, tasks::TasksPort, Backend,
+    domains::DomainsPort, http::ReadOnlyReason, revision::BoardChange, sqlite::SqliteBackend,
+    tasks::TasksPort, Backend,
 };
 
 const CONTRACT: &str = include_str!("../../../../conformance/client-mode.json");
@@ -267,6 +269,69 @@ pub(super) async fn session(server: &ServerRig) -> Vec<u64> {
     seqs
 }
 
+/// Who the Replica's publications after `seq` say made their changes.
+async fn origins_after(local: &SqliteBackend, seq: u64) -> Vec<Option<ChangeOrigin>> {
+    let events = local.publisher().after(seq, Duration::from_secs(10)).await;
+    events
+        .iter()
+        .map(|event| BoardChange::from_event(event).expect("an event").origin)
+        .collect()
+}
+
+/// Notifications leave out the user's own actions, so the Replica must not call an agent's write
+/// on the server the user's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_publication_says_who_made_the_change_on_the_server() {
+    let rig = Rig::start(|_| Vec::new()).await;
+    rig.converge().await;
+    let local = rig.local().await;
+    let seq = || local.publisher().head().map_or(0, |head| head.seq);
+
+    let aspect = rig
+        .server
+        .backend
+        .factory()
+        .connect()
+        .await
+        .expect("a session")
+        .domains()
+        .list(Some(DomainSubtype::Aspect))
+        .await
+        .expect("aspects")[0]
+        .id;
+
+    let before = seq();
+    rig.replica
+        .create_domain(CreateDomainRequest {
+            id: None,
+            title: "Mine".into(),
+            description: None,
+            subtype: DomainSubtype::Project,
+            parent_id: Some(aspect),
+            status: None,
+            knowledge_base_directory: None,
+        })
+        .await
+        .expect("the user's write");
+    rig.converge().await;
+    let mine = origins_after(&local, before).await;
+    assert!(!mine.is_empty());
+    assert!(
+        mine.iter()
+            .all(|origin| *origin == Some(ChangeOrigin::User)),
+        "{mine:?}"
+    );
+
+    let before = seq();
+    rig.server
+        .sql("UPDATE domains SET title = 'Theirs' WHERE title = 'Mine'")
+        .await;
+    (rig.server.backend.write_recorder())(None);
+    rig.converge().await;
+    let theirs = origins_after(&local, before).await;
+    assert!(theirs.contains(&Some(ChangeOrigin::Agent)), "{theirs:?}");
+}
+
 #[tokio::test]
 async fn a_replica_ends_with_the_servers_rows_and_publishes_for_each_event() {
     let rig = Rig::start(|_| Vec::new()).await;
@@ -326,7 +391,9 @@ async fn a_row_changed_behind_the_feed_is_caught_by_the_checksum() {
     rig.server
         .sql("UPDATE tasks SET title = 'Edited behind the feed' WHERE title = 'Child'")
         .await;
-    rig.server.backend.record_write();
+    rig.server
+        .backend
+        .record_write(arlesh_core::board::WriteOrigin::User);
     rig.converge().await;
 
     assert!(
@@ -386,7 +453,7 @@ async fn a_new_epoch_refetches() {
         ))
         .await
         .expect("a write");
-    restarted.record_write();
+    restarted.record_write(arlesh_core::board::WriteOrigin::User);
 
     rig.converge().await;
     assert!(rig.source.told.snapshots.load(Ordering::SeqCst) > snapshots);

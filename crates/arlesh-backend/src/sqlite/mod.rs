@@ -4,6 +4,7 @@
 //! Each method is what its command did before the port existed, moved here unchanged: it opens a
 //! session from the [`SessionFactory`], calls the domain, and commits.
 
+use arlesh_core::board::WriteOrigin;
 use std::sync::Arc;
 
 use arlesh_core::{
@@ -91,11 +92,10 @@ impl SqliteBackend {
         }
     }
 
-    /// Tells the publisher a write committed, so the board is derived and published again. For a
-    /// Replica, which makes its own writes through the port and announces them itself; they are the user's own.
-    pub fn record_write(&self) {
-        self.publisher
-            .record_write(arlesh_core::board::WriteOrigin::User);
+    /// Tells the publisher a write by `origin` committed, so the board is derived and published
+    /// again. For a Replica, which writes its database itself and announces it here.
+    pub fn record_write(&self, origin: WriteOrigin) {
+        self.publisher.record_write(origin);
     }
 
     /// The publisher this backend announces through.

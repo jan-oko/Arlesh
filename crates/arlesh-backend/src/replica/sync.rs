@@ -4,6 +4,7 @@
 //!
 //! One task owns all of it, so nothing here locks.
 
+use arlesh_core::board::WriteOrigin;
 use std::{sync::Arc, time::Duration};
 
 use arlesh_core::{
@@ -141,7 +142,8 @@ pub struct Syncer {
     pub(super) live: bool,
     /// Why writes are refused while it is not [`live`](Self::live).
     pub(super) down_reason: ReadOnlyReason,
-    /// Whether the rows applied since the last publication came from an agent (or a snapshot).
+    /// Whether the server's rows applied last may be anyone's but the user's: an agent's, time's,
+    /// a snapshot's, or from an event that names no origin. Such a publication notifies.
     pub(super) agent_origin: bool,
     sink: Sink,
     runtime: tokio::runtime::Handle,
@@ -425,10 +427,15 @@ impl Syncer {
         Ok(())
     }
 
-    /// Makes the local backend when the first board is in, and tells it a write landed.
+    /// Makes the local backend when the first board is in, and tells it the server's rows landed,
+    /// by whoever [`agent_origin`](Self::agent_origin) says.
     pub(super) fn announce(&self) {
         if let Some(local) = self.shared.local.borrow().clone() {
-            local.record_write();
+            local.record_write(if self.agent_origin {
+                WriteOrigin::Agent
+            } else {
+                WriteOrigin::User
+            });
             return;
         }
         // The publisher starts here, after the first board is in, so it never shows the
@@ -488,6 +495,7 @@ impl Syncer {
         let after = self.tracker.advance(fresh);
         self.position = delta.upto;
         self.unchecked = true;
+        self.agent_origin = event.origin.as_deref() != Some("user");
         if after.hash != delta.hash {
             tracing::error!(
                 held = %after.hash,

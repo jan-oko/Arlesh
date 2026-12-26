@@ -840,7 +840,9 @@ async fn every_board_write_paints_before_the_server_answers() {
         .sql("INSERT INTO agents (id, name, account, session_uuid, token_sha256, created_at) VALUES (1, 'painter', 'default', 's1', 'T1', 'x')")
         .await;
     let fx = fixture(&rig).await;
-    rig.server.backend.record_write();
+    rig.server
+        .backend
+        .record_write(arlesh_core::board::WriteOrigin::User);
     rig.converge().await;
     let _ = first_project(&rig).await;
 
@@ -900,7 +902,9 @@ async fn replica_and_server_end_byte_identical_after_a_mixed_session() {
         .sql("INSERT INTO agents (id, name, account, session_uuid, token_sha256, created_at) VALUES (1, 'painter', 'default', 's1', 'T1', 'x')")
         .await;
     let fx = fixture(&rig).await;
-    rig.server.backend.record_write();
+    rig.server
+        .backend
+        .record_write(arlesh_core::board::WriteOrigin::User);
     rig.converge().await;
 
     // Every kind of write, fired without waiting for the server, with another client writing
