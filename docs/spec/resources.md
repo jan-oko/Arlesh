@@ -208,7 +208,8 @@ Set from a **switch in the Task editor**, beside the Backlog switch rather than 
 - **Habit occurrences.** An occurrence under an archived Project inherits like any item, the exception included. An unfinished occurrence of an [**archived Habit**](habits.md#archived-habits) is archived in its own right, **In Progress** or not (*"Archive it, unless done"*), and so is one deleted by hand; a child Task added to an archived occurrence follows the exception. The Habit's own Flow node is not given a reading by its Project.
 - **Containers are not given a reading of their own.** A sub-Project or sub-Domain inside an archived one carries no badge and stays searchable; what it holds reads as archived.
 - **An unresolved Commitment** that inherits it reads **Expired**, as beneath a hand archive.
-- **An open question or review** stays on a Task that inherits it, so the Archived pill's Include shows the answer box; the Task leaves the top bar's Review count and nobody is notified of the question.
+- **An open question or review** stays on a Task that inherits it, so the Archived pill's Include shows the answer box; nobody is notified of the question.
+- **The top bar's counts** of Review and On Agent Tasks leave out archived ones, however they came to be archived (ruled by the user, 2026-12-28).
 - **Frozen** Projects are not part of this.
 
 A Task's **goal**, **project**, and **aspect** are resolved as the nearest ancestor of each type.

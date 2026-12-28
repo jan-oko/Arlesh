@@ -317,7 +317,7 @@ async fn derived_statuses_are_settled_before_archival_is_inherited() {
 }
 
 #[tokio::test]
-async fn a_question_stays_on_an_archived_review_task_but_is_neither_counted_nor_pushed() {
+async fn an_archived_task_leaves_both_agent_counts_and_keeps_its_question_unpushed() {
     let pool = helpers::test_pool().await;
     let project = container(&pool, DomainSubtype::Project, aspect(&pool).await).await;
     let shelved = task(&pool, "project", project, "on_agent").await;
@@ -325,6 +325,8 @@ async fn a_question_stays_on_an_archived_review_task_but_is_neither_counted_nor_
     let working = task(&pool, "project", project, "in_progress").await;
     let live = task(&pool, "task", working, "on_agent").await;
     question(&pool, live).await;
+    task(&pool, "project", project, "on_agent").await;
+    task(&pool, "task", working, "on_agent").await;
 
     set_container(&pool, project, ProjectStatus::Archived).await;
     let load = board(&pool).await;
@@ -333,7 +335,12 @@ async fn a_question_stays_on_an_archived_review_task_but_is_neither_counted_nor_
         assert_eq!(status(&load, id), Status::Agentic(AgenticStatus::Review));
         assert!(load.facts[&format!("task-{id}")].open_question.is_some());
     }
-    assert_eq!(load.agent_activity.as_ref().unwrap().review, 1);
+    let activity = load.agent_activity.as_ref().unwrap();
+    assert_eq!(activity.review, 1);
+    assert_eq!(
+        activity.on_agent, 1,
+        "only the one beneath the work in progress"
+    );
     let told: Vec<_> = rules::observe(&load, false)
         .facts
         .into_iter()

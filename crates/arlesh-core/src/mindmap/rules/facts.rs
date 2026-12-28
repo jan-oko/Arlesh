@@ -383,20 +383,16 @@ fn agent_activity(
         })
         .count();
     let holding = |status: AgenticStatus| {
-        load.tasks
-            .iter()
-            .filter(move |task| task.status == Status::Agentic(status))
-    };
-    // Review lists no archived Task, so the count leaves them out.
-    let review = holding(AgenticStatus::Review)
-        .filter(|task| {
-            lifecycles
-                .get(&("task", &task.id))
-                .is_none_or(|lifecycle| lifecycle.archival != Archival::Archived)
+        // What these counts open lists no archived Task, so they leave them out.
+        load.tasks.iter().filter(move |task| {
+            task.status == Status::Agentic(status)
+                && lifecycles
+                    .get(&("task", &task.id))
+                    .is_none_or(|lifecycle| lifecycle.archival != Archival::Archived)
         })
-        .count();
+    };
     AgentActivity {
-        review,
+        review: holding(AgenticStatus::Review).count(),
         waits,
         on_agent: holding(AgenticStatus::OnAgent).count(),
         staged,
