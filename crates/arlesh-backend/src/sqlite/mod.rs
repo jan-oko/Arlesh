@@ -69,6 +69,29 @@ impl SqliteBackend {
         }
     }
 
+    /// A backend like [`Self::new`] over a database with one connection: its publisher reads
+    /// each board from a copy of it, so a write never waits for a read. What a Replica answers
+    /// from.
+    pub fn reading_copies(
+        factory: SessionFactory,
+        stacks: UndoStacks,
+        sink: Sink,
+        runtime: &tokio::runtime::Handle,
+    ) -> Self {
+        let publisher = BoardPublisher::start_reading_copies(
+            factory.clone(),
+            ChangeFeed::new(),
+            Arc::new(LocalClock),
+            sink,
+            runtime,
+        );
+        Self {
+            factory,
+            stacks,
+            publisher,
+        }
+    }
+
     /// A backend like [`Self::new`] that also publishes the source rows each write changed, on a
     /// clock of the caller's: what a server stand-in in a test is.
     pub fn with_rows(

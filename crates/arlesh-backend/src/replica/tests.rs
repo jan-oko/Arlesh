@@ -325,6 +325,8 @@ async fn a_publication_says_who_made_the_change_on_the_server() {
     let rig = Rig::start(|_| Vec::new()).await;
     rig.converge().await;
     let local = rig.local().await;
+    // The first publication is nobody's: it is not one of those asked about.
+    local.publisher().current().await;
     let seq = || local.publisher().head().map_or(0, |head| head.seq);
 
     let aspect = rig
@@ -368,8 +370,16 @@ async fn a_publication_says_who_made_the_change_on_the_server() {
         .await;
     (rig.server.backend.write_recorder())(None);
     rig.converge().await;
-    let theirs = origins_after(&local, before).await;
-    assert!(theirs.contains(&Some(ChangeOrigin::Agent)), "{theirs:?}");
+    // A publication of the user's own write may still be on its way, ahead of the agent's.
+    let mut theirs = origins_after(&local, before).await;
+    while !theirs.contains(&Some(ChangeOrigin::Agent)) {
+        let more = origins_after(&local, before + theirs.len() as u64).await;
+        assert!(
+            !more.is_empty(),
+            "no publication of the agent's: {theirs:?}"
+        );
+        theirs.extend(more);
+    }
 }
 
 #[tokio::test]

@@ -106,9 +106,15 @@ windows with the snapshot and each event's `source` instead
       nothing is derived again; otherwise it is.
 
     No stage waits for the one before. The Replica's database has one connection, so the publisher
-    holds it only to read (the derive runs after the transaction ends, on a blocking thread), and a
-    write takes it from a read under way, which is begun again. So does the actor when it applies a
-    server event, or a press queued behind the event waits the read out.
+    does not read the board on it: each turn copies the database (SQLite's serialize, 1 to 2 ms for
+    a 3 MB board) and reads the copy on a connection of its own. A write waits for the copy at most.
+    While the actor changes the rows in more than one step (a prediction, a settle and its replay,
+    a server event) it holds the publisher off the copy, so no board is read half changed.
+
+    Until 2026-12-29 the publisher read on the one connection and gave its read up to a writer,
+    at most twice a turn so that a held key could not stop the board from ever being derived. The
+    actor's own events and settles used up both, so a press made while an earlier one was being
+    derived or settled waited the whole read out, 0.4 to 2.5 s in the dev box.
 
     In the window the item is drawn **before the views rebuild their trees** (2026-12-29: rebuilding
     and rendering a view took 200 to 500 ms in the dev box). What draws one node reads that node's

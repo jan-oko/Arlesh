@@ -10,7 +10,7 @@ use std::{sync::Arc, time::Duration};
 use arlesh_core::{
     database::session::SessionFactory,
     error::WireError,
-    mindmap::publisher::{ReadHold, Sink},
+    mindmap::publisher::{CopyHold, Sink},
     replication::{
         self, replica,
         rules::{
@@ -455,7 +455,7 @@ impl Syncer {
         }
         // The publisher starts here, after the first board is in, so it never shows the
         // baseline's seed rows.
-        let local = Arc::new(SqliteBackend::new(
+        let local = Arc::new(SqliteBackend::reading_copies(
             self.factory.clone(),
             UndoStacks::new(),
             Arc::clone(&self.sink),
@@ -474,20 +474,19 @@ impl Syncer {
         }
     }
 
-    /// Takes the Replica's one connection from a board read under way, for as long as the answer is
-    /// held. The actor takes writes and events in turn, so whatever it waits for, the next press
-    /// waits for too.
-    pub(super) fn quiet_reads(&self) -> Option<ReadHold> {
+    /// Keeps the publisher from reading the board while the rows are changed in more than one
+    /// step, for as long as the answer is held.
+    pub(super) fn hold_board(&self) -> Option<CopyHold> {
         self.shared
             .local
             .borrow()
             .as_ref()
-            .map(|local| local.publisher().hold_reads())
+            .map(|local| local.publisher().hold_copies())
     }
 
     async fn on_event(&mut self, event: SourceEvent) -> Result<(), WireError> {
         self.last_event = Instant::now();
-        let quiet = self.quiet_reads();
+        let held = self.hold_board();
         // Before the positions are judged: a usage report moves none, and no prediction touches
         // the windows, so they are taken in while writes are pending too.
         if self.take_full_windows(&event).await? {
@@ -496,8 +495,8 @@ impl Syncer {
         }
         if self.queue.holding() {
             self.hold_event(event);
-            // A settle that fetches a whole board asks the server: the read goes on meanwhile.
-            drop(quiet);
+            // A settle that fetches a whole board asks the server: the board is read meanwhile.
+            drop(held);
             return self.try_settle().await;
         }
         if event.epoch != self.epoch {
@@ -630,7 +629,6 @@ impl Syncer {
         }
         self.last_check = Instant::now();
         self.unchecked = false;
-        let _quiet = self.quiet_reads();
         let mut db = self
             .factory
             .begin_read()

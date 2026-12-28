@@ -542,8 +542,8 @@ of one connection that never closes), and every command is served from it. The s
   coming back from the archive) waits for the board.
   The derived board follows, and then the server's answer, which is derived again only when a row
   ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
-  confirmation, nor for the server's events: the actor takes the Replica's one connection from a
-  derive's read under way before it applies rows.
+  confirmation, nor for a board read: each derive reads a copy of the Replica's database, taken in
+  a few milliseconds, never the one connection writes are made on.
 - **The pressed node is drawn before the views are rebuilt.** Rebuilding a view's tree takes long
   enough to be felt, so whatever draws one node (a Mindmap node, a row, a card, its toast) takes
   that node's row from the window's board at once, over the tree it has, and the views take the

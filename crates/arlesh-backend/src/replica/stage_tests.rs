@@ -145,11 +145,11 @@ async fn a_second_press_during_a_held_derive_paints_too() {
 }
 
 #[tokio::test]
-async fn a_press_takes_the_database_from_a_read_under_way() {
+async fn a_press_is_made_while_a_read_is_under_way() {
     let (rig, made) = rig_with_task().await;
     rig.gate.hold();
     stall(&rig, true, false).await;
-    // A turn that is inside its read, holding the Replica's one connection.
+    // A turn that is inside its read.
     rig.local()
         .await
         .record_write(arlesh_core::board::WriteOrigin::User);
@@ -167,7 +167,7 @@ async fn a_press_takes_the_database_from_a_read_under_way() {
 async fn a_press_does_not_wait_behind_a_server_event_for_a_read_under_way() {
     let (rig, made) = rig_with_task().await;
     stall(&rig, true, false).await;
-    // A turn that is inside its read, holding the Replica's one connection.
+    // A turn that is inside its read.
     rig.local()
         .await
         .record_write(arlesh_core::board::WriteOrigin::User);
@@ -186,6 +186,28 @@ async fn a_press_does_not_wait_behind_a_server_event_for_a_read_under_way() {
 
     assert_eq!(items(&rig).len(), painted + 1);
     stall(&rig, false, false).await;
+}
+
+/// A board read under way must not come to hold the database, however often presses have already
+/// come in ahead of it: the fourth press is as quick as the first.
+#[tokio::test]
+async fn a_press_never_waits_for_a_board_read_however_many_came_before_it() {
+    let (rig, made) = rig_with_task().await;
+    rig.gate.hold();
+    stall(&rig, true, false).await;
+    rig.local()
+        .await
+        .record_write(arlesh_core::board::WriteOrigin::User);
+    let painted = items(&rig).len();
+
+    for _ in 0..4 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        step(&rig, &made.id).await;
+    }
+
+    assert_eq!(items(&rig).len(), painted + 4);
+    stall(&rig, false, false).await;
+    rig.gate.release();
 }
 
 #[tokio::test]
