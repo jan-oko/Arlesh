@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import type { CSSProperties, ReactNode } from "react";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { deriveStatusIndicators } from "@/utils/node-status-indicators";
@@ -30,7 +31,8 @@ interface Props {
  * A Commitment or a wait as a large card: the Zen task card's frame around the glyph the Zen strip
  * draws for it, with the path and the badge row.
  */
-export default function ZenJudgedCard({ node, path, width, text, renderGlyph, onStep, stepLabel, onOpenEditor }: Props) {
+export default function ZenJudgedCard({ node: held, path, width, text, renderGlyph, onStep, stepLabel, onOpenEditor }: Props) {
+  const node = useDrawnNode(held);
   const style: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(node.color),
     width,

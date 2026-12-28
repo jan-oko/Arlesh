@@ -542,7 +542,15 @@ of one connection that never closes), and every command is served from it. The s
   coming back from the archive) waits for the board.
   The derived board follows, and then the server's answer, which is derived again only when a row
   ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
-  confirmation.
+  confirmation, nor for the server's events: the actor takes the Replica's one connection from a
+  derive's read under way before it applies rows.
+- **The pressed node is drawn before the views are rebuilt.** Rebuilding a view's tree takes long
+  enough to be felt, so whatever draws one node (a Mindmap node, a row, a card, its toast) takes
+  that node's row from the window's board at once, over the tree it has, and the views take the
+  board after the next frame. A board that only says other things about the nodes already there is
+  taken in a React transition, so a key pressed meanwhile is not held up; one that adds or removes a
+  node is taken at once; a publication that changes nothing is not taken at all. A step (`Enter`
+  again) steps from what is on screen.
 - **A change that is not finished is marked.** A small turning ring sits beside each node the user
   changed (on a card, in the card's top corner), from when the change shows until all three stages are done: the server's answer is taken
   in and, if it differs, shown. It is drawn wherever a node is (the five views and their path
@@ -632,7 +640,8 @@ system log: `adb logcat -s arlesh`, one `press` and one `press applied in the wi
 joined by `seq`; a desktop build prints both to standard output. A press that painted its node
 first also logs `press item shown` with `item_ms`, the time from the ask to the `board-item` event
 being sent, and the window logs `press item drawn in the window` with `draw_ms`, the time from
-receiving it to the frame holding it having been drawn; the two are joined by `revision`. A test reads the last presses from `ReplicaBackend::press_timings()`.
+receiving it to the frame holding it having been drawn, with `press_ms`, the time from the window
+hearing the last key or pointer press to that same frame; the two lines are joined by `revision`. A test reads the last presses from `ReplicaBackend::press_timings()`.
 
 ## Offline
 

@@ -8,9 +8,9 @@ import { loadMindmap } from "@/api/mindmap";
 import type { CurrentBoard, MindmapLoad } from "@/api/mindmap";
 import { listPeople } from "@/api/people";
 import { isClientMode, useClientModeStore } from "@/stores/use-client-mode-store";
-import { watchBoardChanges } from "@/stores/watch-board-changes";
+import { afterNextFrame, watchBoardChanges } from "@/stores/watch-board-changes";
 import { applyBoardChanges, differingCollections, digestsOf, indexBoard } from "@/utils/board-changes";
-import type { BoardDigests } from "@/utils/board-changes";
+import type { BoardChanges, BoardDigests } from "@/utils/board-changes";
 import { paintLoad, uncovered, withItem } from "@/utils/board-overlay";
 import { isNewer, unfinishedNodes } from "@/utils/board-pending";
 import type { Overlay } from "@/utils/board-overlay";
@@ -59,6 +59,14 @@ interface BoardStore {
    */
   board: SharedBoard | null;
   /**
+   * The board the views build their trees from: {@link board}, a frame behind it for a painted press,
+   * so the pressed node is on screen before any tree is rebuilt. Unchanged by a publication that
+   * changes nothing.
+   */
+  viewed: SharedBoard | null;
+  /** How the views are to take {@link viewed} in: see `use-viewed-board.ts`. */
+  viewedIn: "now" | "transition";
+  /**
    * The ids of the nodes with a change that is not finished: queued, or with an outcome the board
    * does not hold yet (ADR 0017, *Three stages*). The Replica says which; nothing else does.
    */
@@ -99,6 +107,26 @@ interface BoardStore {
    * listeners; later ones find the board already loading or loaded. Returns the release.
    */
   acquire: () => () => void;
+}
+
+/** The collections whose entries are nodes: one gained or lost is a change of the tree's shape. */
+const NODE_COLLECTIONS = [
+  "domains", "goals", "tasks", "commitments", "expectations", "infos",
+  "flows", "flow_goals", "flow_tasks", "flow_commitments", "flow_expectations",
+] as const;
+
+/** Whether `changes` only say other things about the nodes the board already holds. */
+function sameNodes(changes: BoardChanges, held: BoardDigests): boolean {
+  return NODE_COLLECTIONS.every((collection) => {
+    const change = changes[collection];
+    return change === undefined
+      || (change.del.length === 0 && change.set.every(([key]) => held.byEntry.has(`${collection}\0${key}`)));
+  });
+}
+
+/** Whether two instants fall in one minute: the finest a window's end is told by. */
+function sameMinute(a: string, b: string): boolean {
+  return a.slice(0, 16) === b.slice(0, 16);
 }
 
 /** People are Standalone-only: a server has none to name (docs/spec/client-mode.md). */
@@ -181,12 +209,21 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   const shown = (board: SharedBoard): SharedBoard =>
     overlay.size === 0 ? board : { ...board, load: paintLoad(board.load, overlay) };
 
+  /** Hands the board held to the views, once the frame that paints the pressed node has been drawn. */
+  const viewAfterFrame = (): void => {
+    afterNextFrame(() => {
+      const { board, viewed } = get();
+      if (board !== viewed) set({ viewed: board, viewedIn: "transition" });
+    });
+  };
+
   const paintItem = (item: BoardItem): void => {
     if (views === 0 || published === null) return;
     const next = withItem(overlay, item, at(published));
     if (next === overlay) return;
     overlay = next;
     set({ board: shown(published) });
+    viewAfterFrame();
   };
 
   const reached = (board: SharedBoard, settler: Settler): boolean =>
@@ -213,10 +250,11 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   };
 
   /** Puts a board the window just took in on screen, and lets the writers know, in one step. */
-  const hold = (board: SharedBoard): void => {
+  const hold = (board: SharedBoard, how: "now" | "transition" | "unchanged" = "now"): void => {
     published = board;
     overlay = uncovered(overlay, at(board));
-    set({ board: shown(board) });
+    const next = shown(board);
+    set(how === "unchanged" ? { board: next } : { board: next, viewed: next, viewedIn: how });
     mark();
     releaseSettlers();
   };
@@ -310,7 +348,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       void load();
       return;
     }
-    hold(board);
+    // A view behind (a frame, or a paint since taken back) takes this board rather than keep its own.
+    const nothing = Object.keys(change.changes).length === 0 && sameMinute(held.now, board.now)
+      && get().viewed?.load === held.load;
+    hold(board, nothing ? "unchanged" : sameNodes(change.changes, held.digests) ? "transition" : "now");
     if (change.changes.agent_activity !== undefined) {
       useAgentActivityStore.getState().receive(agentActivityFrom(applied.load.agent_activity));
     }
@@ -326,7 +367,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     const personNames = await loadPersonNames();
     if (published === null || views === 0) return;
     published = { ...published, personNames };
-    set({ board: shown(published) });
+    const next = shown(published);
+    set({ board: next, viewed: next, viewedIn: "now" });
   };
 
   const settle = async (): Promise<void> => {
@@ -402,6 +444,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
   return {
     board: null,
+    viewed: null,
+    viewedIn: "now",
     unfinished: new Set<string>(),
     isLoading: true,
     error: null,
@@ -417,7 +461,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         published = null;
         overlay = new Map();
         told = null;
-        set({ board: null, unfinished: new Set(), isLoading: true, error: null });
+        set({ board: null, viewed: null, viewedIn: "now", unfinished: new Set(), isLoading: true, error: null });
         stopListening = listen();
       }
       // A later view finds the load under way, or the board there: it does not ask for another.
@@ -435,7 +479,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         published = null;
         overlay = new Map();
         told = null;
-        set({ board: null, unfinished: new Set(), isLoading: true, error: null });
+        set({ board: null, viewed: null, viewedIn: "now", unfinished: new Set(), isLoading: true, error: null });
       };
     },
   };

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { render, screen, waitFor } from "@testing-library/react";
-import type { BoardItem } from "@/api/board";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { BoardChange, BoardItem } from "@/api/board";
 import type { Commitment } from "@/api/commitments";
 import { loadMindmap } from "@/api/mindmap";
 import type { MindmapLoad } from "@/api/mindmap";
@@ -10,6 +10,7 @@ import type { Verdict } from "@/api/verdict";
 import CardToast from "@/components/BoardSearch/CardToast";
 import { treeOfBoard } from "@/components/MindmapView/use-mindmap-data";
 import type { TreeInputs } from "@/components/MindmapView/use-mindmap-data";
+import { currentNodeNow } from "@/hooks/use-drawn-node";
 import { useBoardStore } from "@/stores/use-board-store";
 import { expectationNodeId } from "@/utils/node-uuid";
 import { currentBoard } from "@/test/current-board";
@@ -40,6 +41,7 @@ const TASK = storedRowId(2);
 const GOAL = storedRowId(3);
 const PROMISE = storedRowId(4);
 const WAIT = storedRowId(5);
+const NEWCOMER = storedRowId(6);
 
 const under = { parent_type: "project", parent_id: PROJECT };
 const common = { tag_ids: [], position: 0, is_private: false, time_scope: null };
@@ -95,6 +97,12 @@ function drawn(id: string): MindmapNode {
   return node;
 }
 
+/** A publication as the change stream carries it, at the instant the board was loaded at. */
+function publish(seq: number, changes: NonNullable<BoardChange["changes"]>): void {
+  const now = useBoardStore.getState().board?.now ?? "";
+  useBoardStore.getState().applyChange({ epoch: EPOCH, seq, revision: seq, now, changes });
+}
+
 const press = (id: string, fields: Record<string, unknown>): void =>
   items.forEach((listener) => listener({ epoch: EPOCH, revision: 2, items: [{ id, fields }] }));
 
@@ -139,6 +147,86 @@ describe("a press as the views draw it, before any board event", () => {
     press(rowId, fields);
 
     expect(drawn(id)).toMatchObject(expected);
+  });
+
+  it("draws the pressed node before any view's tree is rebuilt, and hands the views the board after", async () => {
+    await holding("unresolved");
+    const node = drawn(`commitment-${PROMISE}`);
+    const viewed = useBoardStore.getState().viewed;
+    render(<CardToast node={node} onDismiss={() => {}} />);
+
+    act(() => press(PROMISE, { verdict: "kept" }));
+
+    expect(screen.getByText("status:commitment.kept")).toBeInTheDocument();
+    expect(useBoardStore.getState().viewed).toBe(viewed);
+    await waitFor(() => expect(useBoardStore.getState().viewed).toBe(useBoardStore.getState().board));
+    expect(useBoardStore.getState().viewedIn).toBe("transition");
+  });
+
+  it("steps from what is on screen, not from the tree the view still holds", async () => {
+    await holding("unresolved");
+    const node = drawn(`commitment-${PROMISE}`);
+
+    press(PROMISE, { verdict: "kept" });
+
+    expect(currentNodeNow(node)?.verdict).toBe("kept");
+  });
+
+  it("draws the publication's row over a tree built from the paint, so the old value never shows", async () => {
+    await holding("unresolved");
+    press(PROMISE, { verdict: "kept" });
+    const painted = drawn(`commitment-${PROMISE}`);
+    render(<CardToast node={painted} onDismiss={() => {}} />);
+
+    act(() => publish(2, { commitments: { set: [[`commitment-${PROMISE}`, promise("broken")]], del: [] } }));
+
+    expect(screen.getByText("status:commitment.broken")).toBeInTheDocument();
+  });
+
+  it("leaves the views' board alone for a publication that changes nothing", async () => {
+    await holding("unresolved");
+    const viewed = useBoardStore.getState().viewed;
+
+    publish(2, {});
+
+    expect(useBoardStore.getState().board?.stamp.seq).toBe(2);
+    expect(useBoardStore.getState().viewed).toBe(viewed);
+  });
+
+  it("takes a paint back from the views with a publication that changes nothing", async () => {
+    await holding("unresolved");
+    press(PROMISE, { verdict: "kept" });
+    await waitFor(() => expect(useBoardStore.getState().viewed).toBe(useBoardStore.getState().board));
+
+    publish(2, {});
+    publish(3, {});
+
+    expect(drawn(`commitment-${PROMISE}`).verdict).toBe("unresolved");
+    expect(useBoardStore.getState().viewed?.load.commitments[0]?.verdict).toBe("unresolved");
+  });
+
+  it.each<[string, NonNullable<BoardChange["changes"]>, "now" | "transition"]>([
+    ["changes a node's values", { commitments: { set: [[`commitment-${PROMISE}`, promise("kept")]], del: [] } }, "transition"],
+    ["removes a node", { commitments: { set: [], del: [`commitment-${PROMISE}`] } }, "now"],
+    ["adds a node", { commitments: { set: [[`commitment-${NEWCOMER}`, { ...promise("kept"), id: NEWCOMER }]], del: [] } }, "now"],
+  ])("takes a publication that %s into the views %s", async (_, changes, how) => {
+    await holding("unresolved");
+
+    publish(2, changes);
+
+    expect(useBoardStore.getState().viewed).toBe(useBoardStore.getState().board);
+    expect(useBoardStore.getState().viewedIn).toBe(how);
+  });
+
+  it("is reported with the time since the key that made it", async () => {
+    await holding("unresolved");
+    fireEvent.keyDown(window, { key: "Enter" });
+
+    press(PROMISE, { verdict: "kept" });
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith(
+      "report_item_drawn", { revision: 2, drawMs: expect.any(Number), pressMs: expect.any(Number) },
+    ));
   });
 
   it("is reported once the frame holding it has been drawn", async () => {

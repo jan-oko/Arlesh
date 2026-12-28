@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { useEffect, useId, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,7 +62,7 @@ export default function TaskRow({
   const tagNames = useTagNames();
   const inputRef = useRef<HTMLInputElement>(null);
   const overdueNoteId = useId();
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   const overdue = isOverdue(node);
 
   // Mirrors the Mindmap node's own gating: a task advances only while unblocked — a Habit

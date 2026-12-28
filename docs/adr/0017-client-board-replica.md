@@ -107,7 +107,14 @@ windows with the snapshot and each event's `source` instead
 
     No stage waits for the one before. The Replica's database has one connection, so the publisher
     holds it only to read (the derive runs after the transaction ends, on a blocking thread), and a
-    write takes it from a read under way, which is begun again.
+    write takes it from a read under way, which is begun again. So does the actor when it applies a
+    server event, or a press queued behind the event waits the read out.
+
+    In the window the item is drawn **before the views rebuild their trees** (2026-12-29: rebuilding
+    and rendering a view took 200 to 500 ms in the dev box). What draws one node reads that node's
+    row from the held board, over the node its view's tree has; the views take the board after the
+    next frame, in a React transition when no node was added or removed. A second copy of the item
+    in a store of its own was not used: the row in the one board cannot disagree with it.
 
     The item is **not** ADR 0012's lane coming back. That lane predicted in the frontend, with a
     patch written by hand for each action and confirmed by hand. Here the real command has already

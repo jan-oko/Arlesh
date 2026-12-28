@@ -88,8 +88,15 @@ pub fn report_press_timing(seq: u64, ipc_apply_ms: u64) {
 
 /// What a window reports of the node a press painted ahead of the board: how long from the
 /// `board-item` event reaching it to the frame that holds it having been drawn. `revision` joins it
-/// to the "press item shown" line.
+/// to the "press item shown" line. `press_ms` runs from the key or pointer press to the same frame:
+/// what the user waited.
 #[tauri::command]
-pub fn report_item_drawn(revision: u64, draw_ms: u64) {
-    tracing::info!(target: "arlesh::press", revision, draw_ms, "press item drawn in the window");
+pub fn report_item_drawn(revision: u64, draw_ms: u64, press_ms: Option<u64>) {
+    tracing::info!(
+        target: "arlesh::press",
+        revision,
+        draw_ms,
+        press_ms,
+        "press item drawn in the window"
+    );
 }

@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { useEffect } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -24,7 +25,8 @@ interface Props {
 }
 
 /** The node in its new state, small: glyph, title, status and badges, in the toast spot. */
-export default function CardToast({ node, onDismiss }: Props) {
+export default function CardToast({ node: held, onDismiss }: Props) {
+  const node = useDrawnNode(held);
   const statusLabel = useStatusLabel();
   useEffect(() => {
     const timer = setTimeout(onDismiss, CARD_TOAST_MS);

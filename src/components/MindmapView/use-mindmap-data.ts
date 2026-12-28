@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useDisplayStore } from "@/stores/use-display-store";
 import { useTranslation } from "react-i18next";
 import { createDomain, updateDomain, duplicateDomain } from "@/api/domains";
-import { createTask, updateTask, duplicateTask, TASK_ARCHIVAL } from "@/api/tasks";
-import { createCommitment, updateCommitment, addTagToCommitment, COMMITMENT_ARCHIVAL } from "@/api/commitments";
+import { createTask, updateTask, duplicateTask } from "@/api/tasks";
+import { createCommitment, updateCommitment, addTagToCommitment } from "@/api/commitments";
 import type { CommitmentSaveData } from "@/components/CommitmentEditorModal/CommitmentEditorModal";
 import type { Commitment } from "@/api/commitments";
 import { createExpectation, updateExpectation } from "@/api/expectations";
-import { EXPECTATION_ARCHIVAL } from "@/api/expectation-status";
 import type { Expectation, ReviewVerdict } from "@/api/expectations";
 import type { AnswerDraft } from "@/api/answer-drafts";
 import { expectationNodeId } from "@/utils/node-uuid";
@@ -20,6 +19,10 @@ import { leftBehindOf } from "@/api/duplicate";
 import type { LeftBehindChild } from "@/api/duplicate";
 import { withGesture } from "@/api/gesture";
 import { useBoardStore } from "@/stores/use-board-store";
+import { useViewedBoard } from "@/hooks/use-viewed-board";
+import {
+  archivedOnItsRow, commitmentRowFields, expectationRowFields, goalRowFields, taskRowFields,
+} from "@/utils/row-fields";
 import type { SharedBoard } from "@/stores/use-board-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { currentReadOnlyReason } from "@/hooks/use-board-read-only";
@@ -59,16 +62,6 @@ import type { DurationSpec, TimeScope } from "@/api/time-scope";
 import { checkOrigin, habitOrigin, storedId } from "@/api/node-id";
 import type { RowId } from "@/api/node-id";
 
-
-/**
- * Whether the node's own row says it is archived. A board's lifecycle says so too, but a press paints
- * the row before the board is derived (ADR 0017, *Three stages*), so the row is not to be overruled.
- */
-function archivedOnItsRow(node: MindmapNode): boolean {
-  if (node.kind === "goal") return node.status === GOAL_STATUS.ARCHIVED;
-  if (node.kind === "expectation") return node.archived === true;
-  return node.archivedByHand === true;
-}
 
 /**
  * Stamps each Task/Goal/Commitment node with what only its derived lifecycle says: Timing, then
@@ -524,14 +517,9 @@ export function buildTree(
       origin: goal.origin ?? { kind: "manual" },
       kind: "goal",
       title: goal.title,
-      status: goal.status,
+      ...goalRowFields(goal),
       blockReasons: manualBlockers.get(`goal-${goal.id}`) ?? [],
       ...cooldownFields(coolingUntil.get(`goal-${goal.id}`), cooldownReason),
-      timeScope: goal.time_scope,
-      onScopeExit: goal.on_scope_exit,
-      position: goal.position,
-      isPrivate: goal.is_private,
-      tagIds: goal.tag_ids,
       children: [],
     });
   }
@@ -548,8 +536,7 @@ export function buildTree(
       kind: "task",
       title: isCheck ? checkTitle(task.title) : task.title,
       ...(isCheck ? { rowTitle: task.title } : {}),
-      status: task.status.status,
-      taskStatus: task.status,
+      ...taskRowFields(task),
       blockReasons: manualBlockers.get(`task-${task.id}`) ?? [],
       virtualBlockers: [
         ...(capacityBlocked.has(`task-${task.id}`) ? [capacityReason] : []),
@@ -559,22 +546,7 @@ export function buildTree(
       ...(taskCooldown.coolingUntil !== undefined ? { coolingUntil: taskCooldown.coolingUntil } : {}),
       ...(capacityBlocked.has(`task-${task.id}`) ? { capacityBlocked: true } : {}),
       ...(compoundBlocked.has(`task-${task.id}`) ? { compoundBlocked: true } : {}),
-      timeScope: task.time_scope,
-      onScopeExit: task.on_scope_exit,
-      plan: task.plan,
-      dueScope: task.due_scope ?? null,
-      backlogged: task.archival === TASK_ARCHIVAL.BACKLOG,
-      ...(task.archival === TASK_ARCHIVAL.ARCHIVED ? { archivedByHand: true } : {}),
-      agentic: task.agentic,
-      delegate: task.delegate_to,
       ...personNameOf(task.delegate_to, personNames),
-      asynchronous: task.asynchronous,
-      ...(task.compound === true ? { compound: true } : {}),
-      asyncTemplate: task.async_template ?? null,
-      agenticBrief: task.agentic_brief ?? null,
-      position: task.position,
-      isPrivate: task.is_private,
-      tagIds: task.tag_ids,
       children: [],
     });
   }
@@ -586,14 +558,8 @@ export function buildTree(
       origin: commitment.origin ?? { kind: "manual" },
       kind: "commitment",
       title: commitment.title,
-      verdict: commitment.verdict,
-      verdictWindow: commitment.verdict_window ?? null,
-      ...(commitment.archival === COMMITMENT_ARCHIVAL.ARCHIVED ? { archivedByHand: true } : {}),
+      ...commitmentRowFields(commitment),
       ...cooldownFields(coolingUntil.get(`commitment-${commitment.id}`), cooldownReason),
-      timeScope: commitment.time_scope,
-      position: commitment.position,
-      isPrivate: commitment.is_private,
-      tagIds: commitment.tag_ids,
       children: [],
     });
   }
@@ -614,13 +580,7 @@ export function buildTree(
       kind: "expectation",
       title: labelled ? delegationWaitTitle(expectation.title, delegateName) : expectation.title,
       ...(labelled ? { rowTitle: expectation.title } : {}),
-      status: expectation.status,
-      archived: expectation.archival === EXPECTATION_ARCHIVAL.ARCHIVED,
-      checkEvery: expectation.check_every ?? null,
-      checkStarting: expectation.check_starting ?? null,
-      timeScope: expectation.time_scope,
-      position: expectation.position,
-      isPrivate: expectation.is_private,
+      ...expectationRowFields(expectation),
       ...(expectation.agentic === true
         ? {
           agentWaiting: {
@@ -632,7 +592,6 @@ export function buildTree(
           },
         }
         : {}),
-      tagIds: expectation.tag_ids,
       children: [],
     });
   }
@@ -1040,7 +999,7 @@ export function useMindmapData(): MindmapData {
   const { t } = useTranslation(["undo", "expectation", "editor", "habits", "warnings", "nodeKinds"]);
   const showToast = useMindmapStore((s) => s.showToast);
   const readOnlyNotice = useReadOnlyNotice();
-  const board = useBoardStore((s) => s.board);
+  const board = useViewedBoard();
   const isLoading = useBoardStore((s) => s.isLoading);
   const error = useBoardStore((s) => s.error);
   const scopeLabels = useScopeLabels();

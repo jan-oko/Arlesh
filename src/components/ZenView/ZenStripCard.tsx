@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import type { CSSProperties, ReactNode } from "react";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { aspectWashStyle } from "@/utils/node-visuals";
@@ -25,7 +26,8 @@ interface Props {
  * One small card in a Zen strip: the kind's glyph and the title, aspect-washed. A click selects and
  * a double click opens the editor, as on a task card; `Enter` is what judges or releases it.
  */
-export default function ZenStripCard({ node, renderGlyph, isSelected, isFocusExempt, onSelect, onOpenEditor, onStepGlyph, stepLabel }: Props) {
+export default function ZenStripCard({ node: held, renderGlyph, isSelected, isFocusExempt, onSelect, onOpenEditor, onStepGlyph, stepLabel }: Props) {
+  const node = useDrawnNode(held);
   const style: CSSProperties & Record<`--${string}`, string> = { ...aspectWashStyle(node.color) };
   return (
     <div

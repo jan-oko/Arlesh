@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { Fragment, useId } from "react";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -59,7 +60,7 @@ export default function PlanTaskCard({
   row, isSelected, direction, showPath, onSelect, onMove, onOpenEditor, nativeDrag, onDragStart,
 }: Props) {
   const { t } = useTranslation("planView");
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   const overdueNoteId = useId();
   const overdue = isOverdue(node);
   const indicators = deriveStatusIndicators(node);
