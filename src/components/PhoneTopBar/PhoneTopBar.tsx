@@ -17,6 +17,8 @@ import { lockedStatusMode } from "@/utils/view-preset";
 import PresetSheet from "./PresetSheet";
 import PhoneMenuSheet from "./PhoneMenuSheet";
 import TopBarSquare from "./TopBarSquare";
+import TabsButton from "@/components/PhoneTabs/TabsButton";
+import { useTabsStore } from "@/stores/use-tabs-store";
 import styles from "./PhoneTopBar.module.css";
 
 /** The ☰ menu button's glyph; its accessible name is the translated "Menu". */
@@ -30,7 +32,7 @@ type OpenSheet = "menu" | "preset" | "settings" | null;
 
 /**
  * The phone layout's top bar (`docs/spec/touch.md`): the ☰ menu, the title — the app's name at the
- * board's root, the breadcrumb inside a subtree — the preset chip, the agents' status. The
+ * board's root, the breadcrumb inside a subtree — the tabs control right after it, the preset chip, the agents' status. The
  * filter chips follow it, as they follow the desktop bar.
  */
 export default function PhoneTopBar() {
@@ -45,10 +47,14 @@ export default function PhoneTopBar() {
   const portrait = useMediaQuery(PORTRAIT_QUERY);
   const choice = usePresetChoice();
   const [sheet, setSheet] = useState<OpenSheet>(null);
+  const tabCount = useTabsStore((s) => s.tabs.length);
+  // The open tab's own name, shown only while there are several to tell apart.
+  const tabName = useTabsStore((s) => (s.tabs.length > 1 ? s.tabs.find((tab) => tab.id === s.activeTabId)?.customTitle ?? null : null));
   const barRef = useRef<HTMLElement>(null);
   useCutoutClearance(barRef);
 
   const presetLabel = t(`listView:preset.${choice.active}`);
+  const tabsButton = <TabsButton count={tabCount} />;
 
   return (
     <>
@@ -57,7 +63,17 @@ export default function PhoneTopBar() {
           {MENU_GLYPH}
         </button>
         <div className={styles.title}>
-          {inSubtree ? <SubtreeBreadcrumb compact={portrait} /> : <h1 className={styles.viewName}>{t("common:appName")}</h1>}
+          <div className={styles.titleRow}>
+            {inSubtree
+              ? <SubtreeBreadcrumb compact={portrait} trailing={tabsButton} trailingKey={String(tabCount).length} />
+              : <><h1 className={styles.viewName}>{t("common:appName")}</h1>{tabsButton}</>}
+          </div>
+          {tabName !== null && (
+            // Under the title's left edge: in portrait that is the `‹`, which hangs left of the name.
+            <div className={inSubtree && portrait ? `${styles.tabName} ${styles.tabNameUnderChevron}` : styles.tabName} dir="auto" data-testid="tab-name">
+              {tabName}
+            </div>
+          )}
         </div>
         <button
           type="button"

@@ -137,3 +137,20 @@ export function pinchScale(start: TwoFingers, now: TwoFingers): number {
 
 /** One zoom step per this factor of pinch, for the views whose zoom moves in steps. */
 export const PINCH_STEP = 1.25;
+
+/** A sideways tab swipe on the bottom bars covers more than this… */
+export const TAB_SWIPE_MIN_PX = 40;
+/** …and a swipe up, which opens the tab list, more than this. */
+export const TAB_SWIPE_UP_MIN_PX = 30;
+
+/**
+ * What a finger that moved from `start` to `end` on the bottom bars did (`docs/spec/touch.md`): a
+ * swipe to a side, a swipe up, or neither. The longer axis decides, and speed does not.
+ */
+export function classifyTabSwipe(start: TouchSample, end: TouchSample): "left" | "right" | "up" | null {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  if (Math.abs(dx) > TAB_SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy)) return dx < 0 ? "left" : "right";
+  if (-dy > TAB_SWIPE_UP_MIN_PX && Math.abs(dy) >= Math.abs(dx)) return "up";
+  return null;
+}

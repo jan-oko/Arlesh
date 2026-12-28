@@ -4,6 +4,7 @@ import TopBar from "@/components/TopBar/TopBar";
 import PhoneTopBar from "@/components/PhoneTopBar/PhoneTopBar";
 import TopBarSquare from "@/components/PhoneTopBar/TopBarSquare";
 import BottomChrome from "@/components/BottomChrome/BottomChrome";
+import TabListSheet from "@/components/PhoneTabs/TabListSheet";
 import CommandPalette from "@/components/CommandPalette/CommandPalette";
 import MindmapView from "@/components/MindmapView/MindmapView";
 import ListView from "@/components/ListView/ListView";
@@ -13,6 +14,7 @@ import ZenView from "@/components/ZenView/ZenView";
 import { useViewStore } from "@/stores/use-view-store";
 import { useFullscreenStore } from "@/stores/use-fullscreen-store";
 import { usePaletteStore } from "@/stores/use-palette-store";
+import { useTabListStore } from "@/stores/use-tab-list-store";
 import { useSelectModeStore } from "@/stores/use-select-mode-store";
 import { useGlobalHotkeys } from "@/hooks/use-global-hotkeys";
 import { useTabTitle } from "@/hooks/use-tab-title";
@@ -34,12 +36,17 @@ export default function ActiveTab() {
   const isFullscreen = useFullscreenStore((s) => s.isFullscreen);
   const isTouchLayout = useTouchLayout();
   const paletteOpen = usePaletteStore((s) => s.isOpen);
+  const tabListOpen = useTabListStore((s) => s.isOpen);
   const viewsRef = useRef<HTMLDivElement>(null);
   useRowCutoutClearance(viewsRef, view);
 
   useTabTitle();
   useGlobalHotkeys();
   useTwoFingerPreset();
+  // No switching in full screen: a list left open would still be there.
+  useEffect(() => {
+    if (isFullscreen) useTabListStore.getState().close();
+  }, [isFullscreen]);
   // The palette's Select mode builds one view's selection; another view starts with taps that select.
   useEffect(() => () => useSelectModeStore.getState().stop(), [view]);
 
@@ -63,6 +70,7 @@ export default function ActiveTab() {
       {isTouchLayout && (isFullscreen
         ? <TopBarSquare corner />
         : <BottomChrome showActionBar showNav />)}
+      {isTouchLayout && tabListOpen && <TabListSheet />}
       {paletteOpen && <CommandPalette showTabs={!isTouchLayout} />}
     </>
   );
