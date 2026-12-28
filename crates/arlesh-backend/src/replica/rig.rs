@@ -283,6 +283,8 @@ pub struct Told {
     pub opens: AtomicU32,
     /// How many events were dropped on the way.
     pub dropped: AtomicU32,
+    /// How many times the rows were said to be confirmed current.
+    pub confirmed: AtomicU32,
 }
 
 /// A [`SyncSource`] over a [`ServerRig`], with faults.
@@ -413,6 +415,10 @@ impl SyncSource for RigSource {
     }
 
     fn reachable(&self, _reachable: bool) {}
+
+    fn confirmed_current(&self) {
+        self.told.confirmed.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 /// Dereferences to the core for brevity in tests.

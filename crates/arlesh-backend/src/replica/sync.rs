@@ -438,6 +438,7 @@ impl Syncer {
         self.source.hold(None);
         self.source.reachable(true);
         self.announce();
+        self.source.confirmed_current();
         Ok(())
     }
 
@@ -517,6 +518,8 @@ impl Syncer {
                 "the Replica's rows do not hash as the server said; fetching a snapshot"
             );
             self.needs_snapshot = true;
+        } else {
+            self.source.confirmed_current();
         }
         self.announce();
         self.note_revision(&event.epoch, event.revision);
@@ -551,9 +554,15 @@ impl Syncer {
             return;
         }
         self.ahead_since = None;
-        if source.upto == self.position && source.hash != self.tracker.head().hash {
+        if source.upto != self.position {
+            return;
+        }
+        if source.hash != self.tracker.head().hash {
             tracing::error!("a row changed behind the feed; fetching a snapshot");
             self.request_snapshot();
+        } else if !self.queue.holding() {
+            // While writes are pending the board shows predictions, which nothing confirms.
+            self.source.confirmed_current();
         }
     }
 

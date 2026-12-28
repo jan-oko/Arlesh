@@ -258,3 +258,14 @@ fn a_gesture_names_its_own_route() {
 
     assert_eq!(segment(&GestureName::SaveFlowItem), "save-flow-item");
 }
+
+#[test]
+fn a_confirmation_says_when_the_board_was_last_synced_and_tells_the_windows() {
+    let (backend, told) = nowhere();
+    assert_eq!(backend.status().last_sync, None);
+
+    backend.confirmed_current();
+
+    assert!(backend.status().last_sync.is_some());
+    assert_eq!(told.load(Ordering::SeqCst), 1);
+}

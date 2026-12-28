@@ -671,3 +671,24 @@ async fn the_cached_board_is_shown_read_only_before_the_server_answers() {
         Some(&serde_json::json!(ReadOnlyReason::Syncing))
     );
 }
+
+#[tokio::test]
+async fn a_quiet_replica_is_confirmed_current_by_each_head_that_matches_its_rows() {
+    let rig = Rig::start(|_| Vec::new()).await;
+    rig.converge().await;
+    let confirmed = rig.source.told.confirmed.load(Ordering::SeqCst);
+
+    // Nothing changes on the server: only heads arrive.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    assert!(rig.source.told.confirmed.load(Ordering::SeqCst) >= confirmed + 2);
+}
+
+#[tokio::test]
+async fn a_board_the_server_has_not_answered_for_is_never_confirmed_current() {
+    let rig = Rig::start_with(|_| Vec::new(), None, true).await;
+
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    assert_eq!(rig.source.told.confirmed.load(Ordering::SeqCst), 0);
+}

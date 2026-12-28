@@ -84,6 +84,10 @@ impl SyncSource for HttpSource {
             self.backend.record_failure();
         }
     }
+
+    fn confirmed_current(&self) {
+        self.backend.confirmed_current();
+    }
 }
 
 /// The text of the bytes read so far, leaving a character split across two reads in `pending` to be
