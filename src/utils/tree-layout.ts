@@ -90,6 +90,8 @@ export interface FlowData {
   windowTimeEnd: string | null;
   /** Whether this flow is a Habit (has a Recurrence) — drives the cyclical-arrows icon. */
   isHabit: boolean;
+  /** Whether the Habit itself is archived — what the editor's Archived switch shows. */
+  isArchived?: boolean;
   /** Relative Cycle Plan for the root (task instance type only); all set together or all null. */
   rootPlanKind: string | null;
   rootPlanStart: number | null;

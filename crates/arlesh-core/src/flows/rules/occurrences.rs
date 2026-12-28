@@ -2132,7 +2132,7 @@ pub fn derive_habit_from(
             )?,
         };
     let mut rows = derive_habit_in(flow, habit, &readings, now, horizon)?;
-    if flow.archived {
+    if flow.archived_on.is_some() {
         archive_unfinished(&mut rows);
     }
     Ok(rows)

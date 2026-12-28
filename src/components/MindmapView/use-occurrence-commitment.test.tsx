@@ -82,7 +82,7 @@ function envelope(): MindmapLoad {
       parent_type: "domain", parent_id: storedRowId(1), target_type: "goal", target_id: storedRowId(1),
       flow_duration_n: 1, flow_duration_kind: "day",
       flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null,
-      is_habit: true, archived: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
+      is_habit: true, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
       verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false,
     }],
     flow_goals: [], flow_tasks: [], flow_commitments: [], flow_expectations: [], flow_cycles: [], flow_dependencies: [],

@@ -43,8 +43,8 @@ export interface Flow extends TemplateFields {
   verdict_window_kind: string | null;
   // Whether this flow is a Habit (has a Recurrence) — derived on read.
   is_habit: boolean;
-  // Whether the Habit was archived (by Archive & new): it and its unfinished occurrences read Archived.
-  archived: boolean;
+  // The Day the Habit was archived on, or null: archived, it and its unfinished occurrences read Archived.
+  archived_on: string | null;
   position: number;
   is_private: boolean;
   // The root template's own fields: a task-instance flow's Task columns, every flow's tags and

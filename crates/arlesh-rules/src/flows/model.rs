@@ -1,6 +1,7 @@
 //! Flow (template) resource models.
 
 use crate::nodes::id::RowId;
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::scopes::key::ScopeKey;
@@ -111,10 +112,11 @@ pub struct Flow {
     pub verdict_window_kind: Option<String>,
     /// Whether this flow is a Habit (has a Recurrence) — derived, not stored on the flows row.
     pub is_habit: bool,
-    /// Whether the Habit has been **archived** (by Archive & new): it reads Archived, and so does
-    /// every occurrence of it that is not finished.
+    /// The Day the Habit was **archived** on, or `None` while it is not. An archived Habit reads
+    /// Archived, so does every occurrence of it that is not finished, and it draws no iteration
+    /// after that Day.
     #[serde(default)]
-    pub archived: bool,
+    pub archived_on: Option<NaiveDate>,
     /// Sort position among siblings.
     pub position: i64,
     /// Whether this flow is private (hidden unless Private Mode is on).

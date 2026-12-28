@@ -3166,10 +3166,11 @@ class Flow(BaseModel):
     """
     Whether every occurrence is set aside in the Backlog. Task templates only.
     """
-    archived: bool
+    archived_on: date_aliased | None
     """
-    Whether the Habit has been **archived** (by Archive & new): it reads Archived, and so does
-    every occurrence of it that is not finished.
+    The Day the Habit was **archived** on, or `None` while it is not. An archived Habit reads
+    Archived, so does every occurrence of it that is not finished, and it draws no iteration
+    after that Day.
     """
     async_template: AsyncTemplate | None = None
     """
@@ -4565,6 +4566,27 @@ class StepEntryDeleteFlowRecurrence(BaseModel):
     op: Literal["delete_flow_recurrence"]
 
 
+class StepEntrySetHabitArchived(BaseModel):
+    """
+    Archives a Habit, or brings it back: the editor's Archived switch.
+    """
+
+    may_be_refused: bool | None = False
+    """
+    When the write is refused, take back what it wrote and carry on, answering
+    `{"refused": <the error>}` for it. Without it, a refusal refuses the whole gesture.
+    """
+    archived: bool
+    """
+    On, it is archived; off, it is live and recurs again.
+    """
+    flow_id: StepTarget1 | StepTarget2 | str
+    """
+    The Habit.
+    """
+    op: Literal["set_habit_archived"]
+
+
 class StepEntryClearHabitModifications(BaseModel):
     """
     Drops every edit made to one of a Habit's occurrences, as the editor's *Discard* does.
@@ -5861,6 +5883,7 @@ class StepEntry(
         | StepEntrySetTaskDependency
         | StepEntrySetFlowRecurrence
         | StepEntryDeleteFlowRecurrence
+        | StepEntrySetHabitArchived
         | StepEntryClearHabitModifications
         | StepEntryForkFlow
         | StepEntrySetFlowItemCycles
@@ -5894,6 +5917,7 @@ class StepEntry(
         | StepEntrySetTaskDependency
         | StepEntrySetFlowRecurrence
         | StepEntryDeleteFlowRecurrence
+        | StepEntrySetHabitArchived
         | StepEntryClearHabitModifications
         | StepEntryForkFlow
         | StepEntrySetFlowItemCycles

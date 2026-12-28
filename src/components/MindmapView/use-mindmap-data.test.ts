@@ -77,7 +77,7 @@ function mkFlow(overrides: Partial<Flow> = {}): Flow {
     id: storedRowId(1), title: "Flow", instance_type: "task", parent_type: "domain", parent_id: storedRowId(1),
     target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week",
     flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null,
-    is_habit: false, archived: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
+    is_habit: false, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
     verdict_window_n: null, verdict_window_kind: null,
     position: 0, is_private: false,
     ...overrides,
@@ -427,7 +427,7 @@ describe("buildTree", () => {
 
   it("wires flow items under their flow with cycles, deps, and the flow's scope", () => {
     const aspect = mkDomain({ id: storedRowId(1), subtype: "aspect" });
-    const flow = { id: storedRowId(5), title: "Feature", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 2, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, archived: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
+    const flow = { id: storedRowId(5), title: "Feature", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 2, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
     const specify = { id: storedRowId(1), flow_id: storedRowId(5), title: "Specify", parent_type: "flow", parent_id: storedRowId(5), blocked_reason: null, position: 0, is_private: false };
     const implement = { id: storedRowId(2), flow_id: storedRowId(5), title: "Implement", parent_type: "flow", parent_id: storedRowId(5), blocked_reason: null, position: 1, is_private: false };
     const cycle = { id: storedRowId(1), flow_id: storedRowId(5), item_type: "flow_task" as const, item_id: storedRowId(1), scope_kind: "day", scope_index: 3, plan_kind: null, plan_start: null, plan_end: null, position: 0 };
@@ -451,7 +451,7 @@ describe("buildTree", () => {
 
   it("wires Commitment and wait items under their in-flow parents with their own fields", () => {
     const aspect = mkDomain({ id: storedRowId(1), subtype: "aspect" });
-    const flow = { id: storedRowId(5), title: "Routine", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, archived: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
+    const flow = { id: storedRowId(5), title: "Routine", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
     const promise = { id: storedRowId(3), flow_id: storedRowId(5), title: "Asleep by 23:00", parent_type: "flow", parent_id: storedRowId(5), position: 0, is_private: false, verdict_window: { n: 2, kind: "day" } };
     const wait = { id: storedRowId(4), flow_id: storedRowId(5), title: "Coach replies", parent_type: "flow_commitment", parent_id: storedRowId(3), position: 0, is_private: false, check_every: { n: 1, kind: "day" }, first_check: { kind: "day", index: 3 } };
 
@@ -643,7 +643,7 @@ describe("useMindmapData", () => {
   it("names a commitment habit whose template holds a goal item, whose iterations it cannot draw", async () => {
     // Its derivation did not fail — the backend has nothing to object to until someone starts it.
     // The frontend refuses to draw a Goal under a Commitment, so it says which habit went missing.
-    const nightly = mkFlow({ id: storedRowId(7), title: "Asleep by 23:00", instance_type: "commitment", is_habit: true, archived: false });
+    const nightly = mkFlow({ id: storedRowId(7), title: "Asleep by 23:00", instance_type: "commitment", is_habit: true, archived_on: null });
     const milestone: FlowGoal = { id: storedRowId(9), flow_id: storedRowId(7), title: "Milestone", parent_type: "flow", parent_id: storedRowId(7), position: 0, is_private: false };
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "load_mindmap") {
@@ -1451,7 +1451,7 @@ describe("decorateIterationRoots", () => {
       target_type: "goal", target_id: storedRowId(5),
       flow_duration_n: 1, flow_duration_kind: "week",
       flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null,
-      is_habit: true, archived: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
+      is_habit: true, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
       verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false, ...overrides,
     };
   }

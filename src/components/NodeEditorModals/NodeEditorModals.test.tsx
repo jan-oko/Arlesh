@@ -32,7 +32,7 @@ const FLOW: Flow = {
   target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week",
   flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null,
   root_plan_kind: "day", root_plan_start: 1, root_plan_end: 1,
-  verdict_window_n: null, verdict_window_kind: null, is_habit: true, archived: false, position: 0, is_private: false,
+  verdict_window_n: null, verdict_window_kind: null, is_habit: true, archived_on: null, position: 0, is_private: false,
 };
 const ITEM: FlowTask = {
   id: storedRowId(9), flow_id: storedRowId(5), title: "Prepare", parent_type: "flow", parent_id: storedRowId(5), position: 0, is_private: false,

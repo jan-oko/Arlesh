@@ -27,7 +27,7 @@ vi.mock("@/api/scopes", () => ({
   }),
 }));
 
-import { getFlowRecurrence, habitCompletionCount } from "@/api/flows";
+import { getFlowRecurrence, habitCompletionCount, type FlowRecurrence } from "@/api/flows";
 import { testKey } from "@/test/scope-key";
 import { storedRowId } from "@/test/stored-id";
 
@@ -508,5 +508,46 @@ describe("FlowEditorModal — focus on open", () => {
     render(<FlowEditorModal {...defaultProps} />);
     await user.keyboard("{Escape}");
     expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FlowEditorModal — the Archived switch", () => {
+  const habit = (isArchived: boolean) =>
+    mkFlow({ flow: { ...mkFlow().flow!, isHabit: true, isArchived } });
+  const RECURRENCE: FlowRecurrence = {
+    flow_id: storedRowId(1), start_scope_id: testKey(1), gap_n: null, gap_kind: null,
+    end_scope_id: null, clock: "window", miss_policy: "archive", cooldown_n: null, cooldown_kind: null,
+  };
+
+  async function open(node: MindmapNode) {
+    render(<FlowEditorModal {...defaultProps} node={node} />);
+    await waitFor(() => expect(getFlowRecurrence).toHaveBeenCalled());
+  }
+
+  it("is not offered on a plain Flow", async () => {
+    render(<FlowEditorModal {...defaultProps} node={mkFlow()} />);
+    await userEvent.click(screen.getByRole("button", { name: /advanced/ }));
+    expect(screen.queryByText("fieldArchived")).not.toBeInTheDocument();
+  });
+
+  it("saves a Habit switched on", async () => {
+    vi.mocked(getFlowRecurrence).mockResolvedValue(RECURRENCE);
+    await open(habit(false));
+    await userEvent.click(screen.getByRole("button", { name: /advanced/ }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "archivedOff" }));
+    await userEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() =>
+      expect(defaultProps.onSave).toHaveBeenCalledWith(expect.objectContaining({ archived: true })),
+    );
+  });
+
+  it("opens Advanced on an archived Habit and saves it switched off", async () => {
+    vi.mocked(getFlowRecurrence).mockResolvedValue(RECURRENCE);
+    await open(habit(true));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "archivedOn" }));
+    await userEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() =>
+      expect(defaultProps.onSave).toHaveBeenCalledWith(expect.objectContaining({ archived: false })),
+    );
   });
 });

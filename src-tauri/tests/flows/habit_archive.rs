@@ -4,6 +4,7 @@
 
 use crate::helpers;
 use arlesh_lib::commands::flows as flow_commands;
+use arlesh_lib::commands::node_gestures;
 use arlesh_lib::commands::tasks as task_commands;
 use arlesh_lib::commands::undo as undo_commands;
 use arlesh_lib::flows::model::{
@@ -44,6 +45,19 @@ fn root(flow: &Flow, week: &str) -> OccurrenceKey {
     }
 }
 
+fn recurrence(miss_policy: MissPolicy, end: Option<ScopeKey>) -> SetRecurrenceRequest {
+    SetRecurrenceRequest {
+        start_scope_id: week_of("2026-01-04"),
+        gap_n: None,
+        gap_kind: None,
+        end_scope_id: end,
+        clock: ClockKind::Window,
+        miss_policy: Some(miss_policy),
+        cooldown_n: None,
+        cooldown_kind: None,
+    }
+}
+
 /// A weekly Task Habit that started in the week of 2026-01-04.
 async fn weekly_habit(app: &App, miss_policy: MissPolicy) -> Flow {
     let flow = flow_commands::create_flow(
@@ -60,23 +74,16 @@ async fn weekly_habit(app: &App, miss_policy: MissPolicy) -> Flow {
     )
     .await
     .unwrap();
-    flow_commands::set_flow_recurrence(
-        app.state(),
-        flow.id,
-        SetRecurrenceRequest {
-            start_scope_id: week_of("2026-01-04"),
-            gap_n: None,
-            gap_kind: None,
-            end_scope_id: None,
-            clock: ClockKind::Window,
-            miss_policy: Some(miss_policy),
-            cooldown_n: None,
-            cooldown_kind: None,
-        },
-    )
-    .await
-    .unwrap();
+    flow_commands::set_flow_recurrence(app.state(), flow.id, recurrence(miss_policy, None))
+        .await
+        .unwrap();
     flow
+}
+
+async fn set_end(app: &App, flow: &Flow, end: Option<ScopeKey>) {
+    flow_commands::set_flow_recurrence(app.state(), flow.id, recurrence(MissPolicy::Archive, end))
+        .await
+        .unwrap();
 }
 
 async fn load(app: &App) -> MindmapLoad {
@@ -101,7 +108,8 @@ fn habit_archived(board: &MindmapLoad, flow: &Flow) -> bool {
         .iter()
         .find(|f| f.id == flow.id)
         .unwrap()
-        .archived
+        .archived_on
+        .is_some()
 }
 
 #[tokio::test]
@@ -200,4 +208,111 @@ async fn one_undo_brings_the_habit_and_its_occurrence_back() {
     assert!(board.flows.iter().all(|f| f.id != clone.id));
     assert!(!habit_archived(&board, &flow));
     assert_eq!(archival(&board, &current), Archival::Live);
+}
+
+/// The editor's Archived switch, as one Gesture.
+async fn switch(app: &App, flow: &Flow, archived: bool) {
+    let steps = serde_json::json!([
+        { "op": "set_habit_archived", "flow_id": flow.id.to_string(), "archived": archived }
+    ]);
+    undo_commands::open_gesture(app.state()).await.unwrap();
+    node_gestures::run_gesture(
+        app.state(),
+        serde_json::from_value(serde_json::json!("save-flow")).unwrap(),
+        serde_json::from_value(steps).unwrap(),
+    )
+    .await
+    .unwrap();
+    app.state::<arlesh_lib::backend::AppBackend>()
+        .close_gesture()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn switching_a_habit_off_and_on_again_writes_no_occurrence_and_each_is_one_undo() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let flow = weekly_habit(&app, MissPolicy::Owed).await;
+    let earlier = NodeId::Derived(root(&flow, "2026-01-04").id());
+    let current = NodeId::Derived(root(&flow, "2026-01-18").id());
+
+    switch(&app, &flow, true).await;
+    let board = load(&app).await;
+    assert!(habit_archived(&board, &flow));
+    assert_eq!(archival(&board, &current), Archival::Archived);
+    undo_commands::undo(app.state()).await.unwrap();
+    assert!(!habit_archived(&load(&app).await, &flow));
+
+    switch(&app, &flow, true).await;
+    switch(&app, &flow, false).await;
+    let board = load(&app).await;
+    assert!(!habit_archived(&board, &flow));
+    assert_eq!(archival(&board, &current), Archival::Live);
+    assert_eq!(archival(&board, &earlier), Archival::Live);
+    undo_commands::undo(app.state()).await.unwrap();
+    assert!(habit_archived(&load(&app).await, &flow));
+}
+
+#[tokio::test]
+async fn an_archived_habit_draws_nothing_later_and_draws_it_again_once_switched_off() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let flow = weekly_habit(&app, MissPolicy::Owed).await;
+    // The switch archives at the real now, so look three weeks past it.
+    let ahead = chrono::Local::now().naive_local() + chrono::Duration::weeks(3);
+    let later = NodeId::Derived(root(&flow, &ahead.date().format("%Y-%m-%d").to_string()).id());
+    let drawn = |board: &MindmapLoad| board.tasks.iter().any(|task| task.id == later);
+    let weeks_later = || async {
+        helpers::load_board_at(&app, ahead)
+            .await
+            .unwrap()
+            .into_load()
+    };
+    switch(&app, &flow, true).await;
+    assert!(!drawn(&weeks_later().await));
+
+    switch(&app, &flow, false).await;
+    assert!(drawn(&weeks_later().await));
+}
+
+/// A Habit split before it carried a mark: its Recurrence ends on the Day of the split.
+#[tokio::test]
+async fn a_habit_already_split_can_be_switched_on_and_off_leaving_its_end() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let flow = weekly_habit(&app, MissPolicy::Archive).await;
+    let split_day = ScopeKey::Day {
+        date: at(PRESSED).date(),
+    };
+    set_end(&app, &flow, Some(split_day)).await;
+    let current = NodeId::Derived(root(&flow, "2026-01-18").id());
+
+    switch(&app, &flow, true).await;
+    assert_eq!(archival(&load(&app).await, &current), Archival::Archived);
+
+    switch(&app, &flow, false).await;
+    assert_eq!(archival(&load(&app).await, &current), Archival::Live);
+    let end = flow_commands::get_flow_recurrence(app.state(), flow.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .end_scope_id;
+    assert_eq!(end, Some(split_day));
+}
+
+#[tokio::test]
+async fn switched_off_an_overdue_habit_opens_one_occurrence_not_every_passed_one() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let flow = weekly_habit(&app, MissPolicy::Overdue).await;
+    let earlier = NodeId::Derived(root(&flow, "2026-01-04").id());
+    let current = NodeId::Derived(root(&flow, "2026-01-18").id());
+
+    switch(&app, &flow, true).await;
+    switch(&app, &flow, false).await;
+
+    let board = load(&app).await;
+    assert_eq!(archival(&board, &current), Archival::Live);
+    assert_eq!(archival(&board, &earlier), Archival::Archived);
 }

@@ -106,7 +106,7 @@ How the presets read them:
 - **Spec:** [Resources](spec/resources.md), [Mindmap](spec/mindmap-view.md).
 
 ### Flows and Habits
-- **Is:** a Flow is a template of Task, Goal, Commitment and wait items with relative Cycle Scopes and Plans; the items nest by the parenting table stored nodes obey. Starting it copies real, independent nodes. A Habit is a Flow with a Recurrence (`flow_recurrences`), whose instances are derived, never copied. Archive & new archives the old Habit (`flows.archived_at`): it and its unfinished occurrences read Archived.
+- **Is:** a Flow is a template of Task, Goal, Commitment and wait items with relative Cycle Scopes and Plans; the items nest by the parenting table stored nodes obey. Starting it copies real, independent nodes. A Habit is a Flow with a Recurrence (`flow_recurrences`), whose instances are derived, never copied. A Habit can be archived, by its editor's Archived switch or by Archive & new (`flows.archived_at`): it and its unfinished occurrences read Archived, and it draws nothing after that day; switched off, it recurs again.
 - **Why:** repeated structure without retyping it, and recurring work without a growing pile of rows.
 - **Without:** weekly chores retyped every week, or the thousands of stored copies a daily habit would leave.
 - **Lives:**

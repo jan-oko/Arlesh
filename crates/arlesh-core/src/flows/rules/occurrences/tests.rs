@@ -436,7 +436,7 @@ fn flow(instance_type: &str) -> Flow {
         verdict_window_n: None,
         verdict_window_kind: None,
         is_habit: true,
-        archived: false,
+        archived_on: None,
         position: 0,
         is_private: false,
         template: TemplateFields::default(),

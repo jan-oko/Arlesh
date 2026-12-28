@@ -31,7 +31,7 @@ pub mod template;
 use std::collections::{HashMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::{Duration, NaiveDate, NaiveDateTime};
+use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::access::model::NodeTable;
 use crate::database::session::{Db, SessionMode, Transactional};
@@ -1399,28 +1399,14 @@ impl<'session> FlowOperator<'session> {
         Ok(recurrence.map(FlowRecurrence::from))
     }
 
-    /// Moves a Habit's Recurrence end to `end_scope_id`, leaving the rest of the Recurrence as it
-    /// was. [`archive_and_fork`] is its only caller.
-    async fn set_recurrence_end(
-        &mut self,
-        flow_id: FlowId,
-        end_scope_id: ScopeKey,
-    ) -> Result<(), FlowError> {
-        sqlx::query("UPDATE flow_recurrences SET end_scope_id = ? WHERE flow_id = ?")
-            .bind(DbScopeKey(end_scope_id))
-            .bind(flow_id.0)
-            .execute(&mut *self.connection)
-            .await?;
-        Ok(())
-    }
-
     /// Deletes a flow's Recurrence, demoting the Habit back to a plain flow.
     pub async fn delete_recurrence(&mut self, flow_id: FlowId) -> Result<(), FlowError> {
         sqlx::query("DELETE FROM flow_recurrences WHERE flow_id = ?")
             .bind(flow_id.0)
             .execute(&mut *self.connection)
             .await?;
-        Ok(())
+        // A plain flow has no archive of its own, and no switch to take one back with.
+        self.clear_archived(flow_id).await
     }
 
     /// The value key a scope-anchored instance reference names: the template item, the
@@ -2139,8 +2125,17 @@ impl<'session> FlowOperator<'session> {
         flow_id: FlowId,
         now: NaiveDateTime,
     ) -> Result<(), FlowError> {
-        sqlx::query("UPDATE flows SET archived_at = ? WHERE id = ?")
-            .bind(now.format("%Y-%m-%dT%H:%M:%S").to_string())
+        sqlx::query("UPDATE flows SET archived_at = ? WHERE id = ? AND archived_at IS NULL")
+            .bind(now.format(rows::ARCHIVED_AT_FORMAT).to_string())
+            .bind(flow_id.0)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
+    }
+
+    /// Takes the Habit's archive off.
+    async fn clear_archived(&mut self, flow_id: FlowId) -> Result<(), FlowError> {
+        sqlx::query("UPDATE flows SET archived_at = NULL WHERE id = ?")
             .bind(flow_id.0)
             .execute(&mut *self.connection)
             .await?;
@@ -3000,7 +2995,7 @@ pub async fn fork_flow(db: &mut Db<Transactional>, flow_id: FlowId) -> Result<Fl
 }
 
 /// The habit editor's **Archive & new**: forks the flow's template (see [`fork_flow`]) and archives
-/// the original Habit (see [`archive_habit`]), in one transaction.
+/// the original Habit (see [`set_habit_archived`]), in one transaction.
 ///
 /// A flow with no Recurrence is only forked.
 ///
@@ -3013,36 +3008,28 @@ pub async fn archive_and_fork(
     now: NaiveDateTime,
 ) -> Result<Flow, FlowError> {
     let clone = db.flows().fork_flow(flow_id).await?;
-    archive_habit(db, flow_id, now).await?;
+    set_habit_archived(db, flow_id, true, now).await?;
     Ok(clone)
 }
 
-/// Archives a Habit: it reads Archived from `now` on, its unfinished occurrences with it, and it
-/// **stops recurring** after the Day holding `now` (by the 02:00 day boundary). An end already on
-/// or before that Day is left alone rather than pushed later, and a flow with no Recurrence is not
-/// a Habit, so has nothing to archive.
-pub(crate) async fn archive_habit(
+/// Archives a Habit at `now`, or brings it back.
+///
+/// Archived, it reads Archived, its unfinished occurrences with it, and it draws no iteration after
+/// the Day holding `now`. The Recurrence is not written, so bringing it back restores exactly what
+/// was there. A Habit already archived keeps the Day it was first archived on, and a flow with no
+/// Recurrence is not a Habit, so has nothing to archive.
+pub(crate) async fn set_habit_archived(
     db: &mut Db<Transactional>,
     flow_id: FlowId,
+    archived: bool,
     now: NaiveDateTime,
 ) -> Result<(), FlowError> {
-    let Some(recurrence) = db.flows().get_recurrence(flow_id).await? else {
-        return Ok(());
-    };
-    db.flows().mark_archived(flow_id, now).await?;
-    let today = if now < day_boundary(now.date()) {
-        now.date() - Duration::days(1)
-    } else {
-        now.date()
-    };
-    if let Some(end) = recurrence.end_scope_id {
-        if end.start_date() <= today {
-            return Ok(());
-        }
+    if !archived {
+        return db.flows().clear_archived(flow_id).await;
     }
-    db.flows()
-        .set_recurrence_end(flow_id, ScopeKey::day(today))
-        .await?;
+    if db.flows().get_recurrence(flow_id).await?.is_some() {
+        db.flows().mark_archived(flow_id, now).await?;
+    }
     Ok(())
 }
 
