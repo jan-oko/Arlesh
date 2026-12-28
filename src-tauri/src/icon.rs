@@ -16,6 +16,8 @@
 //!
 //! [`icon_as_template`]: tauri::tray::TrayIconBuilder::icon_as_template
 
+use std::ffi::OsStr;
+
 use anyhow::Context;
 use tauri::image::Image;
 
@@ -31,6 +33,42 @@ const EMBEDDED_ICON: &[u8] = include_bytes!("../icons/128x128.png");
 /// produced from this at whatever size is wanted, never resampled out of a PNG. It is not
 /// `icon.svg` — see that file's comment for why the tray gets a simplified mark of its own.
 const EMBEDDED_SVG: &str = include_str!("../icons/tray.svg");
+
+/// The mark a box instance wears: the same chevrons inside a square outline.
+const EMBEDDED_BOX_SVG: &str = include_str!("../icons/tray-box.svg");
+
+/// The environment variable `scripts/box.py` starts an instance's app with, naming its branch.
+pub const BOX_VARIABLE: &str = "ARLESH_BOX";
+
+/// Which of the two tray marks this process wears.
+///
+/// A box instance (`npm run box`) sits on the bar beside the installed app, and the outline is what
+/// tells their icons apart without hovering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayMark {
+    /// The chevrons alone: the installed app, and any other run that is not a box.
+    Plain,
+    /// The chevrons inside a square outline: a box instance.
+    Boxed,
+}
+
+impl TrayMark {
+    /// Reads the value of [`BOX_VARIABLE`]: any non-empty value is a box.
+    pub fn from_box_variable(value: Option<&OsStr>) -> Self {
+        match value {
+            Some(name) if !name.is_empty() => Self::Boxed,
+            _ => Self::Plain,
+        }
+    }
+
+    /// The vector this mark is rendered from.
+    fn svg(self) -> &'static str {
+        match self {
+            Self::Plain => EMBEDDED_SVG,
+            Self::Boxed => EMBEDDED_BOX_SVG,
+        }
+    }
+}
 
 /// How large the tray bitmap is rendered.
 ///
@@ -61,15 +99,15 @@ pub fn embedded() -> anyhow::Result<Image<'static>> {
     decode_png(EMBEDDED_ICON)
 }
 
-/// The tray's mark: Arlesh's shape in flat white, rendered from the SVG at `size`.
-pub fn tray_mark(size: u32) -> anyhow::Result<Image<'static>> {
-    let silhouette = svg::parse(EMBEDDED_SVG).context("reading the tray icon's SVG")?;
+/// The tray's mark: Arlesh's shape in flat white, rendered from `mark`'s SVG at `size`.
+pub fn tray_mark(mark: TrayMark, size: u32) -> anyhow::Result<Image<'static>> {
+    let silhouette = svg::parse(mark.svg()).context("reading the tray icon's SVG")?;
     Ok(Image::new_owned(silhouette.rasterise(size), size, size))
 }
 
 /// [`tray_mark`] at [`TRAY_ICON_SIZE`].
-pub fn tray() -> anyhow::Result<Image<'static>> {
-    tray_mark(TRAY_ICON_SIZE)
+pub fn tray(mark: TrayMark) -> anyhow::Result<Image<'static>> {
+    tray_mark(mark, TRAY_ICON_SIZE)
 }
 
 /// What the tray sits on, as far as the mark's colour is concerned.
@@ -115,8 +153,8 @@ fn recolour(buffer: &mut [u8], ink: [u8; 3]) {
 }
 
 /// The tray mark at [`TRAY_ICON_SIZE`], in the ink that shows on `background`.
-pub fn tray_on(background: TrayBackground) -> anyhow::Result<Image<'static>> {
-    let mut pixels = tray()?.rgba().to_vec();
+pub fn tray_on(mark: TrayMark, background: TrayBackground) -> anyhow::Result<Image<'static>> {
+    let mut pixels = tray(mark)?.rgba().to_vec();
     recolour(&mut pixels, background.ink());
     Ok(Image::new_owned(pixels, TRAY_ICON_SIZE, TRAY_ICON_SIZE))
 }
@@ -139,8 +177,8 @@ pub fn rgba_to_argb32(buffer: &mut [u8]) {
 ///
 /// What a Linux panel is given directly, where Tauri's tray takes an [`Image`]. See
 /// [`rgba_to_argb32`].
-pub fn tray_argb32() -> anyhow::Result<(u32, Vec<u8>)> {
-    let mut pixels = tray()?.rgba().to_vec();
+pub fn tray_argb32(mark: TrayMark) -> anyhow::Result<(u32, Vec<u8>)> {
+    let mut pixels = tray(mark)?.rgba().to_vec();
     rgba_to_argb32(&mut pixels);
     Ok((TRAY_ICON_SIZE, pixels))
 }

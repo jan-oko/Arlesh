@@ -260,7 +260,7 @@ fn build_tray(app: &AppHandle, availability: &TrayAvailability) -> anyhow::Resul
 /// The tray mark in the ink the bar can show: white, or black on a light Windows taskbar.
 #[cfg(not(target_os = "linux"))]
 fn tray_mark() -> anyhow::Result<tauri::image::Image<'static>> {
-    icon::tray_on(taskbar_background())
+    icon::tray_on(this_instance_mark(), taskbar_background())
 }
 
 /// What the taskbar is, read from the setting Windows' own light and dark mode writes.
@@ -355,7 +355,7 @@ struct SystemTray {
 impl SystemTray {
     /// Reads the icon and the window title once, at build time, since neither changes after.
     fn new(app: &AppHandle, availability: TrayAvailability) -> anyhow::Result<Self> {
-        let (size, data) = icon::tray_argb32()?;
+        let (size, data) = icon::tray_argb32(this_instance_mark())?;
         let side = i32::try_from(size)?;
 
         Ok(Self {
@@ -507,6 +507,11 @@ fn on_main_thread(app: &AppHandle, action: impl FnOnce(&AppHandle) + Send + 'sta
 #[cfg(target_os = "linux")]
 fn menu_label(title: &str) -> String {
     title.replace('_', "__")
+}
+
+/// Which mark this process wears: the outlined one when `scripts/box.py` started it.
+fn this_instance_mark() -> icon::TrayMark {
+    icon::TrayMark::from_box_variable(std::env::var_os(icon::BOX_VARIABLE).as_deref())
 }
 
 /// What the tray icon is called, on hover and wherever a bar names it: the app's name.
