@@ -844,13 +844,7 @@ impl Syncer {
     async fn settle(&mut self) -> Result<(), WireError> {
         let buffer = std::mem::take(&mut self.queue.buffer);
         let mark = self.queue.mark;
-        let publisher = self
-            .shared
-            .local
-            .borrow()
-            .as_ref()
-            .map(|local| local.publisher().clone());
-        let quiet = publisher.as_ref().map(|publisher| publisher.hold_reads());
+        let quiet = self.quiet_reads();
         let applied = self.apply_settled(mark, buffer).await;
         let changed = *applied.as_ref().unwrap_or(&true);
         if let Err(error) = applied.map(|_| ()) {

@@ -164,6 +164,31 @@ async fn a_press_takes_the_database_from_a_read_under_way() {
 }
 
 #[tokio::test]
+async fn a_press_does_not_wait_behind_a_server_event_for_a_read_under_way() {
+    let (rig, made) = rig_with_task().await;
+    stall(&rig, true, false).await;
+    // A turn that is inside its read, holding the Replica's one connection.
+    rig.local()
+        .await
+        .record_write(arlesh_core::board::WriteOrigin::User);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Another client's write: the actor applies its rows before it takes the press.
+    let project = NodeId::from(first_project(&rig).await);
+    rig.server
+        .bracketed
+        .create_task(task("Elsewhere", "project", project))
+        .await
+        .expect("another client's task");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let painted = items(&rig).len();
+
+    step(&rig, &made.id).await;
+
+    assert_eq!(items(&rig).len(), painted + 1);
+    stall(&rig, false, false).await;
+}
+
+#[tokio::test]
 async fn a_refusal_publishes_past_the_node_it_takes_back_and_says_so_once() {
     let (rig, made) = rig_with_task().await;
     rig.gate.hold();
