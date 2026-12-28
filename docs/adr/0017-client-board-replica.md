@@ -18,6 +18,10 @@ cannot ride the board), with the parenting and take-out tables loaded once; and 
 it. The press is built without a preview publication; its timing log (`arlesh::press`) is the
 instrument to decide one from a real phone.
 
+Corrected 2026-12-28: the copy from `list_agents` was never built. The server sends the full usage
+windows with the snapshot and each event's `source` instead
+([client mode](../spec/client-mode.md#the-replica)).
+
 ## Decisions
 
 1. **The whole board.** In Client mode every board read comes from the Replica and every board write

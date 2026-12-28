@@ -73,11 +73,8 @@ async fn server_with_an_agent() -> (ServerRig, AgentId) {
         .agent
         .id;
     let mut db = factory.begin().await.expect("a transaction");
-    let root = NodeKey::new(NodeTable::Domain, aspect.into());
-    db.access()
-        .add_root(root.clone())
-        .await
-        .expect("an MCP root");
+    let root = NodeKey::new(NodeTable::Domain, aspect);
+    db.access().add_root(root).await.expect("an MCP root");
     service::claim(&mut db, agent, root, now)
         .await
         .expect("a claim");
