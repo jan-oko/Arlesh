@@ -164,29 +164,26 @@ describe("AgentStatus", () => {
     expect(useListFilterStore.getState().filter.preset).toBe("expectations");
   });
 
-  it("shows the tasks waiting for review in the List View under Do with the Agentic pill", async () => {
-    given(0, { review: 1 });
+  it.each([
+    ["review", "review"],
+    ["onAgent", "on_agent"],
+  ] as const)("opens the %s line's option in the List View, touching no shared filter and no pill", async (line, preset) => {
+    useFilterStore.setState((s) => ({ filter: { ...s.filter, statusMode: "start", showOnAgent: false } }));
+    useListFilterStore.getState().reset();
+    useListFilterStore.getState().addPill("blocked", "not_blocked", "all");
+    const shared = useFilterStore.getState().filter;
+    const { pills } = useListFilterStore.getState().filter;
+    given(0, { [line]: 1 });
     render(<AgentStatus />);
     await flush();
 
     fireEvent.click(screen.getByRole("button"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "agentStatus.show: agentStatus.review:1" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: `agentStatus.show: agentStatus.${line}:1` }));
 
     expect(useViewStore.getState().view).toBe("list");
-    expect(useFilterStore.getState().filter.statusMode).toBe("do");
-    expect(useListFilterStore.getState().filter.pills.agentic).toEqual([{ value: "agentic", mode: "all" }]);
-  });
-
-  it("shows Agentic work On Agent under Do with the On Agent pill on", async () => {
-    useFilterStore.setState((s) => ({ filter: { ...s.filter, showOnAgent: false } }));
-    given(0, { onAgent: 1 });
-    render(<AgentStatus />);
-
-    fireEvent.click(screen.getByRole("button"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "agentStatus.show: agentStatus.onAgent:1" }));
-
-    expect(useFilterStore.getState().filter.statusMode).toBe("do");
-    expect(useFilterStore.getState().filter.showOnAgent).toBe(true);
+    expect(useListFilterStore.getState().filter.preset).toBe(preset);
+    expect(useListFilterStore.getState().filter.pills).toEqual(pills);
+    expect(useFilterStore.getState().filter).toBe(shared);
   });
 
   it("closes the menu on Escape", async () => {

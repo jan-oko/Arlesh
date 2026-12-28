@@ -6,7 +6,7 @@ import { LIST_PRESET_VALUES, isListOnlyPreset } from "@/utils/list-filter";
 import type { ListPreset } from "@/utils/list-filter";
 import { lockedStatusMode } from "@/utils/view-preset";
 
-/** The presets outside the List View: its Unblock, Expectations and Review are its own. */
+/** The presets outside the List View: its Unblock, Expectations, Review and On Agent are its own. */
 const SHARED_PRESETS: readonly ListPreset[] = LIST_PRESET_VALUES.filter((preset) => !isListOnlyPreset(preset));
 
 export interface PresetChoice {
@@ -44,7 +44,7 @@ export function usePresetChoice(): PresetChoice {
 
   function select(preset: ListPreset): void {
     if (locked !== null) return;
-    if (preset === "unblock" || preset === "expectations" || preset === "review") {
+    if (isListOnlyPreset(preset)) {
       setListPreset(preset);
       return;
     }

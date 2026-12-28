@@ -126,6 +126,12 @@ describe("reading one tab's stored state", () => {
     }
   });
 
+  it("restores a tab saved on the On Agent option, the shared preset where it was", () => {
+    const state = parseTabState({ filter: { statusMode: "start" }, listFilter: { preset: "on_agent", pills: {} } });
+    expect(state.filter.statusMode).toBe("start");
+    expect(state.listFilter.preset).toBe("on_agent");
+  });
+
   it("reads a saved tab that names no preset as All, the default it was saved under", () => {
     const state = parseTabState({ filter: {}, listFilter: { pills: {} } });
     expect(state.filter.statusMode).toBe("all");

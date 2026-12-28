@@ -97,6 +97,7 @@
   "statusBacklog": "Status preset: Backlog",
   "statusUnblock": "Status preset: Unblock (blocked tasks only, List View)",
   "statusReview": "Status preset: Review (Tasks reading Review only, List View)",
+  "statusOnAgent": "Status preset: On Agent (Tasks reading On Agent only, List View)",
   "statusExpectations": "Status preset: Expectations (pending waits only, List View)",
   "toggleBacklog": "Toggle Backlog",
   "toggleStarted": "Set a task Started, or pause / resume one in progress; on an agentic task, hand one you are Doing back to its agent",

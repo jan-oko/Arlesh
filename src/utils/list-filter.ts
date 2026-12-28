@@ -7,7 +7,7 @@ import {
   isLiveExpectation, isAgenticWait, isPlannedAhead, isOutsidePlanScope, passesStartStatus, passesDoStatus, isStartableWindow,
 } from "@/utils/filter-tree";
 import type { TimeScope } from "@/api/time-scope";
-import { TASK_STATUS, GOAL_STATUS, PROJECT_STATUS, isReview } from "@/utils/status-mapping";
+import { TASK_STATUS, GOAL_STATUS, PROJECT_STATUS, isOnAgent, isReview } from "@/utils/status-mapping";
 import type { Verdict } from "@/api/verdict";
 import { VERDICT, VERDICT_VALUES } from "@/api/verdict";
 import { canonicalYesNoPills, isYesNoDimension } from "@/utils/filter-modes";
@@ -52,16 +52,26 @@ export const PILL_DIMENSIONS: PillDimension[] = [
 ];
 
 /** List View's own preset selector: All/Plan/Start/Do write through to the shared status preset;
- * Unblock, Expectations and Review are List-View-only and do not touch it (see SPEC List View section). */
-export const LIST_PRESET_VALUES = ["all", "plan", "start", "do", "backlog", "unblock", "expectations", "review"] as const;
+ * Unblock, Expectations, Review and On Agent are List-View-only and do not touch it (see SPEC List View section). */
+export const LIST_PRESET_VALUES = [
+  "all", "plan", "start", "do", "backlog", "unblock", "expectations", "review", "on_agent",
+] as const;
 
 /** The List-View-only options: each replaces the shared preset's rules for the list, leaving the
  * shared preset where it was for the Mindmap. */
-export const LIST_ONLY_PRESETS: readonly ListPreset[] = ["unblock", "expectations", "review"];
+export const LIST_ONLY_PRESETS = ["unblock", "expectations", "review", "on_agent"] as const;
+export type ListOnlyPreset = (typeof LIST_ONLY_PRESETS)[number];
 
 /** Whether `preset` is one of the List-View-only options. */
-export function isListOnlyPreset(preset: ListPreset): boolean {
-  return LIST_ONLY_PRESETS.includes(preset);
+export function isListOnlyPreset(preset: ListPreset): preset is ListOnlyPreset {
+  return (LIST_ONLY_PRESETS as readonly ListPreset[]).includes(preset);
+}
+
+/** The options that list the Tasks reading one Agentic status, each named for the status. */
+export type StatusOption = "review" | "on_agent";
+
+export function isStatusOption(preset: ListPreset): preset is StatusOption {
+  return preset === "review" || preset === "on_agent";
 }
 export type ListPreset = (typeof LIST_PRESET_VALUES)[number];
 
@@ -454,15 +464,15 @@ function unblockSharedFilter(shared: FilterState): FilterState {
 }
 
 /**
- * Whether one row passes the **Review** option: it reads Review itself — whatever its parent reads,
- * so a sub-item that is not in Review is no row — and is live, an archived one showing only under
- * the Archived pill's Include. `neutral` is the shared filter under {@link unblockSharedFilter}, so
- * Start's and Plan's own hides (blocked, a Plan or Time Scope still ahead, backlogged) do not
- * answer; an excluded archived or backlogged ancestor still takes its subtree with it. Mirrors
- * `passes_review_option` in `crates/arlesh-core/src/filters/list.rs`.
+ * Whether one row passes the **Review** or **On Agent** option: it reads that status itself —
+ * whatever its parent reads, so a sub-item in another status is no row — and is live, an archived
+ * one showing only under the Archived pill's Include. `neutral` is the shared filter under
+ * {@link unblockSharedFilter}, so Start's and Plan's own hides (blocked, a Plan or Time Scope still
+ * ahead, backlogged) do not answer; an excluded archived or backlogged ancestor still takes its
+ * subtree with it. Mirrors `passes_status_option` in `crates/arlesh-core/src/filters/list.rs`.
  */
-function passesReviewOption(row: TaskListRow, neutral: FilterState): boolean {
-  return isReview(row.node.taskStatus)
+function passesStatusOption(row: TaskListRow, option: StatusOption, neutral: FilterState): boolean {
+  return (option === "review" ? isReview : isOnAgent)(row.node.taskStatus)
     && !hasGatingAncestor(row.ancestors, neutral)
     && withArchivedOverride(row.node, neutral, !isArchived(row.node));
 }
@@ -473,14 +483,14 @@ function rowPassesFilters(row: TaskListRow, shared: FilterState, listFilter: Lis
   // The Expectations option shows waits and nothing else.
   if (listFilter.preset === "expectations") return false;
   if (!listFilter.kinds.includes("task")) return false;
-  const replacesPreset = listFilter.preset === "unblock" || listFilter.preset === "review";
+  const replacesPreset = listFilter.preset === "unblock" || isStatusOption(listFilter.preset);
   const effectiveShared = replacesPreset ? unblockSharedFilter(shared) : shared;
   if (typeHardHidden(row.node, effectiveShared)) return false;
   if (!shared.privateMode && row.hasPrivateAncestor) return false;
   if (listFilter.preset === "unblock") {
     if (!row.isBlocked) return false;
-  } else if (listFilter.preset === "review") {
-    if (!passesReviewOption(row, effectiveShared)) return false;
+  } else if (isStatusOption(listFilter.preset)) {
+    if (!passesStatusOption(row, listFilter.preset, effectiveShared)) return false;
   } else if (!passesListPreset(row, shared)) {
     return false;
   }
@@ -515,8 +525,9 @@ function rowPassesFilters(row: TaskListRow, shared: FilterState, listFilter: Lis
  * filtering the whole section away because the user asked to see in-progress tasks would be
  * answering a question nobody asked.
  *
- * Two presets are special. **Unblock** is about blocked tasks and a Commitment is never blocked,
- * so the section is empty there. **Backlog** is a Task-only state, so it is empty there too.
+ * **Unblock** is about blocked tasks and a Commitment is never blocked, so the section is empty
+ * there. **Backlog** is a Task-only state, and the **Expectations**, **Review** and **On Agent**
+ * options ask about other things, so it is empty under those too.
  *
  * The ancestor walk is literally the task rows' — {@link hasGatingAncestor}, shared so the two
  * cannot drift apart. A Commitment hangs off the same tree, so a branch hidden as a whole subtree
@@ -536,7 +547,7 @@ export function filterCommitmentList(
 function commitmentPassesFilters(row: CommitmentListRow, shared: FilterState, listFilter: ListFilterState): boolean {
   if (
     listFilter.preset === "unblock" || listFilter.preset === "backlog"
-    || listFilter.preset === "expectations" || listFilter.preset === "review"
+    || listFilter.preset === "expectations" || isStatusOption(listFilter.preset)
   ) {
     return false;
   }
@@ -574,8 +585,8 @@ export function filterExpectationList(
 
 /** One Expectation row against the filters — the predicate {@link filterExpectationList} applies. */
 function expectationPassesFilters(row: ExpectationListRow, shared: FilterState, listFilter: ListFilterState): boolean {
-  // Neither Unblock nor Review lists a wait: the first shows blocked Tasks, the second Review Tasks.
-  if (listFilter.preset === "unblock" || listFilter.preset === "review" || isAgenticWait(row.node)) return false;
+  // Unblock, Review and On Agent list no wait: each asks which Tasks are in one state.
+  if (listFilter.preset === "unblock" || isStatusOption(listFilter.preset) || isAgenticWait(row.node)) return false;
   const onlyWaits = listFilter.preset === "expectations";
   // The Expectations option is itself the kind choice, so the selector does not answer under it.
   if (!onlyWaits && !listFilter.kinds.includes("expectation")) return false;

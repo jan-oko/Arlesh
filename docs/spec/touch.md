@@ -62,8 +62,8 @@ Below 700 px:
   There is **no server indicator** on the phone's bar, nor, since round 6 (decided with the user, 2026-11-02), on the desktop's (feedback from a phone: it crowded the
   bar); the server's status lives on **Settings → Server** ([Client mode](client-mode.md)).
   - **The preset chip** shows the preset the view reads under and opens the **preset sheet**: Plan,
-    Start, Do, Backlog and All, plus the List View's Unblock and Expectations while the List View is
-    showing. In the Plan View and the Zen View the chip shows their locked preset and the sheet says
+    Start, Do, Backlog and All, plus the List View's Unblock, Expectations, Review and On Agent while the
+    List View is showing. In the Plan View and the Zen View the chip shows their locked preset and the sheet says
     why the others are unavailable, as the desktop control's disabled options do.
   - **The ☰ menu** holds what the desktop top bar has beyond the view and preset: Filter (the menu,
     as a sheet), the Plan preset's scope while Plan is chosen, the command palette, Settings and the

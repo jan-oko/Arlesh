@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { occurrenceRow } from "@/test/occurrence";
 import {
-  matchesPillGroup, deriveScopeStateTokens, filterTaskList, filterTaskListWithFocus, filterCommitmentList,
+  matchesPillGroup, deriveScopeStateTokens, filterTaskList, filterTaskListWithFocus, filterCommitmentList, filterExpectationList,
   withCurrentPillDimensions,
   DEFAULT_LIST_FILTER,
 } from "./list-filter";
-import type { PillFilter, ListFilterState, TaskListRow, CommitmentListRow } from "./list-filter";
+import type { PillFilter, ListFilterState, TaskListRow, CommitmentListRow, ExpectationListRow } from "./list-filter";
 import type { FilterState, StatusMode } from "./filter-tree";
 import type { MindmapNode, NodeKind } from "./tree-layout";
 import { testKey } from "@/test/scope-key";
@@ -235,6 +235,43 @@ describe("filterTaskList", () => {
         scopeTokens: ["unscoped", "unplanned"],
       }] satisfies CommitmentListRow[];
       expect(filterCommitmentList(commitments, sf(), lf({ preset: "review" }))).toEqual([]);
+    });
+  });
+
+  describe("the On Agent option", () => {
+    const held = (id: string, extra: Partial<MindmapNode> = {}, over: Partial<TaskListRow> = {}) =>
+      row({ node: n(id, "task", { status: "on_agent", taskStatus: { kind: "agentic", status: "on_agent" }, ...extra }), isAgentic: true, ...over });
+    const ids = (rows: TaskListRow[], shared = sf({ statusMode: "start" })) =>
+      filterTaskList(rows, shared, lf({ preset: "on_agent" })).map((r) => r.node.id);
+
+    it("keeps every On Agent task, blocked and backlogged ones included, and nothing else", () => {
+      const rows = [
+        held("task-blocked", {}, { isBlocked: true }),
+        held("task-aside", { backlogged: true }),
+        held("task-plain"),
+        row({ node: n("task-review", "task", { status: "review", taskStatus: { kind: "agentic", status: "review" } }), isAgentic: true }),
+        row({ node: n("task-todo", "task", { status: "todo" }) }),
+      ];
+      expect(ids(rows)).toEqual(["task-blocked", "task-aside", "task-plain"]);
+    });
+
+    it("hides an archived one unless the Archived pill includes it", () => {
+      const rows = [held("task-archived", { archived: true })];
+      expect(ids(rows)).toEqual([]);
+      expect(ids(rows, sf({ archivedMode: "include" }))).toEqual(["task-archived"]);
+    });
+
+    it("leaves the Commitments and Expectations out", () => {
+      const commitments = [{
+        node: n("commitment-1", "commitment", { verdict: "unresolved" }), ancestors: [], hasPrivateAncestor: false,
+        scopeTokens: ["unscoped", "unplanned"],
+      }] satisfies CommitmentListRow[];
+      expect(filterCommitmentList(commitments, sf(), lf({ preset: "on_agent" }))).toEqual([]);
+      const waits = [{
+        node: n("wait-1", "expectation", { status: "pending" }), ancestors: [], hasPrivateAncestor: false,
+        scopeTokens: ["unscoped", "unplanned"],
+      }] satisfies ExpectationListRow[];
+      expect(filterExpectationList(waits, sf(), lf({ preset: "on_agent" }))).toEqual([]);
     });
   });
 

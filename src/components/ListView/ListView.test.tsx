@@ -1832,6 +1832,31 @@ describe("ListView — expectations", () => {
     expect(useFilterStore.getState().filter.statusMode).toBe("start");
   });
 
+  it("selects the On Agent option on Alt+G, and clears it back to the shared preset on a second press", () => {
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
+    render(<ListViewInApp />);
+    fireEvent.keyDown(window, { key: "g", code: "KeyG", altKey: true });
+    expect(useListFilterStore.getState().filter.preset).toBe("on_agent");
+    expect(useFilterStore.getState().filter.statusMode).toBe("start");
+    fireEvent.keyDown(window, { key: "g", code: "KeyG", altKey: true });
+    expect(useListFilterStore.getState().filter.preset).toBe("start");
+  });
+
+  it("shows no On Agent task after leaving the On Agent option for Start", () => {
+    const held = row({
+      node: n("task-held", "task", { title: "Held by an agent", status: "on_agent", taskStatus: { kind: "agentic", status: "on_agent" } }),
+      isAgentic: true,
+    });
+    mockUseListData.mockReturnValue(listData({ rows: [held] }));
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
+    useListFilterStore.getState().setPreset("on_agent");
+    render(<ListViewInApp />);
+    expect(screen.getByText("Held by an agent")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "s", code: "KeyS", altKey: true });
+    expect(useListFilterStore.getState().filter.preset).toBe("start");
+    expect(screen.queryByText("Held by an agent")).toBeNull();
+  });
+
   it("clears the Expectations option the same way on a second Alt+W", () => {
     useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
     render(<ListViewInApp />);

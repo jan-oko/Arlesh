@@ -87,8 +87,8 @@ pub fn passes_row(row: Row<'_>, filter: &BoardFilter) -> bool {
     if !filter.kinds.contains(&RowKind::Task) {
         return false;
     }
-    let reads_review = filter.reads_review_option();
-    let effective: Cow<'_, BoardFilter> = if filter.unblock || reads_review {
+    let status_option = filter.status_option();
+    let effective: Cow<'_, BoardFilter> = if filter.unblock || status_option.is_some() {
         Cow::Owned(unblock_filter(filter))
     } else {
         Cow::Borrowed(filter)
@@ -103,8 +103,8 @@ pub fn passes_row(row: Row<'_>, filter: &BoardFilter) -> bool {
         if !rules::is_blocked(row.node) {
             return false;
         }
-    } else if reads_review {
-        if !passes_review_option(row, &effective) {
+    } else if let Some(status) = status_option {
+        if !passes_status_option(row, status, &effective) {
             return false;
         }
     } else if !passes_row_preset(row, filter) {
@@ -113,13 +113,13 @@ pub fn passes_row(row: Row<'_>, filter: &BoardFilter) -> bool {
     rules::passes_tags(row.node, filter) && pills::task_passes(row.chain(), &filter.pills)
 }
 
-/// The List View's **Review** option, asked of a flat row: it reads Review itself — whatever its
-/// parent reads — and is live, so an archived one shows only under the Archived pill's Include.
-/// `neutral` is the filter under [`unblock_filter`], so Start's and Plan's own hides (blocked, a
-/// Plan or Time Scope still ahead, a backlogged Task) do not answer; the subtree gates that are not
-/// the preset's — an excluded archived or backlogged ancestor — still do.
-fn passes_review_option(row: Row<'_>, neutral: &BoardFilter) -> bool {
-    rules::reads_review(row.node)
+/// The List View's **Review** or **On Agent** option, asked of a flat row: it reads `status`
+/// itself — whatever its parent reads — and is live, so an archived one shows only under the
+/// Archived pill's Include. `neutral` is the filter under [`unblock_filter`], so Start's and Plan's
+/// own hides (blocked, a Plan or Time Scope still ahead, a backlogged Task) do not answer; the
+/// subtree gates that are not the preset's — an excluded archived or backlogged ancestor — still do.
+fn passes_status_option(row: Row<'_>, status: &str, neutral: &BoardFilter) -> bool {
+    rules::reads_agentic(row.node, status)
         && !row.has_gating_ancestor(neutral)
         && rules::with_archived_override(row.node, neutral, !rules::is_archived(row.node))
 }
@@ -187,7 +187,12 @@ fn passes_row_preset(row: Row<'_>, filter: &BoardFilter) -> bool {
 /// archived Commitment through [`rules::with_archived_override`], as `docs/spec/mindmap-view.md`
 /// says it does.
 pub fn passes_commitment_row(row: Row<'_>, filter: &BoardFilter) -> bool {
-    if filter.unblock || filter.expectations || filter.review || filter.preset == Preset::Backlog {
+    if filter.unblock
+        || filter.expectations
+        || filter.review
+        || filter.on_agent
+        || filter.preset == Preset::Backlog
+    {
         return false;
     }
     if !filter.kinds.contains(&RowKind::Commitment) {
@@ -229,8 +234,8 @@ pub fn passes_commitment_row(row: Row<'_>, filter: &BoardFilter) -> bool {
 ///
 /// Of the pills, a wait answers Under, Scope and Private (see [`pills::expectation_passes`]).
 pub fn passes_expectation_row(row: Row<'_>, filter: &BoardFilter) -> bool {
-    // Review shows Tasks only, so no wait is a row under it, as under Unblock.
-    if filter.unblock || filter.reads_review_option() || rules::is_agentic_wait(row.node) {
+    // Review and On Agent show Tasks only, so no wait is a row under them, as under Unblock.
+    if filter.unblock || filter.status_option().is_some() || rules::is_agentic_wait(row.node) {
         return false;
     }
     if filter.expectations {
