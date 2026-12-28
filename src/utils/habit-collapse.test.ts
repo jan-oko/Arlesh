@@ -346,6 +346,84 @@ describe("foldHabitRuns", () => {
   });
 });
 
+// Every Habit numbers its iterations from 0 and a sibling's position is that number, so the loaded
+// tree holds Habits under one parent interleaved: A0 B0 C0 A1 B1 C1 …
+describe("foldHabitRuns with several Habits under one parent", () => {
+  const DATES = ["2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17"];
+
+  interface HabitShape {
+    title: string;
+    flow: number;
+    days: number;
+    commitment?: boolean;
+    open?: number;
+    owed?: number;
+  }
+
+  function occurrence(habit: HabitShape, day: number): MindmapNode {
+    const node = dayIteration(DATES[day]!, {
+      flowId: storedRowId(habit.flow),
+      flowTitle: habit.title,
+      index: day,
+      passed: day !== habit.open,
+      owed: day === habit.owed,
+    });
+    return { ...node, title: `${habit.title}${day}`, kind: habit.commitment === true ? "commitment" : "task" };
+  }
+
+  /** The Habits' iterations as the loaded tree orders them: by position, one Habit after another. */
+  function interleaved(...habits: HabitShape[]): MindmapNode[] {
+    return DATES.flatMap((_, day) => habits.filter((habit) => day < habit.days).map((habit) => occurrence(habit, day)));
+  }
+
+  function summary(title: string, passed: number): string {
+    return `${title}: ${passed} passed · 0 done, ${passed} missed`;
+  }
+
+  function folded(children: MindmapNode[]): string[] {
+    return titles(foldHabitRuns(host(children), 3, LABELS).children);
+  }
+
+  it("folds two Habits to one node each", () => {
+    const tree = interleaved({ title: "A", flow: 1, days: 3 }, { title: "B", flow: 2, days: 3 });
+    expect(folded(tree)).toEqual([summary("A", 3), summary("B", 3)]);
+  });
+
+  it("folds three Habits, commitment and task ones alike", () => {
+    const tree = interleaved(
+      { title: "A", flow: 1, days: 3, commitment: true },
+      { title: "B", flow: 2, days: 4 },
+      { title: "C", flow: 3, days: 3, commitment: true },
+    );
+    expect(folded(tree)).toEqual([summary("A", 3), summary("B", 4), summary("C", 3)]);
+  });
+
+  it("keeps each Habit's open and owed iterations right after its own run", () => {
+    const tree = interleaved(
+      { title: "A", flow: 1, days: 4, owed: 1 },
+      { title: "B", flow: 2, days: 4, open: 3 },
+    );
+    expect(folded(tree)).toEqual([summary("A", 3), "A1", summary("B", 3), "B3"]);
+  });
+
+  it("keeps a Habit under the threshold together beside one over it", () => {
+    const tree = interleaved({ title: "A", flow: 1, days: 2 }, { title: "B", flow: 2, days: 3 });
+    expect(folded(tree)).toEqual(["A0", "A1", summary("B", 3)]);
+  });
+
+  it("leaves the other children in their order and draws one run per Habit around them", () => {
+    const note = (id: string): MindmapNode => ({ id, kind: "task", title: id, position: 1, tagIds: [], children: [] });
+    const [a0, b0, a1, b1, a2, b2] = interleaved({ title: "A", flow: 1, days: 3 }, { title: "B", flow: 2, days: 3 });
+    const tree = [note("before"), a0!, b0!, note("between"), a1!, b1!, a2!, b2!, note("after")];
+
+    const run = foldHabitRuns(host(tree), 3, LABELS).children;
+
+    expect(titles(run)).toEqual(["before", summary("A", 3), summary("B", 3), "between", "after"]);
+    expect(run.map((node) => node.id)).toContain(habitRunId(storedRowId(1)));
+    expect(new Set(run.map((node) => node.id)).size).toBe(run.length);
+  });
+});
+
 describe("collapsedWithFoldedGroups", () => {
   const tree = host([
     dayIteration("2026-09-14", { index: 0 }),
