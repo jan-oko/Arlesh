@@ -1,12 +1,16 @@
 //! What the shell tells the windows about the Replica (Client mode, ADR 0017): writes that were
 //! taken back, and what a press cost.
 
+use std::sync::Arc;
+
 use arlesh_backend::replica::{
     paint::{ItemPaint, OnItem},
+    pending::{OnPending, PendingNodes},
     queue::{DropReason, Dropped, OnDropped},
+    ReplicaBackend,
 };
 use serde::Serialize;
-use tauri::{Emitter, Runtime};
+use tauri::{Emitter, Manager, Runtime};
 
 /// The event a window turns into one notice: some writes were not made.
 pub const REPLICA_DROPPED: &str = "replica-dropped";
@@ -51,6 +55,27 @@ pub fn item_notifier<R: Runtime>(app: &tauri::AppHandle<R>) -> OnItem {
             tracing::warn!(error = %error, "could not tell the windows what a press touched");
         }
     })
+}
+
+/// The event a window marks its nodes from: the nodes with writes that are not finished.
+pub const BOARD_PENDING: &str = "board-pending";
+
+/// A callback for the Replica that emits [`BOARD_PENDING`] to every window.
+pub fn pending_notifier<R: Runtime>(app: &tauri::AppHandle<R>) -> OnPending {
+    let app = app.clone();
+    Arc::new(move |pending: &PendingNodes| {
+        if let Err(error) = app.emit(BOARD_PENDING, pending) {
+            tracing::warn!(error = %error, "could not tell the windows which nodes are unfinished");
+        }
+    })
+}
+
+/// The unfinished nodes, for a window that was not listening when they changed. `None` when the
+/// app keeps no Replica.
+#[tauri::command]
+pub fn board_pending<R: Runtime>(app: tauri::AppHandle<R>) -> Option<PendingNodes> {
+    app.try_state::<Arc<ReplicaBackend>>()
+        .map(|replica| replica.pending())
 }
 
 /// What a window reports of a press: how long from the board event reaching it to its store

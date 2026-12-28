@@ -123,6 +123,7 @@ pub(super) struct Rig {
     pub(super) gate: Arc<Gated>,
     pub(super) dropped: Arc<Mutex<Vec<Dropped>>>,
     pub(super) items: Arc<Mutex<Vec<super::paint::ItemPaint>>>,
+    pub(super) pendings: Arc<Mutex<Vec<super::pending::PendingNodes>>>,
 }
 
 impl Rig {
@@ -178,6 +179,8 @@ impl Rig {
         let told = Arc::clone(&dropped);
         let items = Arc::new(Mutex::new(Vec::new()));
         let painted = Arc::clone(&items);
+        let pendings = Arc::new(Mutex::new(Vec::new()));
+        let marked = Arc::clone(&pendings);
         let replica = ReplicaBackend::start(ReplicaConfig {
             source: Arc::clone(&source) as _,
             remote: Arc::clone(&gate) as Arc<dyn Backend>,
@@ -185,6 +188,7 @@ impl Rig {
             runtime: tokio::runtime::Handle::current(),
             on_dropped: Arc::new(move |notice| told.lock().expect("lock").push(notice)),
             on_item: Arc::new(move |item| painted.lock().expect("lock").push(item.clone())),
+            on_pending: Arc::new(move |told| marked.lock().expect("lock").push(told.clone())),
             timings,
             cache,
         })
@@ -198,6 +202,7 @@ impl Rig {
             gate,
             dropped,
             items,
+            pendings,
         };
         if !down {
             rig.local().await;
@@ -525,6 +530,7 @@ async fn a_schema_mismatch_is_read_only_and_names_the_side() {
             runtime: tokio::runtime::Handle::current(),
             on_dropped: Arc::new(|_| {}),
             on_item: std::sync::Arc::new(|_| {}),
+            on_pending: std::sync::Arc::new(|_| {}),
             timings: fast(),
             cache: None,
         })

@@ -798,6 +798,21 @@ const NO_ROW_TO_CHANGE: &[&str] = &[
     "clear_habit_modifications",
 ];
 
+/// Writes of something that is not a node on the board.
+const NO_NODE: &[&str] = &["apply_agent_action", "set_agent_account_locked"];
+
+/// The nodes the windows were last told are queued, once they were told.
+async fn marked(rig: &Rig) -> Vec<String> {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let told = rig.pendings.lock().expect("lock").last().cloned();
+    told.unwrap_or_default()
+        .nodes
+        .into_iter()
+        .filter(|node| node.until.is_none())
+        .map(|node| node.id)
+        .collect()
+}
+
 /// The `write` and `create` methods of the port list.
 fn predicted_methods() -> BTreeSet<String> {
     PORTS
@@ -869,6 +884,15 @@ async fn every_board_write_paints_before_the_server_answers() {
                 let changed = rig.replica_rows().await != rows;
                 if !(showed && (changed || NO_ROW_TO_CHANGE.contains(&name))) {
                     failures.push(format!("{name}: published={showed} rows_changed={changed}"));
+                }
+                let marked = marked(&rig).await;
+                if marked.is_empty() != NO_NODE.contains(&name) {
+                    failures.push(format!("{name}: marked {marked:?}"));
+                }
+                // Only the node the user changed: never what it was made or moved under.
+                let parents = [fx.project.to_string(), fx.aspect.to_string()];
+                if name != "update_domain" && marked.iter().any(|id| parents.contains(id)) {
+                    failures.push(format!("{name}: marked a parent: {marked:?}"));
                 }
                 true
             }

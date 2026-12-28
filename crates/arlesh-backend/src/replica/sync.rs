@@ -92,6 +92,8 @@ pub struct Shared {
     pub applied: watch::Sender<Applied>,
     /// Where the time of the last presses went.
     pub presses: std::sync::Mutex<std::collections::VecDeque<super::press::PressTiming>>,
+    /// The unfinished nodes as the windows were last told them.
+    pub pending: std::sync::Mutex<super::pending::PendingNodes>,
 }
 
 /// Why a session with the server ended.
@@ -115,6 +117,8 @@ pub struct Wiring {
     pub on_dropped: OnDropped,
     /// Told what a press shows before the board is derived.
     pub on_item: super::paint::OnItem,
+    /// Told which nodes have unfinished writes.
+    pub on_pending: super::pending::OnPending,
     /// Told each change the Replica's board makes.
     pub sink: Sink,
     /// The runtime the publisher runs on.
@@ -135,6 +139,8 @@ pub struct Syncer {
     pub(super) commands_tx: mpsc::UnboundedSender<Command>,
     pub(super) on_dropped: OnDropped,
     pub(super) on_item: super::paint::OnItem,
+    pub(super) on_pending: super::pending::OnPending,
+    pub(super) pending: super::pending::Tracker,
     cache: Option<SharedCache>,
     /// Whether this run has taken a board from the server yet: the first is what the cache keeps.
     pub(super) fetched_once: bool,
@@ -178,6 +184,7 @@ impl Syncer {
             commands_tx,
             on_dropped,
             on_item,
+            on_pending,
             sink,
             runtime,
             timings,
@@ -192,6 +199,8 @@ impl Syncer {
             commands_tx,
             on_dropped,
             on_item,
+            on_pending,
+            pending: super::pending::Tracker::default(),
             cache,
             fetched_once: false,
             last_body: None,

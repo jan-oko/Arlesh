@@ -18,6 +18,9 @@ pub mod mint;
 pub mod paint;
 #[cfg(test)]
 mod paint_tests;
+pub mod pending;
+#[cfg(test)]
+mod pending_flow_tests;
 mod ports;
 pub mod press;
 #[cfg(test)]
@@ -28,6 +31,7 @@ mod rig;
 pub mod source;
 #[cfg(test)]
 mod stage_tests;
+mod subjects;
 pub mod sync;
 #[cfg(test)]
 mod tests;
@@ -75,6 +79,9 @@ pub struct ReplicaConfig {
     /// Told the node a press touched before the board is derived: the shell turns it into
     /// `board-item`.
     pub on_item: paint::OnItem,
+    /// Told which nodes have writes that are not finished, when that changes: the shell turns it
+    /// into `board-pending`.
+    pub on_pending: pending::OnPending,
     /// The runtime the publisher and the sync task run on.
     pub runtime: tokio::runtime::Handle,
     /// When the Replica doubts its rows.
@@ -143,6 +150,7 @@ impl ReplicaBackend {
             local: watch::channel(None).0,
             applied,
             presses: std::sync::Mutex::default(),
+            pending: std::sync::Mutex::default(),
         });
         let cache = config.cache.clone();
         let (commands_tx, commands) = mpsc::unbounded_channel();
@@ -156,6 +164,7 @@ impl ReplicaBackend {
                 commands_tx: commands_tx.clone(),
                 on_dropped: config.on_dropped,
                 on_item: config.on_item,
+                on_pending: config.on_pending,
                 sink: config.sink,
                 runtime: config.runtime.clone(),
                 timings: config.timings,
@@ -228,6 +237,16 @@ impl ReplicaBackend {
             .collect()
     }
 
+    /// The nodes with writes that are not finished, as the windows were last told them: for a
+    /// window that was not listening then.
+    pub fn pending(&self) -> pending::PendingNodes {
+        self.shared
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     /// The newest write that has not been sent yet, as an undo would report it.
     async fn unsent_tail(&self) -> Option<GestureSummary> {
         let (reply, answer) = oneshot::channel();
@@ -264,7 +283,12 @@ impl ReplicaBackend {
 
     /// A write that is predicted: run on the Replica at once, so the caller is answered from there
     /// and the board changes, then sent to the server in its turn.
-    async fn predict<T, F>(&self, args: serde_json::Value, operation: F) -> Result<T, WireError>
+    async fn predict<T, F>(
+        &self,
+        name: &'static str,
+        args: serde_json::Value,
+        operation: F,
+    ) -> Result<T, WireError>
     where
         T: serde::Serialize + Send + 'static,
         F: Fn(Arc<dyn Backend>) -> BoxFuture<'static, Result<T, WireError>> + Send + Sync + 'static,
@@ -297,6 +321,7 @@ impl ReplicaBackend {
         });
         let fail_slot = slot.clone();
         self.enqueue(queue::Op {
+            name,
             local: Some(local),
             remote,
             fail: Some(Box::new(move |error| fail_slot.send(Err(error)))),
@@ -318,6 +343,7 @@ impl ReplicaBackend {
         let (slot, answer) = Slot::new();
         let fail_slot = slot.clone();
         self.enqueue(queue::Op {
+            name: "",
             local: None,
             remote: delivering(slot, operation),
             fail: Some(Box::new(move |error| fail_slot.send(Err(error)))),
@@ -346,6 +372,7 @@ impl ReplicaBackend {
         let (slot, answer) = Slot::new();
         let (fail_slot, cancel_slot) = (slot.clone(), slot.clone());
         self.enqueue(queue::Op {
+            name: "",
             local: None,
             remote: delivering(slot, operation),
             fail: Some(Box::new(move |error| fail_slot.send(Err(error)))),

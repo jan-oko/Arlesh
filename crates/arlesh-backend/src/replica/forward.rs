@@ -18,7 +18,7 @@ macro_rules! method_body {
     }};
     (write $s:ident $name:ident [$($arg:ident)*]) => {{
         let args = serde_json::to_value(($(&$arg,)*)).unwrap_or(serde_json::Value::Null);
-        $s.predict(args, move |backend| {
+        $s.predict(stringify!($name), args, move |backend| {
             $( let $arg = $arg.clone(); )*
             Box::pin(async move { backend.$name($($arg),*).await })
         })

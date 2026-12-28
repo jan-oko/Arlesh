@@ -12,7 +12,7 @@
 
 use arlesh_core::board::WriteOrigin;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -94,6 +94,8 @@ pub type Fail = Box<dyn FnOnce(WireError) + Send>;
 
 /// What a caller asks of the queue.
 pub struct Op {
+    /// The port method that writes, or empty for a request that is not predicted.
+    pub name: &'static str,
     /// The write on the local board, or `None` for one that is not predicted (it waits its turn).
     pub local: Option<LocalFn>,
     /// The write on the server.
@@ -185,6 +187,8 @@ struct Pending {
     refusals_at_enqueue: u64,
     /// The material view of the local answer, to compare with the server's.
     predicted: Option<View>,
+    /// The nodes the write changes, which the windows mark until it is finished.
+    subjects: BTreeSet<String>,
 }
 
 /// What the server said while writes were pending: held until they settle.
@@ -341,8 +345,48 @@ pub fn provisional_ids(inserted: Vec<String>, args: &Value) -> HashSet<String> {
 }
 
 impl Syncer {
+    /// Tells the windows the unfinished nodes, when the queue holds other ones than it did. Read
+    /// off the queue itself, so no way a write leaves it can leave its node marked.
+    pub(super) fn publish_pending(&mut self) {
+        let Some(local) = self.shared.local.borrow().clone() else {
+            return;
+        };
+        let parked = self.queue.parked.iter().flat_map(|op| {
+            // Not run yet: what it changes is what it names.
+            super::subjects::subjects(op.name, &op.args, &Value::Null)
+        });
+        let queued = self
+            .queue
+            .pending
+            .iter()
+            .flat_map(|item| item.subjects.iter().cloned())
+            .chain(parked)
+            .collect();
+        let publisher = local.publisher();
+        let fence = publisher.fence();
+        let published = publisher.head().map(|head| head.revision);
+        let Some(told) = self
+            .pending
+            .update(queued, &fence.epoch, fence.revision, published)
+        else {
+            return;
+        };
+        *self
+            .shared
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = told.clone();
+        (self.on_pending)(&told);
+    }
+
     /// Handles one command.
     pub(super) async fn on_command(&mut self, command: Command) -> Result<(), WireError> {
+        let handled = self.handle(command).await;
+        self.publish_pending();
+        handled
+    }
+
+    async fn handle(&mut self, command: Command) -> Result<(), WireError> {
         match command {
             Command::Submit(op) => {
                 self.submit(op).await;
@@ -431,6 +475,7 @@ impl Syncer {
                 None,
                 HashSet::new(),
                 None,
+                BTreeSet::new(),
             ),
         }
         self.send_next();
@@ -526,7 +571,8 @@ impl Syncer {
         // Answered once the window has the item and the write is counted, so a caller that asks for
         // the fence next is told this write's.
         drop(ran.reply);
-        self.enqueue(op, seed, range, provisional, Some(ran.view));
+        let subjects = super::subjects::subjects(op.name, &op.args, &ran.answer);
+        self.enqueue(op, seed, range, provisional, Some(ran.view), subjects);
     }
 
     /// Tells the window the node the write just made to `range` touched, ahead of the board. `false`
@@ -604,6 +650,7 @@ impl Syncer {
         range: Option<JournalRange>,
         provisional: HashSet<String>,
         predicted: Option<View>,
+        subjects: BTreeSet<String>,
     ) {
         let ticket = self.queue.next_ticket;
         self.queue.next_ticket += 1;
@@ -618,6 +665,7 @@ impl Syncer {
             refusal: None,
             refusals_at_enqueue: self.queue.refusals,
             predicted,
+            subjects,
         });
     }
 
@@ -781,7 +829,9 @@ impl Syncer {
         if !caught_up {
             self.queue.buffer.needs_snapshot = true;
         }
-        self.settle().await
+        let settled = self.settle().await;
+        self.publish_pending();
+        settled
     }
 
     /// Called every tick: a settle that has waited too long fetches a whole board.
@@ -957,6 +1007,7 @@ impl Syncer {
                 reason: DropReason::Unreachable,
             });
         }
+        self.publish_pending();
     }
 
     /// Takes every pending write back, applying the rows already heard, and tells each caller still
