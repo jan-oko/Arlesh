@@ -338,8 +338,12 @@ describe("filterTaskList — archived tasks under the Plan preset", () => {
 });
 
 describe("filterTaskList — tasks inside a Frozen/Archived Project", () => {
+  // A row under an archived Project arrives from the backend reading archived.
   const under = (status: string, projectId = "project-1") =>
-    row({ ancestors: [n(projectId, "project", { status }), n("domain-1", "domain")] });
+    row({
+      node: n("task-1", "task", { status: "todo", archived: status === "archived" }),
+      ancestors: [n(projectId, "project", { status }), n("domain-1", "domain")],
+    });
 
   it("plan preset hides a task inside a frozen project", () => {
     expect(filterTaskList([under("frozen")], sf({ statusMode: "plan" }), lf())).toEqual([]);

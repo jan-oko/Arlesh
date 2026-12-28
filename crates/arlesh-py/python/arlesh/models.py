@@ -101,11 +101,13 @@ class AgentActivity(BaseModel):
 
     on_agent: Annotated[int, Field(ge=0)]
     """
-    Agentic Tasks an agent holds, with nothing asked of the user: On Agent.
+    Agentic Tasks an agent holds, with nothing asked of the user: On Agent. Archived Tasks are
+    left out.
     """
     review: Annotated[int, Field(ge=0)]
     """
     Agentic Tasks that read Review: On Agent, with the agent's question open for the user.
+    Archived Tasks are left out.
     """
     staged: Annotated[int | None, Field(ge=0)] = None
     """
