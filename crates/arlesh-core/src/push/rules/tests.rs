@@ -73,6 +73,7 @@ pub(super) fn lifecycle(id: i64, overdue: bool, archival: Archival) -> ItemLifec
 pub(super) fn asking(wait: i64) -> NodeFacts {
     NodeFacts {
         open_question: Some(wait.into()),
+        open_questions: vec![wait.into()],
         ..NodeFacts::default()
     }
 }
@@ -122,6 +123,28 @@ fn a_question_an_overdue_task_and_a_generated_one_are_each_a_fact() {
     assert_eq!(question.channel, Channel::AgentQuestion);
     assert_eq!(question.task.as_deref(), Some(tkey("task", 1).as_str()));
     assert_eq!(question.title.as_deref(), Some("task 1"));
+}
+
+#[test]
+fn each_open_question_under_a_task_is_a_fact_of_its_own() {
+    let mut facts = asking(7);
+    facts.open_questions.push(8.into());
+    let load = MindmapLoad {
+        tasks: vec![todo(1)],
+        lifecycles: vec![lifecycle(1, false, Archival::Live)],
+        facts: [(tkey("task", 1), facts)].into_iter().collect(),
+        ..MindmapLoad::default()
+    };
+
+    let observed = observe(&load, false);
+
+    assert_eq!(
+        keys(&observed),
+        [
+            format!("question:{}", tid(7)),
+            format!("question:{}", tid(8))
+        ]
+    );
 }
 
 #[test]

@@ -592,7 +592,14 @@ fn scan(directory: &std::path::Path, found: &mut Vec<String>) {
             continue;
         };
         for (number, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("").to_uppercase();
+            // `VACUUM INTO` writes another file and leaves every row of this one as it was
+            // (`database::snapshot`, whose tests hold the copy to the same rowids).
+            let code = line
+                .split("//")
+                .next()
+                .unwrap_or("")
+                .to_uppercase()
+                .replace("VACUUM INTO", "");
             if ["VACUUM", "INSERT OR REPLACE", "REPLACE INTO"]
                 .iter()
                 .any(|banned| code.contains(banned))

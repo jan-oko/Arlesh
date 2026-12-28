@@ -68,6 +68,13 @@ impl HttpBackend {
         Ok(response)
     }
 
+    /// Records that the board shown was just confirmed to be the server's: what *Last synced*
+    /// says.
+    pub fn confirmed_current(&self) {
+        let now = super::device_now();
+        self.update(|link| link.last_sync = Some(now));
+    }
+
     /// Says why a Replica holds writes although the server answers, or `None` to let them through.
     pub fn set_hold(&self, hold: Option<ReadOnlyReason>) {
         self.update(|link| link.hold = hold);

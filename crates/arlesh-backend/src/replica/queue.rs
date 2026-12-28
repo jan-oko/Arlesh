@@ -967,6 +967,7 @@ impl Syncer {
             self.reseed(&snapshot);
             self.unconfirmed = false;
             self.agent_origin = true;
+            self.source.confirmed_current();
             return Ok(true);
         }
         let changed = replica::settle_compared(&self.factory, mark, &buffer.rows)
@@ -978,6 +979,8 @@ impl Syncer {
         if buffer.last_hash.is_some_and(|hash| hash != after.hash) {
             tracing::error!("the settled rows do not hash as the server said; fetching a snapshot");
             self.needs_snapshot = true;
+        } else {
+            self.source.confirmed_current();
         }
         self.agent_origin = buffer.from_agent;
         self.unconfirmed = false;

@@ -7,6 +7,7 @@ pub mod open;
 pub mod row_ids;
 pub mod rules;
 pub mod session;
+pub mod snapshot;
 
 use std::str::FromStr;
 use std::time::Duration;

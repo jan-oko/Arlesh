@@ -1395,6 +1395,37 @@ describe("useMindmapData — mutations", () => {
     });
   });
 
+  describe("reorderNode beside a Habit's occurrence", () => {
+    const occurrence = (id: number, position: number): Task => mkTask({
+      id: storedRowId(id), parent_type: "goal", parent_id: storedRowId(1), title: "Stretch", position,
+      origin: occurrenceOrigin({ index: position }),
+    });
+
+    async function reorder(tasks: Task[], id: number, direction: 1 | -1): Promise<unknown[]> {
+      setupInvoke({ list_tasks: tasks, update_task: TASK });
+      const { result } = await loadedHook();
+      await act(async () => { await result.current.reorderNode(`task-${storedRowId(id)}`, direction); });
+      return vi.mocked(invoke).mock.calls.filter(([command]) => command === "update_task").map(([, args]) => args);
+    }
+
+    it("moves past the occurrences to the next ordinary sibling, writing nothing on them", async () => {
+      const below = { ...TASK2, position: 3 };
+
+      const written = await reorder([TASK, occurrence(8, 1), occurrence(9, 2), below], 1, 1);
+
+      expect(written).toEqual([
+        { id: storedRowId(1), request: { position: 3 } },
+        { id: storedRowId(2), request: { position: 0 } },
+      ]);
+    });
+
+    it("does nothing when only occurrences lie that way", async () => {
+      const written = await reorder([occurrence(8, 0), { ...TASK, position: 5 }], 1, -1);
+
+      expect(written).toEqual([]);
+    });
+  });
+
   describe("createChild", () => {
     it("creates a goal child when parent is a goal", async () => {
       const newGoal = mkGoal({ id: storedRowId(50), title: "" });

@@ -82,14 +82,23 @@ seeding a branch from real data, an off-site backup) asks the server.
   open without a device token and rate limited per address, like `/pair`. This is a deliberate
   split: a copy of the database is every Task's content, more than any one device should be
   able to take.
-- **How the snapshot is taken.** Python's `sqlite3` online backup API over a read-only connection
-  to the configured database file, in a worker thread, 256 pages at a time. It reads where the
-  Rust core would, never writes to the live database, and in WAL mode does not block the
-  server's writers for long. It was chosen over a Rust binding because the bindings expose no
-  backup and the server already owns the file path; over `VACUUM INTO` because that holds a read
-  transaction for the whole copy. The copy goes into a temporary file, is streamed as
-  `application/vnd.sqlite3` with `Content-Disposition: attachment; filename=arlesh-YYYY-MM-DD.db`,
-  and is deleted afterwards. The file is a plain, whole database (not WAL).
+- **How the snapshot is taken.** The Rust core's own SQLite runs `VACUUM INTO` over a
+  read-only connection of its own to the configured database file, off the event loop. The copy is
+  of one moment, never writes to the live database, and in WAL mode its read does not block the
+  server's writers. It goes into a temporary file, is streamed as `application/vnd.sqlite3` with
+  `Content-Disposition: attachment; filename=arlesh-YYYY-MM-DD.db`, and is deleted afterwards,
+  also when the copy fails or the client leaves early. The file is a plain, whole database (not
+  WAL).
+- **One SQLite in the server process.** Nothing in the server may open the live database with
+  another library (Python's `sqlite3`), or open and close it as a plain file. SQLite's locks are
+  POSIX locks, which belong to the process: closing *any* descriptor on the file drops them all,
+  the core's included. An outside program that then opens and closes the database takes itself
+  for the last user and deletes the `-wal` the server is still writing to, losing what the server
+  writes afterwards. The first version of this route did exactly that. The core can, because
+  SQLite tracks the descriptors of its own connections and keeps the locks.
+- **Why `VACUUM INTO`.** The online backup API would need `unsafe` calls on the raw handle, and
+  copying in steps it starts over whenever another connection writes. A separate process would add
+  a child to supervise and clean up for nothing.
 
 ## Tokens and client identity
 

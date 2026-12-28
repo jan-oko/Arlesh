@@ -32,6 +32,10 @@ behind the cargo feature `standalone`, which is on by default.
   bar) says so and why the board is read-only; the rest lives on Settings → Server.
 - **Settings → Server has a status line**: the mode and, in Client mode, the server's URL, whether
   it answers, when the board was last synced and whether the server's version suits this app.
+  **Last synced** is when the board shown was last confirmed to be the server's: a whole board
+  taken in, the server's changes applied, or a head (every 15 seconds on a quiet stream) saying the
+  server holds nothing more. Nothing confirms it while the server is away, or while writes of this
+  device are still unfinished.
 
 The chooser is asked only on a device with no mode saved and no local database. An install from
 before Client mode existed has a database and no setting: it is Standalone, and nobody is asked.
@@ -419,7 +423,9 @@ and the triggers can always name it. So nothing may renumber rowids or delete a 
 seeing it: **no `VACUUM`, no table rebuild outside a migration that regenerates the triggers, no
 `INSERT OR REPLACE` / `REPLACE INTO` / `ON CONFLICT REPLACE` against a replicated table, no WITHOUT
 ROWID replicated table.** `replication::tests` fails if non-test code issues `VACUUM` or a replacing
-insert, or a replicated table is WITHOUT ROWID. (Keying rows by their primary keys instead would
+insert, or a replicated table is WITHOUT ROWID. `VACUUM INTO` is not a `VACUUM`: it writes another
+file and leaves this one alone, and its copy keeps every rowid, which is how `GET /backup` takes its
+snapshot ([HTTP Server](http-api.md), *Backup*). (Keying rows by their primary keys instead would
 need a per-table key list in the triggers, the snapshot and the digests, and composite keys for the
 link tables; it is possible, and not done.)
 

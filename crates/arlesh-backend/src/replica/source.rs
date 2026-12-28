@@ -86,6 +86,10 @@ pub trait SyncSource: Send + Sync {
 
     /// Tells the host the stream (and so the server) is gone or back.
     fn reachable(&self, reachable: bool);
+
+    /// Tells the host the Replica's rows were just confirmed to be the server's: its rows landed,
+    /// or a head said the server holds nothing more.
+    fn confirmed_current(&self);
 }
 
 /// A source that can be shared.
