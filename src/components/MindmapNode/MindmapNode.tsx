@@ -1,4 +1,3 @@
-import styles from "./MindmapNode.module.css";
 import { useCallback, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MindmapNode as MindmapNodeData, NodeKind, Position } from "@/utils/tree-layout";
@@ -15,6 +14,7 @@ import NodeLabel from "./NodeLabel";
 import { useTranslation } from "react-i18next";
 import { isTaskStaged, openWaits } from "@/utils/open-question";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 interface Props {
   node: MindmapNodeData;
@@ -105,8 +105,6 @@ export default function MindmapNode({ node, parentKind, position, isSelected, is
   return (
     <g
       data-node-id={node.id}
-      data-pending={node.pending === true ? "" : undefined}
-      className={styles.node}
       transform={`translate(${position.x - width / 2}, ${position.y - activeHeight / 2})`}
       role="treeitem"
       aria-selected={isSelected}
@@ -126,6 +124,8 @@ export default function MindmapNode({ node, parentKind, position, isSelected, is
       {overdue && <OverdueNote id={overdueNoteId} svg />}
       <NodeRect node={node} width={width} height={activeHeight} iconWidth={iconWidth} iconCx={iconCx} iconCy={activeHeight / 2} iconR={iconR} fillColor={fillColor} fillOpacity={fillOpacity} strokeColor={strokeColor} isSelected={isSelected} isCollapsed={isCollapsed} iconColor={iconColor} iconOpacity={iconOpacity} isBlocked={isBlocked} canClickStatus={canClickStatus} isRtl={isRtl} onStatusIconClick={handleStatusIconClick} />
       <NodeLabel node={node} isEditing={isEditing} iconWidth={iconWidth} width={width} height={activeHeight} fontSize={fontSize} lineHeight={lineHeight} displayLineCount={displayLineCount} editLineCount={editLineCount} onEditLineCountChange={setEditLineCount} label={label} textFill={textFill} isRtl={isRtl} onCommitEdit={onCommitEdit} onCancelEdit={onCancelEdit} />
+      {/* On the top corner away from the status glyph. */}
+      <PendingMark rowId={node.rowId} at={{ x: isRtl ? 0 : width, y: 0 }} />
       {statusIndicators.length > 0 && (
         <StatusIconRow node={node} indicators={statusIndicators} top={activeHeight} />
       )}

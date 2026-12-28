@@ -4,6 +4,7 @@
 //! Each method is what its command did before the port existed, moved here unchanged: it opens a
 //! session from the [`SessionFactory`], calls the domain, and commits.
 
+use arlesh_core::board::WriteOrigin;
 use std::sync::Arc;
 
 use arlesh_core::{
@@ -66,6 +67,45 @@ impl SqliteBackend {
             stacks,
             publisher,
         }
+    }
+
+    /// A backend like [`Self::new`] that also publishes the source rows each write changed, on a
+    /// clock of the caller's: what a server stand-in in a test is.
+    pub fn with_rows(
+        factory: SessionFactory,
+        stacks: UndoStacks,
+        clock: Arc<dyn arlesh_core::mindmap::publisher::Clock>,
+        sink: Sink,
+        runtime: &tokio::runtime::Handle,
+    ) -> Self {
+        let publisher = BoardPublisher::start_with_rows(
+            factory.clone(),
+            ChangeFeed::new(),
+            clock,
+            sink,
+            runtime,
+        );
+        Self {
+            factory,
+            stacks,
+            publisher,
+        }
+    }
+
+    /// Tells the publisher a write by `origin` committed, so the board is derived and published
+    /// again. For a Replica, which writes its database itself and announces it here.
+    pub fn record_write(&self, origin: WriteOrigin) {
+        self.publisher.record_write(origin);
+    }
+
+    /// The publisher this backend announces through.
+    pub fn publisher(&self) -> &BoardPublisher {
+        &self.publisher
+    }
+
+    /// The session factory over the database.
+    pub fn factory(&self) -> &SessionFactory {
+        &self.factory
     }
 
     /// What tells the publisher a write committed, for a writer that is not a command: the MCP

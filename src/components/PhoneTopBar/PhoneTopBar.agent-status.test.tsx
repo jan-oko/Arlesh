@@ -20,6 +20,9 @@ vi.mock("@/api/agents", () => ({
   onAgentsChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 vi.mock("@/api/board", () => ({
+  onBoardItem: vi.fn(() => Promise.resolve(() => undefined)),
+  onBoardPending: vi.fn(() => Promise.resolve(() => undefined)),
+  boardPending: vi.fn(() => Promise.resolve(null)),
   onBoardChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 

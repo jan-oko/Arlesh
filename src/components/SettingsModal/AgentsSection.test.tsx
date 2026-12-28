@@ -18,7 +18,6 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("@/wasm/rules", () => ({}));
 vi.mock("@/api/agents", () => ({
   fetchAgents: vi.fn(),
   issueAgentPin: vi.fn(),
@@ -27,6 +26,9 @@ vi.mock("@/api/agents", () => ({
   onAgentsChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 vi.mock("@/api/board", () => ({
+  onBoardItem: vi.fn(() => Promise.resolve(() => undefined)),
+  onBoardPending: vi.fn(() => Promise.resolve(() => undefined)),
+  boardPending: vi.fn(() => Promise.resolve(null)),
   onBoardChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 vi.mock("@/api/mcp-access", () => ({

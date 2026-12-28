@@ -8,6 +8,7 @@ import { useTagNames } from "@/hooks/use-tag-names";
 import CommitmentIcon from "@/components/NodeIcon/CommitmentIcon";
 import TaskRowBadges from "./TaskRowBadges";
 import taskStyles from "./TaskRow.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 10;
 
@@ -55,7 +56,6 @@ export default function CommitmentRow({
       // Same marker the task rows carry, so a selected Commitment is scrolled into view by the
       // same code.
       data-row-id={node.id}
-      data-pending={node.pending === true ? "" : undefined}
       style={cardStyle}
       onClick={() => onSelect(node.id)}
       onDoubleClick={() => onOpenEditor(node.id)}
@@ -82,6 +82,7 @@ export default function CommitmentRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
+          <PendingMark rowId={node.rowId} />
           <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
         </div>
 
