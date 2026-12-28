@@ -2,7 +2,7 @@ import type { MindmapNode } from "@/utils/tree-layout";
 import { isNodeBlocked } from "@/utils/tree-layout";
 import type { FilterState, TagFilterMode } from "@/utils/filter-tree";
 import {
-  typeHardHidden, passesTags, withArchivedOverride, isShelvedContainer, isHiddenBacklog, isExcludedArchived,
+  typeHardHidden, passesTags, withArchivedOverride, isShelvedContainer, isHiddenBacklog, putsAwayBelow,
   isUnopenedOccurrence, isUnopenedWait, passesCommitmentPreset, passesExpectationPreset, isArchived, isDroppedForDelegation,
   isLiveExpectation, isAgenticWait, isPlannedAhead, isOutsidePlanScope, passesStartStatus, passesDoStatus, isStartableWindow,
 } from "@/utils/filter-tree";
@@ -400,9 +400,14 @@ export function deriveScopeStateTokens(node: MindmapNode): string[] {
 function hasGatingAncestor(ancestors: readonly MindmapNode[], f: FilterState): boolean {
   return ancestors.some(
     (a) =>
-      isExcludedArchived(a, f) || isShelvedContainer(a, f) || isHiddenBacklog(a, f)
+      isShelvedContainer(a, f) || isHiddenBacklog(a, f)
       || isUnopenedOccurrence(a, f) || isUnopenedWait(a, f),
   );
+}
+
+/** Whether the row, or a branch above it, is put away (see {@link putsAwayBelow}). */
+function isPutAway(row: Readonly<{ node: MindmapNode; ancestors: readonly MindmapNode[] }>, f: FilterState): boolean {
+  return [...row.ancestors, row.node].reduce((above, node) => putsAwayBelow(node, above, f), false);
 }
 
 /** The nearest scoped ancestor's Time Scope — what an unscoped row inherits for the Plan preset's
@@ -443,7 +448,8 @@ function passesListPreset(row: TaskListRow, f: FilterState): boolean {
       return withArchivedOverride(row.node, f, !isArchived(row.node) && passesDoStatus(row.node, f));
     case "backlog":
       // Everything set aside, plus everything beneath it — the Mindmap's subtree rule, flattened.
-      return row.node.backlogged === true || row.ancestors.some((a) => a.backlogged === true);
+      return withArchivedOverride(row.node, f, !isArchived(row.node)
+        && (row.node.backlogged === true || row.ancestors.some((a) => a.backlogged === true)));
   }
 }
 
@@ -485,10 +491,10 @@ function rowPassesFilters(row: TaskListRow, shared: FilterState, listFilter: Lis
   if (!listFilter.kinds.includes("task")) return false;
   const replacesPreset = listFilter.preset === "unblock" || isStatusOption(listFilter.preset);
   const effectiveShared = replacesPreset ? unblockSharedFilter(shared) : shared;
-  if (typeHardHidden(row.node, effectiveShared)) return false;
+  if (typeHardHidden(row.node, effectiveShared) || isPutAway(row, effectiveShared)) return false;
   if (!shared.privateMode && row.hasPrivateAncestor) return false;
   if (listFilter.preset === "unblock") {
-    if (!row.isBlocked) return false;
+    if (!row.isBlocked || !withArchivedOverride(row.node, effectiveShared, !isArchived(row.node))) return false;
   } else if (isStatusOption(listFilter.preset)) {
     if (!passesStatusOption(row, listFilter.preset, effectiveShared)) return false;
   } else if (!passesListPreset(row, shared)) {
@@ -552,7 +558,7 @@ function commitmentPassesFilters(row: CommitmentListRow, shared: FilterState, li
     return false;
   }
   if (!listFilter.kinds.includes("commitment")) return false;
-  if (typeHardHidden(row.node, shared)) return false;
+  if (typeHardHidden(row.node, shared) || isPutAway(row, shared)) return false;
   if (!shared.privateMode && row.hasPrivateAncestor) return false;
   if (hasGatingAncestor(row.ancestors, shared)) return false;
   // A Commitment blocked by its Habit's cooldown drops out of Start, as on the canvas.
@@ -591,7 +597,7 @@ function expectationPassesFilters(row: ExpectationListRow, shared: FilterState, 
   // The Expectations option is itself the kind choice, so the selector does not answer under it.
   if (!onlyWaits && !listFilter.kinds.includes("expectation")) return false;
   const effective = onlyWaits ? unblockSharedFilter(shared) : shared;
-  if (typeHardHidden(row.node, effective)) return false;
+  if (typeHardHidden(row.node, effective) || isPutAway(row, effective)) return false;
   if (!shared.privateMode && row.hasPrivateAncestor) return false;
   if (onlyWaits) {
     if (!isLiveExpectation(row.node)) return false;

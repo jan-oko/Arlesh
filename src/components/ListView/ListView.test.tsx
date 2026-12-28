@@ -807,7 +807,7 @@ describe("ListView", () => {
       return input;
     }
 
-    /** A live project and an archived one holding a live-looking child. */
+    /** A live project and an archived one holding work in progress, which stays live. */
     function withArchived() {
       return listData({
         tree: n("root", "domain", {
@@ -815,7 +815,7 @@ describe("ListView", () => {
             n("project-1", "project", { title: "Shelf live" }),
             n("project-4", "project", {
               title: "Shelf archived", status: "archived",
-              children: [n("goal-9", "goal", { title: "Shelf inner", status: "active" })],
+              children: [n("task-9", "task", { title: "Shelf inner", status: "in_progress" })],
             }),
           ],
         }),

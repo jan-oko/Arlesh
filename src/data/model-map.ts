@@ -74,7 +74,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Flows and Habits",
-        is: "A Flow is a template of Task, Goal, Commitment and wait items placed relatively in time. Starting it copies real nodes. A Habit is a Flow with a Recurrence: its instances are derived, never copied. An archived Habit and its unfinished occurrences read Archived.",
+        is: "A Flow is a template of Task, Goal, Commitment and wait items placed relatively in time. Starting it copies real nodes. A Habit is a Flow with a Recurrence: its instances are derived, never copied. An archived Habit and its unfinished occurrences read Archived, In Progress included.",
         why: "Repeated structure without retyping it, and recurring work without a growing pile of rows.",
         without: "Weekly chores retyped every week, or thousands of stored copies a daily habit would leave behind.",
         lives: "flows/ (template.rs, habits.rs, rules/items.rs) · ADR 0002",
@@ -200,7 +200,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Archival and Backlog",
-        is: "Live, Backlog, Frozen or Archived. Set by hand (a Goal or Project's status, a Domain's archive; a Task's stored Archival, Live, Backlog or Archived; a Commitment's or wait's own archive), inherited (everything beneath a Task or Commitment archived by hand), or derived: a settled window archives, and so does a released wait whose window has passed. Delegation is not archival: it has its own pill.",
+        is: "Live, Backlog, Frozen or Archived. Set by hand (a Goal or Project's status, a Domain's archive; a Task's stored Archival, Live, Backlog or Archived; a Commitment's or wait's own archive), inherited (everything beneath a Task or Commitment archived by hand, or an archived Project or Domain, except work In Progress or Doing and what lies beneath it), or derived: a settled window archives, and so does a released wait whose window has passed. Delegation is not archival: it has its own pill.",
         why: "\"Set aside\" and \"finished\" are different questions; a backlogged Task keeps its real status. Putting a branch away is one write, and taking it back restores it exactly.",
         without: "Statuses multiply (\"done-ish\", \"paused-forever\"), every filter has to know them all, and archiving a project means archiving every step in it.",
         lives: "tasks/rules/lifecycle.rs · tasks/rules/archival.rs · filters/facts.rs",
