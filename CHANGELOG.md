@@ -17,6 +17,13 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Escape goes back to the search. Alt+S no longer starts the highlighted task: use Alt+Enter.
 
 ### Changed
+- **What an archived Project or Domain holds is archived too.** It now reads as archived, as beneath a
+  Task archived by hand, so it leaves Do, Review and the Zen View; the Archived pill's Include brings it
+  back, and unarchiving restores it. A Task you are working on (In Progress or Doing) stays live, with
+  everything beneath it, under an archived Project or beneath a hand archive alike.
+  Unblock and Backlog now hide archived items as well, and the top bar stops counting archived Tasks
+  as Review or On Agent.
+
 - **New tabs start under Plan.** A new tab or window, and the Filter menu's Reset, now start on the
   Plan preset instead of All. Tabs you already have stay on the preset they were on.
 

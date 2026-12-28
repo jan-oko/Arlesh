@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::NaiveDateTime;
 
 use crate::{
+    domains::model::{Domain, ProjectStatus},
     error::AppError,
     flows::{
         error::FlowError,
@@ -26,10 +27,12 @@ use crate::{
         compound::{Board, Rows},
         expectations::EXPECTATION,
         lifecycle::{Archival, ItemLifecycle},
-        model::{Commitment, CommitmentArchival, Expectation, Goal, Task, TaskArchival},
+        model::{
+            Commitment, CommitmentArchival, Expectation, Goal, Task, TaskArchival, TaskStatus,
+        },
         rules::{
             agentic::{AgenticIndex, AgenticRows},
-            archival::{self, TreeNode},
+            archival::{self, TreeNode, CONTAINER},
             compound::settle_in,
             scope::{derive_item_lifecycles, LifecycleRows, OccurrenceExit},
             waits::wait_windows,
@@ -102,11 +105,14 @@ fn habit_edges(
     edges
 }
 
-/// Every content node of the board as the hand archive's inheritance reads it: a stored Task or
-/// Commitment carries its own archive. A Habit occurrence has none of its own: it is archived by a
-/// tombstone, which only its lifecycle says, so a derived row whose lifecycle reads Archived counts
-/// as archived too — what is hung on it (an added child) reads archived with it.
+/// Every node of the board as inherited Archival reads it: what is put away in its own right — a
+/// stored Task's or Commitment's hand archive, an archived Project or Domain — and which Tasks are
+/// being worked on, by the status the board shows. A Habit occurrence has no archive column: it is
+/// archived by a tombstone or by its Habit's archive, which only its lifecycle says, so a derived
+/// row whose lifecycle reads Archived is put away too, and what is hung on it inherits that.
 fn tree_nodes<'rows>(
+    domains: &'rows [Domain],
+    container_ids: &'rows [(NodeId, NodeId)],
     tasks: &'rows [Task],
     goals: &'rows [Goal],
     commitments: &'rows [Commitment],
@@ -118,31 +124,43 @@ fn tree_nodes<'rows>(
         .filter(|entry| entry.archival == Archival::Archived && entry.node_id.is_derived())
         .map(|entry| (entry.node_type.as_str(), &entry.node_id))
         .collect();
+    let containers = domains
+        .iter()
+        .zip(container_ids)
+        .map(|(domain, (id, parent_id))| TreeNode {
+            node_type: CONTAINER,
+            id,
+            parent_type: CONTAINER,
+            parent_id,
+            puts_away: domain.status.as_deref() == Some(ProjectStatus::Archived.as_str()),
+            in_progress: false,
+        });
     let node = |node_type: &'rows str,
                 id: &'rows NodeId,
                 parent_type: &'rows String,
                 parent_id,
-                archived_by_hand| {
-        TreeNode {
-            node_type,
-            id,
-            parent_type: parent_type.as_str(),
-            parent_id,
-            archived_by_hand: archived_by_hand || archived_occurrences.contains(&(node_type, id)),
-        }
+                archived_by_hand| TreeNode {
+        node_type,
+        id,
+        parent_type: tree_parent_type(parent_type),
+        parent_id,
+        puts_away: archived_by_hand || archived_occurrences.contains(&(node_type, id)),
+        in_progress: false,
     };
-    tasks
-        .iter()
-        .map(|task| {
+    containers
+        .chain(tasks.iter().map(|task| {
             let by_hand = task.archival == TaskArchival::Archived;
-            node(
-                "task",
-                &task.id,
-                &task.parent_type,
-                &task.parent_id,
-                by_hand,
-            )
-        })
+            TreeNode {
+                in_progress: task.status.reading() == TaskStatus::InProgress,
+                ..node(
+                    "task",
+                    &task.id,
+                    &task.parent_type,
+                    &task.parent_id,
+                    by_hand,
+                )
+            }
+        }))
         .chain(
             goals
                 .iter()
@@ -168,6 +186,14 @@ fn tree_nodes<'rows>(
             )
         }))
         .collect()
+}
+
+/// The parent kind the tree is keyed by: the four domains-table subtypes share one.
+fn tree_parent_type(parent_type: &str) -> &str {
+    match parent_type {
+        "goal" | "task" | "commitment" | EXPECTATION => parent_type,
+        _ => CONTAINER,
+    }
 }
 
 /// The board at `now`: what [`super::load_within`] serves, derived from what it read.
@@ -278,10 +304,26 @@ pub fn derive_board(
     lifecycles.extend(waits.lifecycles);
     // Only now is every parent's Timing in, stored and derived alike.
     crate::tasks::mark_waits_under_pending(&expectations, &mut lifecycles);
-    // Every lifecycle is in, compound ones re-derived: what lies beneath a node archived by hand
-    // reads as archived (see `tasks::rules::archival`).
+    // Every lifecycle is in and every derived status settled: what lies beneath a node put away
+    // reads as archived, but for the work in progress (see `tasks::rules::archival`).
+    let container_ids: Vec<(NodeId, NodeId)> = domains
+        .iter()
+        .map(|domain| {
+            // An Aspect has no parent; naming itself keeps it out of everyone else's children.
+            let parent = domain.parent_id.unwrap_or(domain.id);
+            (NodeId::Stored(domain.id), NodeId::Stored(parent))
+        })
+        .collect();
     archival::inherit(
-        &tree_nodes(&tasks, &goals, &commitments, &expectations, &lifecycles),
+        &tree_nodes(
+            &domains,
+            &container_ids,
+            &tasks,
+            &goals,
+            &commitments,
+            &expectations,
+            &lifecycles,
+        ),
         &mut lifecycles,
     );
     // Every status is final now, and every wait drawn: an On Agent Task whose agent has a

@@ -62,6 +62,7 @@ impl From<&Task> for TaskRow {
 struct LifecycleRow {
     overdue: bool,
     live: bool,
+    archived: bool,
 }
 
 /// The slice of a board the push rules read. See the module's documentation.
@@ -81,6 +82,7 @@ fn lifecycle_row(lifecycle: &ItemLifecycle) -> LifecycleRow {
     LifecycleRow {
         overdue: lifecycle.overdue,
         live: lifecycle.archival == Archival::Live,
+        archived: lifecycle.archival == Archival::Archived,
     }
 }
 
@@ -223,7 +225,9 @@ impl BoardView {
         };
         let mut facts = Vec::new();
         for (key, question) in &self.questions {
-            if let Some(task) = self.tasks.get(key) {
+            // An archived Task's question is put away with it: nobody is told of it.
+            let archived = self.lifecycles.get(key).is_some_and(|row| row.archived);
+            if let Some(task) = self.tasks.get(key).filter(|_| !archived) {
                 facts.push(about(
                     key,
                     task,

@@ -324,14 +324,13 @@ fn dependency_blocks(
 
 /// The open agentic questions beneath each Task: the waits directly beneath it that an agent raised
 /// as a question (or a review) and that are still pending and live, in position order.
-fn open_questions(
-    load: &MindmapLoad,
-    lifecycles: &HashMap<(&str, &NodeId), &ItemLifecycle>,
-) -> HashMap<Key, Vec<NodeId>> {
+fn open_questions(load: &MindmapLoad) -> HashMap<Key, Vec<NodeId>> {
+    // By the wait's own state alone: a Review Task that only inherits an archive still shows its
+    // question when the Archived pill brings it back. Who is notified of it is `push`'s rule.
     let mut asked: Vec<&Expectation> = load
         .expectations
         .iter()
-        .filter(|wait| is_open_question(wait) && !wait_archived(wait, lifecycles))
+        .filter(|wait| is_open_question(wait))
         .collect();
     asked.sort_by_key(|wait| wait.position);
     let mut questions = HashMap::new();
@@ -384,15 +383,18 @@ fn agent_activity(
         })
         .count();
     let holding = |status: AgenticStatus| {
-        load.tasks
-            .iter()
-            .filter(|task| task.status == Status::Agentic(status))
-            .count()
+        // What these counts open lists no archived Task, so they leave them out.
+        load.tasks.iter().filter(move |task| {
+            task.status == Status::Agentic(status)
+                && lifecycles
+                    .get(&("task", &task.id))
+                    .is_none_or(|lifecycle| lifecycle.archival != Archival::Archived)
+        })
     };
     AgentActivity {
-        review: holding(AgenticStatus::Review),
+        review: holding(AgenticStatus::Review).count(),
         waits,
-        on_agent: holding(AgenticStatus::OnAgent),
+        on_agent: holding(AgenticStatus::OnAgent).count(),
         staged,
     }
 }
@@ -557,7 +559,7 @@ pub fn derive(
             facts.entry(key.clone()).or_default().met = true;
         }
     }
-    let open = open_questions(load, &lifecycles);
+    let open = open_questions(load);
     let staged = staged_questions(load, &open);
     let staged_count = staged.values().map(Vec::len).sum();
     for (key, questions) in open {
