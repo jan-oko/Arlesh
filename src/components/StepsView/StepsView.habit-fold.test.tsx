@@ -6,11 +6,11 @@ import { useDisplayStore } from "@/stores/use-display-store";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { occurrenceRow } from "@/test/occurrence";
 import { habitRunId } from "@/utils/habit-collapse";
 import type { HabitIterationMeta, MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER } from "@/test/all-filter";
 
 // The options go into the text, so a card's title shows the tally the fold labelled it with.
 vi.mock("react-i18next", () => ({
@@ -143,7 +143,7 @@ function crumbs(): Array<string | null> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
   useDisplayStore.setState({ habitCollapseThreshold: 3 });
   useMindmapStore.setState({
     subtreeRootId: `goal-${storedRowId(5)}`, subtreeNav: null, pendingToast: null, searchOpen: false,
@@ -184,7 +184,7 @@ describe("a run of passed Habit iterations on a Step", () => {
     unmount();
 
     // Under Do only the one in progress survives: one iteration is not a run.
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     render(<StepsView />);
     expect(cardIds()).not.toContain(RUN);
     expect(cardIds()).toContain(`habit-${FLOW}-0-virtual`);

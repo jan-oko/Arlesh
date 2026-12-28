@@ -9,12 +9,25 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Added
+- **Act on a search result from Ctrl+O.** Alt+Enter does to the highlighted result what Enter does
+  in the views and keeps the search open, showing the item's new state in a small card. Alt+E opens
+  its editor over the search, and closing it brings you back. Alt+S shows it as a card that takes
+  the same keys as a selected node: Enter, Alt+Enter, E, Ctrl+Z, the Task flags, P, D and more;
+  Escape goes back to the search. Alt+S no longer starts the highlighted task: use Alt+Enter.
+
 ### Changed
+- **New tabs start under Plan.** A new tab or window, and the Filter menu's Reset, now start on the
+  Plan preset instead of All. Tabs you already have stay on the preset they were on.
+
 - **New Tasks and notes get a short id that does not look like the last one.** Everything made since 1.1.0 has an id that starts with its creation time, so its short id was 8 to 12 characters long and looked like its neighbours' (`01a23d9b4`). A new node's short id is now taken from the end of its id and is usually three characters (`388`). Older nodes keep the short id they had. An agent can name a node by the start or the end of its id: either resolves, and a text that fits two nodes is refused as ambiguous.
 
 - **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
 
 ### Fixed
+- **Archived Habits no longer appear.** After **Archive & new**, the old Habit's current occurrence kept showing beside the new one. The old Habit is now archived: it and every occurrence of it that isn't done read Archived, so Plan, Start and Do leave them out; done ones stay in its history, and one undo brings it all back. A Habit's editor also has the **Archived** switch under Advanced: switch it on to put a Habit away, such as one split before this change, and off to bring it back.
+  A child added to a Habit occurrence you archived by hand now leaves Plan with it, too.
+
 - **Agents that never claimed are cleaned up.** An agent that holds no Claim and has not been seen for 7 days is removed on its own; one holding a Claim, active or paused, never is. A subagent's leftover is now finished even if its session was given a second agent.
 
 - **A session that attaches again is the same agent.** Attaching with a new PIN from a session that already has an agent now gives you that agent back (new token, same name), instead of a second `name-2` that could not take the Claim.

@@ -74,7 +74,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Flows and Habits",
-        is: "A Flow is a template of Task, Goal, Commitment and wait items placed relatively in time. Starting it copies real nodes. A Habit is a Flow with a Recurrence: its instances are derived, never copied.",
+        is: "A Flow is a template of Task, Goal, Commitment and wait items placed relatively in time. Starting it copies real nodes. A Habit is a Flow with a Recurrence: its instances are derived, never copied. An archived Habit and its unfinished occurrences read Archived.",
         why: "Repeated structure without retyping it, and recurring work without a growing pile of rows.",
         without: "Weekly chores retyped every week, or thousands of stored copies a daily habit would leave behind.",
         lives: "flows/ (template.rs, habits.rs, rules/items.rs) · ADR 0002",

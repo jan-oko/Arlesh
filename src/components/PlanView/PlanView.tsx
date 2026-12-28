@@ -18,8 +18,6 @@ import { takeOutTarget } from "@/utils/plan-take-out";
 import { useScopeWindows } from "@/hooks/use-scope-windows";
 import { useScopeRows } from "@/hooks/use-scope-rows";
 import { useSubscopeLabel } from "@/hooks/use-subscope-label";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useSubtreeNav } from "@/hooks/use-subtree-nav";
 import { useUndo } from "@/hooks/use-undo";
 import { useIsInputCaptured } from "@/hooks/use-input-capture";
@@ -47,7 +45,7 @@ import {
 } from "@/utils/plan-selection";
 import type { PlanPane as PlanPaneSide } from "@/utils/hotkeys/plan-bindings";
 import AnchoredToast from "@/components/AnchoredToast/AnchoredToast";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import TaskEditorModal from "@/components/TaskEditorModal/TaskEditorModal";
 import PlanScopeBar from "./PlanScopeBar";
 import PlanPane from "./PlanPane";
@@ -85,7 +83,6 @@ export default function PlanView() {
   const toggleFullscreen = useFullscreenStore((s) => s.toggle);
   // Ctrl+O is a global binding; the flag it raises is read here, where the loaded tree already is.
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const pendingToast = useMindmapStore((s) => s.pendingToast);
   const showToast = useMindmapStore((s) => s.showToast);
@@ -93,9 +90,6 @@ export default function PlanView() {
   const isInputCaptured = useIsInputCaptured();
   // Publishes the tab's subtree descriptor for the top bar; the exits are global bindings.
   useSubtreeNav(tree);
-  // Ctrl+O offers archived nodes only when Settings says to (see `useSearchableNodes`).
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
   const { onUndo, onRedo } = useUndo({ settle, showToast });
 
   const scope = usePlanScope();
@@ -722,14 +716,12 @@ export default function PlanView() {
         </div>
       )}
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); }}
+      />
 
       {editorModal !== null && editorModal.node.kind === "task" && (
         <TaskEditorModal

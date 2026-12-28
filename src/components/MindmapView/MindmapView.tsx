@@ -31,8 +31,6 @@ import { useBoardFilter } from "@/hooks/use-board-filter";
 import { useFullscreenStore } from "@/stores/use-fullscreen-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { useIsInputCaptured } from "@/hooks/use-input-capture";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useSubtreeNav } from "@/hooks/use-subtree-nav";
 import { filterTreeWithFocus } from "@/utils/filter-tree";
 import { collapsedWithFoldedGroups, foldHabitRuns, isHabitGroupNode } from "@/utils/habit-collapse";
@@ -43,7 +41,7 @@ import { focusExemptPath } from "@/utils/focus-exemption";
 import { useFocusExemption } from "@/hooks/use-focus-exemption";
 import AnchoredToast from "@/components/AnchoredToast/AnchoredToast";
 import HabitFailureBanner from "@/components/HabitFailureBanner/HabitFailureBanner";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import NodeCreateModals from "@/components/NodeCreateModals/NodeCreateModals";
 import { useCreateEditors } from "@/hooks/use-create-editors";
 import NodeEditorModals from "@/components/NodeEditorModals/NodeEditorModals";
@@ -83,7 +81,7 @@ export default function MindmapView() {
     useMindmapData();
   const {
     selectedNodeId, selectedNodeIds, subtreeRootId, collapsedNodeIds, expandedHabitGroupIds, pendingToast,
-    searchOpen,
+    
     selectNode, addToSelection, setSelection, enterSubtree, closeSearch,
     toggleCollapsed, toggleGroupExpanded, expandSubtree, collapseSubtree, showToast, clearToast,
   } = useMindmapStore((s) => s);
@@ -95,9 +93,6 @@ export default function MindmapView() {
   // descriptor so whichever is on screen keeps the top bar right.
   // Publishes the tab's subtree descriptor for the top bar; the exits are global bindings.
   useSubtreeNav(tree);
-  // Ctrl+O offers archived nodes only when Settings says to (see `useSearchableNodes`).
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
 
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const { visibleFailedFlows, visibleUnrenderableCommitmentFlows, dismiss: dismissHabitBanner } =
@@ -674,14 +669,12 @@ export default function MindmapView() {
       {/* The editor for whichever kind is open — one component, shared with the Steps View, which
           can open one on any kind at all. */}
       <NodeEditorModals tree={tree} editor={nodeEditor} />
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); }}
+      />
       <NodeCreateModals tree={tree} editors={createEditors} allTags={allTags} domainNames={domainNames} />
       {/* With no explicit Target Node the start picker opens on the flow's parent — where a flow
           with a derived target puts its instances. */}

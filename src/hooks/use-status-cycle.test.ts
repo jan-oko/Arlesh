@@ -4,7 +4,6 @@ import { useStatusCycle } from "./use-status-cycle";
 import { stepTaskStatus } from "@/api/node-gestures";
 import type { StatusStepOutcome } from "@/api/node-gestures";
 import { updateGoal } from "@/api/goals";
-import { updateTask } from "@/api/tasks";
 import type { Task } from "@/api/tasks";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { fixtureRowId } from "@/test/node-fixture";
@@ -18,10 +17,6 @@ import { storedRowId } from "@/test/stored-id";
 vi.mock("@/api/node-gestures", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/node-gestures")>()),
   stepTaskStatus: vi.fn(),
-}));
-vi.mock("@/api/tasks", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/api/tasks")>()),
-  updateTask: vi.fn(),
 }));
 vi.mock("@/api/goals", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/goals")>()),
@@ -97,40 +92,6 @@ describe("useStatusCycle: a press is one awaited call", () => {
     act(() => { result.current.cycleStatus(`task-${storedRowId(5)}`); });
 
     await waitFor(() => expect(stepTaskStatus).toHaveBeenCalledWith(storedRowId(5), "advance"));
-  });
-
-  it("sets a Task to the status it is told, sent as an edit", async () => {
-    vi.mocked(updateTask).mockResolvedValue(IN_PROGRESS);
-    const { result } = setup([todo(`task-${storedRowId(5)}`)]);
-
-    act(() => { result.current.setTaskStatus(`task-${storedRowId(5)}`, ordinary("in_progress")); });
-
-    await waitFor(() => expect(updateTask).toHaveBeenCalledWith(storedRowId(5), { status: ordinary("in_progress") }));
-  });
-
-  it("says so when setting a status takes a Backlogged Task out of the Backlog", async () => {
-    vi.mocked(updateTask).mockResolvedValue({ ...IN_PROGRESS, archival: "live" });
-    const { result, showToast } = setup([todo(`task-${storedRowId(5)}`, { backlogged: true })]);
-
-    act(() => { result.current.setTaskStatus(`task-${storedRowId(5)}`, ordinary("in_progress")); });
-
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith({ nodeId: `task-${storedRowId(5)}`, message: "warnings:backlogClearedByStart" }));
-  });
-
-  it("says nothing about the Backlog for a Task that was not in it", async () => {
-    vi.mocked(updateTask).mockResolvedValue(IN_PROGRESS);
-    const { result, showToast } = setup([todo(`task-${storedRowId(5)}`)]);
-
-    act(() => { result.current.setTaskStatus(`task-${storedRowId(5)}`, ordinary("in_progress")); });
-
-    await waitFor(() => expect(updateTask).toHaveBeenCalled());
-    expect(showToast).not.toHaveBeenCalled();
-  });
-
-  it("leaves a node that is not a Task alone", () => {
-    const { result } = setup([node(`goal-${storedRowId(2)}`, { kind: "goal", status: "active" })]);
-    act(() => { result.current.setTaskStatus(`goal-${storedRowId(2)}`, ordinary("in_progress")); });
-    expect(updateTask).not.toHaveBeenCalled();
   });
 
   it("toggles a Goal between active and achieved", async () => {

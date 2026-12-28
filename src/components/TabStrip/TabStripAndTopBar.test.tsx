@@ -82,7 +82,7 @@ describe("two tabs sharing one top bar", () => {
     switchTo("CODE");
 
     // The second tab was never touched, so it is still on its own preset.
-    expect(shownPreset()).toContain("listView:preset.all");
+    expect(shownPreset()).toContain("listView:preset.plan");
   });
 
   it("brings a tab's preset back when you switch away and return", () => {

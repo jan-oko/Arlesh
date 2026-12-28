@@ -362,6 +362,8 @@ export function useNodeEditor({ tree, allTasksAndGoals, settle }: Options): Node
         if (data.recurrence === null) return [{ op: "delete_flow_recurrence", flow_id: target }];
         return [{ op: "set_flow_recurrence", flow_id: target, request: recurrenceRequest(data.recurrence, data.durationKind) }];
       };
+      const archiveSteps = (target: StepTarget): GestureStep[] =>
+        data.archived === undefined ? [] : [{ op: "set_habit_archived", flow_id: target, archived: data.archived }];
       if (data.reconcile === "fork") {
         // Archive & new: the backend clones the template and archives the original (it stops
         // recurring, its history stays); the edit then lands on the clone. One gesture operation,
@@ -371,12 +373,15 @@ export function useNodeEditor({ tree, allTasksAndGoals, settle }: Options): Node
           { op: "fork_flow", flow_id: dbId },
           { op: "update_flow", id: { step: 0 }, request: flowFields },
           ...recurrenceSteps({ step: 0 }),
+          // The fork archives the original whatever the switch said; switched on, it covers the clone.
+          ...(data.archived === true ? archiveSteps({ step: 0 }) : []),
         ]));
       } else {
         await runGesture("save-flow", [
           ...(data.reconcile === "discard" ? [{ op: "clear_habit_modifications", flow_id: dbId }] : []),
           { op: "update_flow", id: dbId, request: flowFields },
           ...recurrenceSteps(dbId),
+          ...archiveSteps(dbId),
         ]);
       }
       await settle();

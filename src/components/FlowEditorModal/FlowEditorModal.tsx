@@ -18,6 +18,7 @@ import { getErrorMessage } from "@/api/errors";
 import EditorModal from "@/components/EditorModal/EditorModal";
 import ReconcilePrompt from "@/components/ReconcilePrompt/ReconcilePrompt";
 import EditorAdvanced from "@/components/EditorModal/EditorAdvanced";
+import ArchivedField from "@/components/EditorModal/ArchivedField";
 import Switch from "@/components/Switch/Switch";
 import RecurrenceField from "./RecurrenceField";
 import { defaultRecurrence, effectiveCooldown, type RecurrenceUi } from "./recurrence-ui";
@@ -89,6 +90,8 @@ export interface FlowSaveData {
   verdictWindowN: number | null;
   verdictWindowKind: string | null;
   isPrivate: boolean;
+  /** The Habit's Archived switch, present only when the form changed it. */
+  archived?: boolean;
   /** The root's template fields — a task-instance flow's Asynchronous and Compound flags and its
    * wait template. Absent for any other instance type, which has none. */
   template?: TemplateUpdate;
@@ -200,6 +203,8 @@ export default function FlowEditorModal({ node, availableTargets, inheritedTarge
   );
   const [target, setTarget] = useState<TargetSelection | null>(targetFromNode(node, availableTargets));
   const [isPrivate, setIsPrivate] = useState(node.isPrivate ?? false);
+  const wasArchived = node.flow?.isArchived === true;
+  const [isArchived, setIsArchived] = useState(wasArchived);
   const rootTemplate = node.flow?.template ?? {};
   const [isAsynchronous, setIsAsynchronous] = useState(rootTemplate.asynchronous === true);
   const [isCompound, setIsCompound] = useState(rootTemplate.compound === true);
@@ -217,6 +222,8 @@ export default function FlowEditorModal({ node, availableTargets, inheritedTarge
   const [recurrence, setRecurrence] = useState<RecurrenceUi>(
     () => ({ ...defaultRecurrence(todayIso()), isHabit: startAsHabit }),
   );
+  // Only a Habit has an archive of its own, and only while it stays one.
+  const takesArchive = node.flow?.isHabit === true && recurrence.isHabit;
   // An Unscoped Habit can only keep an Interval clock, whatever the pills last said.
   const effectiveClock: ClockKind = scoped ? recurrence.clock : "interval";
   // A commitment flow's Verdict Window — but not on an Interval Habit, whose instance never expires:
@@ -317,6 +324,7 @@ export default function FlowEditorModal({ node, availableTargets, inheritedTarge
             }
           : null;
       await onSave({
+        ...(takesArchive && isArchived !== wasArchived ? { archived: isArchived } : {}),
         title: title.trim(),
         instanceType,
         targetType: target?.kind ?? null,
@@ -529,7 +537,9 @@ export default function FlowEditorModal({ node, availableTargets, inheritedTarge
           </div>
         )}
       </div>
-      <EditorAdvanced isPrivate={isPrivate} onPrivateChange={setIsPrivate} />
+      <EditorAdvanced isPrivate={isPrivate} onPrivateChange={setIsPrivate} startOpen={wasArchived}>
+        {takesArchive && <ArchivedField checked={isArchived} onChange={setIsArchived} />}
+      </EditorAdvanced>
     </EditorModal>
   );
 }

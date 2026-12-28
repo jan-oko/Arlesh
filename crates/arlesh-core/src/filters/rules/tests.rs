@@ -1054,3 +1054,20 @@ fn an_ordinary_status_spelled_like_an_agentic_one_is_not_read_as_it() {
     // The model is read off the fact, not guessed from the spelling.
     assert!(!matches(&task("review"), Preset::Do));
 }
+
+#[test]
+fn an_archived_habit_leaves_plan_start_and_do_unless_the_archived_pill_includes_it() {
+    let mut habit = NodeFacts::new("flow-1", NodeKind::Flow);
+    habit.archived = true;
+    for preset in [Preset::Plan, Preset::Start, Preset::Do] {
+        let mut filter = BoardFilter::preset(preset);
+        assert!(type_hard_hidden(&habit, &filter), "{preset:?}");
+        filter.archived = OverrideMode::Include;
+        assert_eq!(
+            type_hard_hidden(&habit, &filter),
+            preset == Preset::Do,
+            "{preset:?}"
+        );
+    }
+    assert!(!type_hard_hidden(&habit, &BoardFilter::default()));
+}

@@ -150,46 +150,73 @@ describe("NodeSearchModal", () => {
     expect(screen.getByText("common:noResults")).toBeInTheDocument();
   });
 
-  describe("Alt+S starts the highlighted row", () => {
-    function typeShip() {
-      fireEvent.change(screen.getByPlaceholderText("common:searchNodesPlaceholder"), { target: { value: "ship" } });
+  describe("the highlighted row's Alt chords", () => {
+    const box = () => screen.getByRole("textbox");
+    const typeShip = () => fireEvent.change(box(), { target: { value: "ship" } });
+    const altEnter = () => fireEvent.keyDown(box(), { key: "Enter", code: "Enter", altKey: true });
+    const altE = () => fireEvent.keyDown(box(), { code: "KeyE", key: "e", altKey: true });
+    const altS = () => fireEvent.keyDown(box(), { code: "KeyS", key: "s", altKey: true });
+
+    function open(props: Partial<Parameters<typeof NodeSearchModal>[0]> = {}) {
+      const handlers = { onSelect: vi.fn(), onClose: vi.fn(), onCycle: vi.fn(), onEdit: vi.fn(() => true), onShowCard: vi.fn() };
+      const view = render(<NodeSearchModal nodes={NODES} {...handlers} {...props} />);
+      typeShip();
+      return { ...handlers, ...view };
     }
 
-    it("hands the highlighted row to onStart, closes, and does not select it", () => {
-      const onStart = vi.fn(); const onSelect = vi.fn(); const onClose = vi.fn();
-      render(<NodeSearchModal nodes={NODES} onSelect={onSelect} onStart={onStart} onClose={onClose} />);
-      typeShip();
-      fireEvent.keyDown(screen.getByRole("textbox"), { key: "ArrowDown" });
-      fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyS", key: "s", altKey: true });
-      expect(onStart).toHaveBeenCalledWith("task-3");
-      expect(onClose).toHaveBeenCalledTimes(1);
+    it("cycles on Alt+Enter, neither selecting nor closing", () => {
+      const { onCycle, onSelect, onClose } = open();
+      fireEvent.keyDown(box(), { key: "ArrowDown" });
+      altEnter();
+      expect(onCycle).toHaveBeenCalledWith("task-3");
       expect(onSelect).not.toHaveBeenCalled();
-    });
-
-    it("reads the physical key, so a layout that types another character still starts", () => {
-      const onStart = vi.fn();
-      render(<NodeSearchModal nodes={NODES} onSelect={vi.fn()} onStart={onStart} onClose={vi.fn()} />);
-      typeShip();
-      fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyS", key: "ß", altKey: true });
-      expect(onStart).toHaveBeenCalledTimes(1);
-    });
-
-    it("leaves a plain s, and Alt+S with another modifier held, to the query", () => {
-      const onStart = vi.fn();
-      render(<NodeSearchModal nodes={NODES} onSelect={vi.fn()} onStart={onStart} onClose={vi.fn()} />);
-      typeShip();
-      fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyS", key: "s" });
-      fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyS", key: "S", altKey: true, shiftKey: true });
-      fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyS", key: "s", altKey: true, ctrlKey: true });
-      expect(onStart).not.toHaveBeenCalled();
-    });
-
-    it("does nothing with no results, and stays open", () => {
-      const onStart = vi.fn(); const onClose = vi.fn();
-      render(<NodeSearchModal nodes={NODES} onSelect={vi.fn()} onStart={onStart} onClose={onClose} />);
-      fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyS", key: "s", altKey: true });
-      expect(onStart).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("keeps the acted-on row highlighted when it drops out of the offered nodes", () => {
+      const { onCycle, rerender } = open();
+      fireEvent.keyDown(box(), { key: "ArrowDown" });
+      altEnter();
+      rerender(<NodeSearchModal nodes={NODES.filter((n) => n.id !== "task-3")} onSelect={vi.fn()} onClose={vi.fn()} onCycle={onCycle} />);
+      altEnter();
+      expect(onCycle).toHaveBeenLastCalledWith("task-3");
+    });
+
+    it("asks for the editor on Alt+E and stays open", () => {
+      const { onEdit, onClose } = open();
+      altE();
+      expect(onEdit).toHaveBeenCalledWith("goal-1");
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("shows the card on Alt+S and stays open", () => {
+      const { onShowCard, onClose } = open();
+      altS();
+      expect(onShowCard).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("reads the physical key, so a layout that types another character still works", () => {
+      const { onShowCard } = open();
+      fireEvent.keyDown(box(), { code: "KeyS", key: "ß", altKey: true });
+      expect(onShowCard).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a plain key, and a chord with another modifier held, to the query", () => {
+      const { onShowCard, onEdit } = open();
+      fireEvent.keyDown(box(), { code: "KeyS", key: "s" });
+      fireEvent.keyDown(box(), { code: "KeyS", key: "S", altKey: true, shiftKey: true });
+      fireEvent.keyDown(box(), { code: "KeyE", key: "e", altKey: true, ctrlKey: true });
+      expect(onShowCard).not.toHaveBeenCalled();
+      expect(onEdit).not.toHaveBeenCalled();
+    });
+
+    it("does nothing with no results", () => {
+      const onShowCard = vi.fn(); const onCycle = vi.fn();
+      render(<NodeSearchModal nodes={NODES} onSelect={vi.fn()} onClose={vi.fn()} onShowCard={onShowCard} onCycle={onCycle} />);
+      altS(); altEnter();
+      expect(onShowCard).not.toHaveBeenCalled();
+      expect(onCycle).not.toHaveBeenCalled();
     });
   });
 });

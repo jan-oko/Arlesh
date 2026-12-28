@@ -6,11 +6,11 @@ import StepsView from "./StepsView";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { useMindmapData } from "@/components/MindmapView/use-mindmap-data";
 import { fixtureRowId } from "@/test/node-fixture";
 import { ordinary } from "@/utils/status-mapping";
+import { ALL_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -129,7 +129,7 @@ function press(code: string): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
   useMindmapStore.setState({
     subtreeRootId: null, pendingToast: null, searchOpen: false,
     selectedNodeId: null, selectedNodeIds: new Set(),
@@ -160,7 +160,7 @@ describe("a Step", () => {
     const hidden = n(`task-${storedRowId(2)}`, "task", { status: "done" });
     mockTree([n(`goal-${storedRowId(1)}`, "goal", { status: "active", children: [shown, hidden] })]);
     useMindmapStore.setState({ subtreeRootId: `goal-${storedRowId(1)}` });
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     render(<StepsView />);
 
     expect(cardIds()).toEqual([`goal-${storedRowId(1)}`, `task-${storedRowId(1)}`]);
@@ -359,7 +359,7 @@ describe("a card's glyph and kind line", () => {
 describe("a card's Private badge", () => {
   it("badges a card marked Private itself, and not an unmarked one beside it", () => {
     mockTree([n(`goal-${storedRowId(1)}`, "goal", { status: "active", isPrivate: true }), n(`goal-${storedRowId(3)}`, "goal", { status: "active" })]);
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
     render(<StepsView />);
 
     expect(document.querySelector(`[data-step-card="goal-${storedRowId(1)}"] [title="private"]`)).not.toBeNull();
@@ -486,7 +486,7 @@ describe("an empty Step", () => {
   it("says the filter emptied it, rather than offering a child it already has", () => {
     mockTree([n(`goal-${storedRowId(1)}`, "goal", { status: "active", children: [n(`task-${storedRowId(1)}`, "task", { status: "done" })] })]);
     useMindmapStore.setState({ subtreeRootId: `goal-${storedRowId(1)}` });
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     render(<StepsView />);
 
     expect(screen.getByText("stepsView:emptyStepFiltered")).toBeTruthy();

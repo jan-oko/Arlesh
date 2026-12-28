@@ -21,6 +21,7 @@ mod flow_fan_in;
 mod flow_items;
 mod flows;
 mod flows_commands;
+mod habit_archive;
 mod habit_clocks;
 mod habit_cooldown;
 mod occurrence_children;

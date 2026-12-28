@@ -261,6 +261,13 @@ pub enum GestureStep {
         /// The Flow.
         flow_id: StepTarget,
     },
+    /// Archives a Habit, or brings it back: the editor's Archived switch.
+    SetHabitArchived {
+        /// The Habit.
+        flow_id: StepTarget,
+        /// On, it is archived; off, it is live and recurs again.
+        archived: bool,
+    },
     /// Drops every edit made to one of a Habit's occurrences, as the editor's *Discard* does.
     ClearHabitModifications {
         /// The Habit.
@@ -478,6 +485,9 @@ async fn run_one(
             db.flows()
                 .delete_recurrence(FlowId(stored(&id(&flow_id)?)?))
                 .await,
+        ),
+        GestureStep::SetHabitArchived { flow_id, archived } => wire(
+            flows::set_habit_archived(db, FlowId(stored(&id(&flow_id)?)?), archived, now).await,
         ),
         GestureStep::ClearHabitModifications { flow_id } => wire(
             db.flows()

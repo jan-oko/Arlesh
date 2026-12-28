@@ -948,3 +948,49 @@ async fn replica_and_server_end_byte_identical_after_a_mixed_session() {
         "a settle never fell back to a whole board, and no hash mismatch was met"
     );
 }
+
+/// The editor's Archived switch on a Habit is one Gesture step, so no port method of its own puts
+/// it in the table above: it is pinned here, painted before the server answers.
+#[tokio::test]
+async fn archiving_a_habit_paints_before_the_server_answers() {
+    let rig = Rig::start(|_| Vec::new()).await;
+    let fx = fixture(&rig).await;
+    let request: SetRecurrenceRequest = serde_json::from_value(json!({
+        "start_scope_id": {"kind": "day", "date": "2026-12-01"},
+        "gap_n": 1, "gap_kind": "week", "clock": "interval"
+    }))
+    .expect("a recurrence");
+    rig.server
+        .bracketed
+        .set_flow_recurrence(fx.flow, request)
+        .await
+        .expect("a Habit");
+    rig.converge().await;
+    let archived_at = |rows: Vec<arlesh_core::replication::StoredRow>| {
+        rows.into_iter()
+            .filter(|row| row.table == "flows")
+            .filter(|row| !row.image.contains("\"archived_at\":null"))
+            .count()
+    };
+    assert_eq!(archived_at(rig.replica_rows().await), 0);
+
+    rig.gate.hold();
+    let step: StepEntry = serde_json::from_value(json!({
+        "op": "set_habit_archived", "flow_id": fx.flow, "archived": true
+    }))
+    .expect("a step");
+    rig.replica
+        .run_gesture(GestureName::SaveFlow, vec![step])
+        .await
+        .expect("the switch");
+
+    assert_eq!(
+        archived_at(rig.replica_rows().await),
+        1,
+        "the Replica's own"
+    );
+    assert_eq!(archived_at(rig.server.rows().await), 0, "not yet sent");
+    rig.gate.release();
+    rig.converge().await;
+    assert_eq!(archived_at(rig.server.rows().await), 1);
+}

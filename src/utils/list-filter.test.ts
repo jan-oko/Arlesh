@@ -6,11 +6,11 @@ import {
   DEFAULT_LIST_FILTER,
 } from "./list-filter";
 import type { PillFilter, ListFilterState, TaskListRow, CommitmentListRow } from "./list-filter";
-import { DEFAULT_FILTER } from "./filter-tree";
 import type { FilterState, StatusMode } from "./filter-tree";
 import type { MindmapNode, NodeKind } from "./tree-layout";
 import { testKey } from "@/test/scope-key";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 function n(id: string, kind: NodeKind, extra: Partial<MindmapNode> = {}): MindmapNode {
   return { id, kind, title: id, position: 0, tagIds: [], children: [], ...extra };
@@ -36,12 +36,12 @@ function row(over: Partial<TaskListRow> = {}): TaskListRow {
 }
 
 const lf = (over: Partial<ListFilterState> = {}): ListFilterState => ({
-  ...DEFAULT_LIST_FILTER,
+  ...ALL_LIST_FILTER,
   ...over,
-  pills: { ...DEFAULT_LIST_FILTER.pills, ...(over.pills ?? {}) },
+  pills: { ...ALL_LIST_FILTER.pills, ...(over.pills ?? {}) },
 });
 
-const sf = (over: Partial<FilterState> = {}): FilterState => ({ ...DEFAULT_FILTER, ...over });
+const sf = (over: Partial<FilterState> = {}): FilterState => ({ ...ALL_FILTER, ...over });
 
 describe("matchesPillGroup", () => {
   it("passes with no filters", () => {
@@ -263,21 +263,21 @@ describe("filterTaskList", () => {
 
   it("dependency filter (exclude) drops a task depending on the excluded target", () => {
     const rows = [row({ dependencyRefs: ["task-9"] })];
-    const filter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, dependency: [{ value: "task-9", mode: "exclude" }] } });
+    const filter = lf({ pills: { ...ALL_LIST_FILTER.pills, dependency: [{ value: "task-9", mode: "exclude" }] } });
     expect(filterTaskList(rows, sf(), filter)).toHaveLength(0);
   });
 
   it("goal status filter matches the resolved goal's status, not the task's own", () => {
     const rows = [row({ goalStatus: "achieved" })];
-    const passFilter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, goalStatus: [{ value: "achieved", mode: "any" }] } });
-    const failFilter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, goalStatus: [{ value: "frozen", mode: "any" }] } });
+    const passFilter = lf({ pills: { ...ALL_LIST_FILTER.pills, goalStatus: [{ value: "achieved", mode: "any" }] } });
+    const failFilter = lf({ pills: { ...ALL_LIST_FILTER.pills, goalStatus: [{ value: "frozen", mode: "any" }] } });
     expect(filterTaskList(rows, sf(), passFilter)).toHaveLength(1);
     expect(filterTaskList(rows, sf(), failFilter)).toHaveLength(0);
   });
 
   it("a task with no resolved goal never matches a goal status filter", () => {
     const rows = [row({ goalRef: null, goalStatus: null })];
-    const filter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, goalStatus: [{ value: "active", mode: "any" }] } });
+    const filter = lf({ pills: { ...ALL_LIST_FILTER.pills, goalStatus: [{ value: "active", mode: "any" }] } });
     expect(filterTaskList(rows, sf(), filter)).toHaveLength(0);
   });
 
@@ -285,7 +285,7 @@ describe("filterTaskList", () => {
     const rows = [row({ scopeTokens: ["unscoped", "planned"] })];
     const filter = lf({
       pills: {
-        ...DEFAULT_LIST_FILTER.pills,
+        ...ALL_LIST_FILTER.pills,
         scopeState: [{ value: "unscoped", mode: "all" }, { value: "planned", mode: "all" }],
       },
     });
@@ -294,14 +294,14 @@ describe("filterTaskList", () => {
 
   it("blocked filter (any=blocked) keeps only blocked tasks", () => {
     const rows = [row({ isBlocked: true }), row({ node: n("task-2", "task"), isBlocked: false })];
-    const filter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "any" }] } });
+    const filter = lf({ pills: { ...ALL_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "any" }] } });
     expect(filterTaskList(rows, sf(), filter).map((r) => r.isBlocked)).toEqual([true]);
   });
 
   it("combines the shared tag filter with a list-exclusive filter", () => {
     const rows = [row({ node: n("task-1", "task", { status: "todo", tagIds: [storedRowId(5)] }) })];
     const shared = sf({ tagFilters: [{ tagId: storedRowId(5), mode: "any" }] });
-    const filter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, taskStatus: [{ value: "todo", mode: "all" }] } });
+    const filter = lf({ pills: { ...ALL_LIST_FILTER.pills, taskStatus: [{ value: "todo", mode: "all" }] } });
     expect(filterTaskList(rows, shared, filter)).toHaveLength(1);
     expect(filterTaskList(rows, sf({ tagFilters: [{ tagId: storedRowId(6), mode: "any" }] }), filter)).toHaveLength(0);
   });
@@ -387,7 +387,7 @@ describe("filterTaskList — Antecedent", () => {
   const rows = [deep, shallow, outside];
 
   const kept = (pills: PillFilter[]): string[] =>
-    filterTaskList(rows, sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: pills } }))
+    filterTaskList(rows, sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, antecedent: pills } }))
       .map((r) => r.node.id);
 
   it("Any keeps every descendant of the picked node, at any depth", () => {
@@ -413,7 +413,7 @@ describe("filterTaskList — Antecedent", () => {
   it("a row with no ancestors at all matches no antecedent pill", () => {
     const rootLevel = row({ node: n("task-root", "task", { status: "todo" }), ancestors: [] });
     const filter = lf({
-      pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] },
+      pills: { ...ALL_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] },
     });
     expect(filterTaskList([rootLevel], sf(), filter)).toEqual([]);
   });
@@ -421,7 +421,7 @@ describe("filterTaskList — Antecedent", () => {
   // Both filter entry points run the same extracted predicate, and this pins that they cannot drift.
   it("is applied on the focus-exempt path too, which only spares the focused row", () => {
     const filter = lf({
-      pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "project-1", mode: "any" }] },
+      pills: { ...ALL_LIST_FILTER.pills, antecedent: [{ value: "project-1", mode: "any" }] },
     });
     const { rows: keptRows, exemptedIds } = filterTaskListWithFocus(rows, sf(), filter, "task-outside");
     expect(keptRows.map((r) => r.node.id)).toEqual(["task-deep", "task-shallow", "task-outside"]);
@@ -435,7 +435,7 @@ describe("withCurrentPillDimensions", () => {
     // restatement. The key is simply no longer read, so it cannot come back as an invisible filter.
     const restored = withCurrentPillDimensions({
       preset: "all",
-      pills: { ...DEFAULT_LIST_FILTER.pills, parent: [{ value: "goal-1", mode: "any" }] },
+      pills: { ...ALL_LIST_FILTER.pills, parent: [{ value: "goal-1", mode: "any" }] },
     });
     expect(restored.pills).toEqual(DEFAULT_LIST_FILTER.pills);
     expect(filterTaskList([row()], sf(), restored)).toHaveLength(1);
@@ -451,7 +451,7 @@ describe("withCurrentPillDimensions", () => {
   it("survives a filter persisted before Agentic was a dimension", () => {
     // The shape a user's stored filter has today: every dimension but the new one. It must come
     // back as an empty pill list rather than undefined, and must narrow nothing.
-    const beforeAgentic: Record<string, unknown> = { ...DEFAULT_LIST_FILTER.pills };
+    const beforeAgentic: Record<string, unknown> = { ...ALL_LIST_FILTER.pills };
     delete beforeAgentic.agentic;
     const restored = withCurrentPillDimensions({ preset: "all", pills: beforeAgentic });
     expect(restored.pills.agentic).toEqual([]);
@@ -477,17 +477,17 @@ describe("filterTaskList — Agentic", () => {
   });
 
   it("keeps only agentic rows under an Any pill", () => {
-    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "any" }] } }));
+    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "any" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-a"]);
   });
 
   it("keeps only the rest under a Not-agentic pill", () => {
-    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "exclude" }] } }));
+    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "exclude" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-m"]);
   });
 
   it("drops agentic rows under an Exclusion pill", () => {
-    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "exclude" }] } }));
+    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "exclude" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-m"]);
   });
 
@@ -495,7 +495,7 @@ describe("filterTaskList — Agentic", () => {
     const blocked = row({ node: n("task-b", "task", { status: "todo" }), isAgentic: true, isBlocked: true });
     const filtered = filterTaskList([agentic, manual, blocked], sf(), lf({
       pills: {
-        ...DEFAULT_LIST_FILTER.pills,
+        ...ALL_LIST_FILTER.pills,
         agentic: [{ value: "agentic", mode: "all" }],
         blocked: [{ value: "blocked", mode: "all" }],
       },
@@ -506,7 +506,7 @@ describe("filterTaskList — Agentic", () => {
   it("leaves the delegated/undelegated question alone — a row can be agentic and anything else", () => {
     // The two are independent by design: the flag says the work suits an agent, a delegate says
     // who holds it. Nothing in this dimension may touch another.
-    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "any" }] } }));
+    const filtered = filterTaskList([agentic, manual], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "any" }] } }));
     expect(filtered).toHaveLength(1);
   });
 });
@@ -520,19 +520,19 @@ describe("filterTaskList — yes/no flags as one group", () => {
   const ids = (filtered: TaskListRow[]) => filtered.map((r) => r.node.id);
 
   it("Agentic (Any) with Asynchronous (Any) keeps what is either", () => {
-    const pills = { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "any" as const }], asynchronous: [{ value: "asynchronous", mode: "any" as const }] };
+    const pills = { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "any" as const }], asynchronous: [{ value: "asynchronous", mode: "any" as const }] };
     expect(ids(filterTaskList(rows, sf(), lf({ pills })))).toEqual(["task-b", "task-a", "task-w"]);
   });
 
   it("Agentic (All) with Asynchronous (All) keeps only what is both", () => {
-    const pills = { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "all" as const }], asynchronous: [{ value: "asynchronous", mode: "all" as const }] };
+    const pills = { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "all" as const }], asynchronous: [{ value: "asynchronous", mode: "all" as const }] };
     expect(ids(filterTaskList(rows, sf(), lf({ pills })))).toEqual(["task-b"]);
   });
 
   it("an Any flag with a Not flag: agentic or asynchronous, but not blocked", () => {
     const blockedAgent = row({ node: n("task-x", "task", { status: "todo" }), isAgentic: true, isBlocked: true });
     const pills = {
-      ...DEFAULT_LIST_FILTER.pills,
+      ...ALL_LIST_FILTER.pills,
       agentic: [{ value: "agentic", mode: "any" as const }],
       asynchronous: [{ value: "asynchronous", mode: "any" as const }],
       blocked: [{ value: "blocked", mode: "exclude" as const }],
@@ -548,12 +548,12 @@ describe("filterTaskList — Private", () => {
   const on = sf({ privateMode: true });
 
   it("keeps the private rows — marked, or under something marked — under a Private pill", () => {
-    const filtered = filterTaskList([own, inherited, open], on, lf({ pills: { ...DEFAULT_LIST_FILTER.pills, private: [{ value: "private", mode: "all" }] } }));
+    const filtered = filterTaskList([own, inherited, open], on, lf({ pills: { ...ALL_LIST_FILTER.pills, private: [{ value: "private", mode: "all" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-p", "task-i"]);
   });
 
   it("keeps the rest under a Not private pill", () => {
-    const filtered = filterTaskList([own, inherited, open], on, lf({ pills: { ...DEFAULT_LIST_FILTER.pills, private: [{ value: "private", mode: "exclude" }] } }));
+    const filtered = filterTaskList([own, inherited, open], on, lf({ pills: { ...ALL_LIST_FILTER.pills, private: [{ value: "private", mode: "exclude" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-o"]);
   });
 });
@@ -567,17 +567,17 @@ describe("filterTaskList — Asynchronous", () => {
   });
 
   it("keeps only asynchronous rows under an Any pill", () => {
-    const filtered = filterTaskList([waiting, doing], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, asynchronous: [{ value: "asynchronous", mode: "any" }] } }));
+    const filtered = filterTaskList([waiting, doing], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, asynchronous: [{ value: "asynchronous", mode: "any" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-w"]);
   });
 
   it("keeps only the rest under a Not-asynchronous pill", () => {
-    const filtered = filterTaskList([waiting, doing], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, asynchronous: [{ value: "asynchronous", mode: "exclude" }] } }));
+    const filtered = filterTaskList([waiting, doing], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, asynchronous: [{ value: "asynchronous", mode: "exclude" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-d"]);
   });
 
   it("drops asynchronous rows under an Exclusion pill", () => {
-    const filtered = filterTaskList([waiting, doing], sf(), lf({ pills: { ...DEFAULT_LIST_FILTER.pills, asynchronous: [{ value: "asynchronous", mode: "exclude" }] } }));
+    const filtered = filterTaskList([waiting, doing], sf(), lf({ pills: { ...ALL_LIST_FILTER.pills, asynchronous: [{ value: "asynchronous", mode: "exclude" }] } }));
     expect(filtered.map((r) => r.node.id)).toEqual(["task-d"]);
   });
 
@@ -585,7 +585,7 @@ describe("filterTaskList — Asynchronous", () => {
     const both = row({ node: n("task-b", "task", { status: "todo" }), isAsynchronous: true, isAgentic: true });
     const filtered = filterTaskList([waiting, doing, both], sf(), lf({
       pills: {
-        ...DEFAULT_LIST_FILTER.pills,
+        ...ALL_LIST_FILTER.pills,
         asynchronous: [{ value: "asynchronous", mode: "all" }],
         agentic: [{ value: "agentic", mode: "all" }],
       },
@@ -594,7 +594,7 @@ describe("filterTaskList — Asynchronous", () => {
   });
 
   it("survives a filter persisted before Asynchronous was a dimension", () => {
-    const before: Record<string, unknown> = { ...DEFAULT_LIST_FILTER.pills };
+    const before: Record<string, unknown> = { ...ALL_LIST_FILTER.pills };
     delete before.asynchronous;
     const restored = withCurrentPillDimensions({ preset: "all", pills: before });
     expect(restored.pills.asynchronous).toEqual([]);
@@ -713,7 +713,7 @@ describe("filterCommitmentList", () => {
       commitmentRow({ node: n("commitment-2", "commitment", { verdict: "broken", timing: "active" }) }),
       commitmentRow({ node: n("commitment-3", "commitment", { verdict: "kept", timing: "active" }) }),
     ];
-    const brokenOnly = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, verdict: [{ value: "broken", mode: "any" }] } });
+    const brokenOnly = lf({ pills: { ...ALL_LIST_FILTER.pills, verdict: [{ value: "broken", mode: "any" }] } });
     expect(kept(rows, sf({ statusMode: "all" }), brokenOnly)).toEqual(["commitment-2"]);
   });
 
@@ -722,7 +722,7 @@ describe("filterCommitmentList", () => {
     // dimension does not apply, so it is not a test the row can fail.
     const withTaskPill = lf({
       pills: {
-        ...DEFAULT_LIST_FILTER.pills,
+        ...ALL_LIST_FILTER.pills,
         taskStatus: [{ value: "in_progress", mode: "any" }],
         blocked: [{ value: "blocked", mode: "any" }],
         dependency: [{ value: "task-9", mode: "any" }],
@@ -738,9 +738,9 @@ describe("filterCommitmentList", () => {
     const rows = [commitmentRow({
       ancestors: [n("aspect-1", "aspect"), n("project-1", "project", { status: "active" })],
     })];
-    const nearest = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "project-1", mode: "any" }] } });
-    const distant = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] } });
-    const other = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "project-2", mode: "any" }] } });
+    const nearest = lf({ pills: { ...ALL_LIST_FILTER.pills, antecedent: [{ value: "project-1", mode: "any" }] } });
+    const distant = lf({ pills: { ...ALL_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] } });
+    const other = lf({ pills: { ...ALL_LIST_FILTER.pills, antecedent: [{ value: "project-2", mode: "any" }] } });
     expect(kept(rows, sf(), nearest)).toEqual(["commitment-1"]);
     expect(kept(rows, sf(), distant)).toEqual(["commitment-1"]);
     expect(kept(rows, sf(), other)).toEqual([]);
@@ -800,7 +800,7 @@ describe("filterTaskListWithFocus — the focus exemption", () => {
   });
 
   it("overrides a List-View pill filter too, not just the status preset", () => {
-    const listFilter = lf({ pills: { ...DEFAULT_LIST_FILTER.pills, taskStatus: [{ value: "todo", mode: "any" }] } });
+    const listFilter = lf({ pills: { ...ALL_LIST_FILTER.pills, taskStatus: [{ value: "todo", mode: "any" }] } });
     const { rows, exemptedIds } = filterTaskListWithFocus([done, todo], sf(), listFilter, "task-done");
     expect(rows.map((r) => r.node.id)).toEqual(["task-done", "task-todo"]);
     expect(exemptedIds.has("task-done")).toBe(true);

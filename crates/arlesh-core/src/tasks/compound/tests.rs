@@ -231,13 +231,18 @@ const TRAITS: [&str; 7] = [
 
 /// What hangs directly beneath a corpus Task, as the insert that puts it there (`?1` its id, `?2`
 /// the Task's). Empty for nothing.
-const BENEATH: [&str; 4] = [
+const BENEATH: [&str; 5] = [
     "",
     "INSERT INTO expectations (id, title, parent_type, parent_id, agentic, agentic_question, status)
      VALUES (?1, 'q', 'task', ?2, 1, 1, 'pending')",
     "INSERT INTO tasks (id, title, parent_type, parent_id, status)
      VALUES (?1, 'child', 'task', ?2, 'in_progress')",
     "INSERT INTO commitments (id, title, parent_type, parent_id) VALUES (?1, 'c', 'task', ?2)",
+    // A Habit since archived: its occurrences read Archived, and the Flow still aims here.
+    "INSERT INTO flows (id, title, instance_type, parent_type, parent_id, target_type, target_id,
+                        flow_duration_n, flow_duration_kind, archived_at)
+     VALUES (?1, 'h', 'task', 'domain', '00000000-0000-7000-8000-000000000090', 'task', ?2, 1, 'week',
+             '2026-11-01T00:00:00Z')",
 ];
 
 /// Every stored status against every trait of its own and everything that can hang beneath it:

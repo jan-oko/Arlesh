@@ -674,6 +674,7 @@ export function buildTree(
       rowId: flow.id,
       kind: "flow",
       title: flow.title,
+      ...(flow.archived_on !== null ? { archived: true } : {}),
       position: flow.position,
       isPrivate: flow.is_private,
       flow: {
@@ -686,6 +687,7 @@ export function buildTree(
         windowTimeStart: flow.flow_window_time_start,
         windowTimeEnd: flow.flow_window_time_end,
         isHabit: flow.is_habit,
+        isArchived: flow.archived_on !== null,
         rootPlanKind: flow.root_plan_kind,
         rootPlanStart: flow.root_plan_start,
         rootPlanEnd: flow.root_plan_end,
