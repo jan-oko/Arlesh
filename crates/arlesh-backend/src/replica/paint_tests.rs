@@ -801,16 +801,23 @@ const NO_ROW_TO_CHANGE: &[&str] = &[
 /// Writes of something that is not a node on the board.
 const NO_NODE: &[&str] = &["apply_agent_action", "set_agent_account_locked"];
 
-/// The nodes the windows were last told are queued, once they were told.
-async fn marked(rig: &Rig) -> Vec<String> {
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    let told = rig.pendings.lock().expect("lock").last().cloned();
-    told.unwrap_or_default()
-        .nodes
-        .into_iter()
-        .filter(|node| node.until.is_none())
-        .map(|node| node.id)
-        .collect()
+/// The nodes the windows were last told are queued, waiting a while for `wanted` of them.
+async fn marked_when(rig: &Rig, wanted: impl Fn(&[String]) -> bool) -> Vec<String> {
+    let start = std::time::Instant::now();
+    loop {
+        let told = rig.pendings.lock().expect("lock").last().cloned();
+        let marked: Vec<String> = told
+            .unwrap_or_default()
+            .nodes
+            .into_iter()
+            .filter(|node| node.until.is_none())
+            .map(|node| node.id)
+            .collect();
+        if wanted(&marked) || start.elapsed() > Duration::from_secs(5) {
+            return marked;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 /// The `write` and `create` methods of the port list.
@@ -865,6 +872,8 @@ async fn every_board_write_paints_before_the_server_answers() {
     for (name, script) in table() {
         let painted = rig.published.lock().expect("lock").len();
         let rows = rig.replica_rows().await;
+        // The write before may still be settling: its marks are not this one's.
+        marked_when(&rig, |marked| marked.is_empty()).await;
         rig.gate.hold();
 
         let outcome = tokio::time::timeout(
@@ -885,7 +894,8 @@ async fn every_board_write_paints_before_the_server_answers() {
                 if !(showed && (changed || NO_ROW_TO_CHANGE.contains(&name))) {
                     failures.push(format!("{name}: published={showed} rows_changed={changed}"));
                 }
-                let marked = marked(&rig).await;
+                let marked =
+                    marked_when(&rig, |marked| marked.is_empty() == NO_NODE.contains(&name)).await;
                 if marked.is_empty() != NO_NODE.contains(&name) {
                     failures.push(format!("{name}: marked {marked:?}"));
                 }
