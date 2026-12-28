@@ -40,6 +40,7 @@ interface DrawnCase {
   unblock: boolean;
   expectations: boolean;
   reviewOption: boolean;
+  onAgentOption: boolean;
   overdueSetting: boolean;
   review: boolean;
   overdue: boolean;
@@ -91,6 +92,7 @@ function parseDrawnCase(value: unknown, index: number): DrawnCase {
     unblock: bool(filter.unblock, `${name}.filter.unblock`),
     expectations: bool(filter.expectations, `${name}.filter.expectations`),
     reviewOption: bool(filter.review, `${name}.filter.review`),
+    onAgentOption: bool(filter.onAgent, `${name}.filter.onAgent`),
     overdueSetting: bool(raw.overdueSetting, `${name}.overdueSetting`),
     review: bool(raw.review, `${name}.review`),
     overdue: bool(raw.overdue, `${name}.overdue`),
@@ -166,7 +168,8 @@ describe("list sections conformance corpus", () => {
         ...ALL_LIST_FILTER,
         preset: testCase.unblock ? "unblock"
           : testCase.expectations ? "expectations"
-            : testCase.reviewOption ? "review" : testCase.preset,
+            : testCase.reviewOption ? "review"
+              : testCase.onAgentOption ? "on_agent" : testCase.preset,
       };
       expect(showsReviewSection(shared, listFilter)).toBe(testCase.review);
       expect(showsOverdueSection(testCase.overdueSetting, shared, listFilter)).toBe(testCase.overdue);

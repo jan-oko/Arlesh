@@ -20,6 +20,7 @@ import { LIST_STATUS_PRESET_BINDINGS, type ListStatusPresetContext } from "./lis
 import { LIST_UNBLOCK_PRESET_BINDINGS, type ListUnblockPresetContext } from "./list/unblock-preset";
 import { LIST_WAITING_BINDINGS, type ListWaitingContext } from "./list/waiting";
 import { LIST_REVIEW_PRESET_BINDINGS, type ListReviewPresetContext } from "./list/review-preset";
+import { LIST_ON_AGENT_PRESET_BINDINGS, type ListOnAgentPresetContext } from "./list/on-agent-preset";
 
 export type { ListSelectionContext };
 export { SCROLL_DOWN_CODE, SCROLL_UP_CODE } from "./list/scroll";
@@ -52,6 +53,7 @@ export interface ListContext extends
   ListStatusPresetContext,
   ListUnblockPresetContext,
   ListReviewPresetContext,
+  ListOnAgentPresetContext,
   ListWaitingContext {}
 
 /** `list/expectation.ts` holds a preset and a create key beside its edits; the sheet lists them
@@ -75,6 +77,7 @@ export const LIST_BINDINGS: readonly Binding<ListContext>[] = [
   ...inGroup("groupPresets", LIST_STATUS_PRESET_BINDINGS),
   ...inGroup("groupPresets", LIST_UNBLOCK_PRESET_BINDINGS),
   ...inGroup("groupPresets", LIST_REVIEW_PRESET_BINDINGS),
+  ...inGroup("groupPresets", LIST_ON_AGENT_PRESET_BINDINGS),
   ...inGroup("groupMove", LIST_NAVIGATE_BINDINGS),
   ...inGroup("groupMove", LIST_JUMP_BINDINGS),
   ...inGroup("groupMove", LIST_SCROLL_BINDINGS),

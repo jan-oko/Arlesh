@@ -36,6 +36,7 @@ interface CorpusFilter {
   unblock?: boolean;
   expectations?: boolean;
   review?: boolean;
+  onAgent?: boolean;
   includeFlows?: boolean;
   tags?: TagFilter[];
   showInfo?: boolean;
@@ -141,6 +142,7 @@ function parseFilter(value: unknown, what: string): CorpusFilter {
     ...flag(raw.unblock, "unblock", what),
     ...flag(raw.expectations, "expectations", what),
     ...flag(raw.review, "review", what),
+    ...flag(raw.onAgent, "onAgent", what),
     ...flag(raw.includeFlows, "includeFlows", what),
     ...flag(raw.showInfo, "showInfo", what),
     ...flag(raw.showFlow, "showFlow", what),
@@ -222,7 +224,8 @@ function toListFilter(filter: CorpusFilter): ListFilterState {
   const preset: ListPreset = filter.unblock === true ? "unblock"
     : filter.expectations === true ? "expectations"
       : filter.review === true ? "review"
-        : filter.preset;
+        : filter.onAgent === true ? "on_agent"
+          : filter.preset;
   return {
     preset,
     kinds: filter.kinds ?? [...LIST_ROW_KINDS],

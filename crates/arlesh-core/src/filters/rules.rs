@@ -127,10 +127,16 @@ pub fn is_archived(node: &NodeFacts) -> bool {
     node.status_str() == "archived" || node.archived
 }
 
+/// Whether a node is an Agentic Task that reads `status`. The set the List View's Review and On
+/// Agent options list.
+pub fn reads_agentic(node: &NodeFacts, status: &str) -> bool {
+    node.kind == NodeKind::Task && node.agentic && node.status_str() == status
+}
+
 /// Whether a node is a Task that reads **Review**: an Agentic Task On Agent with a question or a
-/// review of the agent's open. The set the List View's Review option lists.
+/// review of the agent's open.
 pub fn reads_review(node: &NodeFacts) -> bool {
-    node.kind == NodeKind::Task && node.agentic && node.status_str() == "review"
+    reads_agentic(node, "review")
 }
 
 /// A Task held by someone else — a Person.
