@@ -6,10 +6,11 @@
 
 use crate::helpers;
 use arlesh_core::filters::{
-    facts::forest,
+    facts::{forest, narrow},
     list,
     model::{BoardFilter, Preset},
 };
+use arlesh_core::mindmap::rules::changes::{diff, Collection};
 use arlesh_lib::commands::flows as flow_commands;
 use arlesh_lib::commands::tasks as task_commands;
 use arlesh_lib::domains::model::{
@@ -252,4 +253,122 @@ async fn an_occurrence_under_an_archived_project_inherits_it_unless_in_progress(
         assert_eq!(archived(&load, &occurrence), !started);
         assert_eq!(archived(&load, &child), !started);
     }
+}
+
+/// How the Habit's own Flow node reads: `None` when the board gives it no reading of its own.
+fn habit_node(load: &MindmapLoad, flow: &Flow) -> Option<Archival> {
+    load.lifecycles
+        .iter()
+        .find(|entry| entry.node_type == "flow" && entry.node_id == NodeId::Stored(flow.id))
+        .map(|entry| entry.archival)
+}
+
+/// A live Project or Domain under the seeded Aspect.
+async fn container(pool: &sqlx::SqlitePool, subtype: DomainSubtype) -> RowId {
+    helpers::session_factory(pool)
+        .connect()
+        .await
+        .unwrap()
+        .domains()
+        .create(CreateDomainRequest {
+            id: None,
+            title: "Shelf".into(),
+            description: None,
+            subtype,
+            parent_id: Some(helpers::seeded(1)),
+            status: None,
+            knowledge_base_directory: None,
+        })
+        .await
+        .unwrap()
+        .id
+}
+
+async fn put(pool: &sqlx::SqlitePool, container: RowId, status: Option<ProjectStatus>) {
+    helpers::session_factory(pool)
+        .connect()
+        .await
+        .unwrap()
+        .domains()
+        .update(
+            container.into(),
+            UpdateDomainRequest {
+                status,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_habit_under_an_archived_project_or_domain_reads_archived_until_it_is_unarchived() {
+    for (subtype, parent_type) in [
+        (DomainSubtype::Project, "project"),
+        (DomainSubtype::Domain, "domain"),
+    ] {
+        let pool = helpers::test_pool().await;
+        let app = helpers::command_host(&pool);
+        let shelf = container(&pool, subtype).await;
+        let flow = weekly_habit(&app, parent_type, shelf).await;
+        let live = board(&pool).await;
+        assert_eq!(habit_node(&live, &flow), None);
+
+        put(&pool, shelf, Some(ProjectStatus::Archived)).await;
+        let shelved = board(&pool).await;
+        assert_eq!(habit_node(&shelved, &flow), Some(Archival::Archived));
+        let stored = shelved.flows.iter().find(|row| row.id == flow.id).unwrap();
+        assert_eq!(stored.archived_on, None, "nothing is written to the Habit");
+
+        let key = format!("flow-{}", flow.id);
+        let changes = diff(&live, &shelved).unwrap();
+        let lifecycles = &changes.by_collection[&Collection::Lifecycles];
+        assert!(lifecycles.set.iter().any(|(set, _)| *set == key));
+
+        put(&pool, shelf, Some(ProjectStatus::Active)).await;
+        let restored = board(&pool).await;
+        assert_eq!(habit_node(&restored, &flow), None);
+        let changes = diff(&shelved, &restored).unwrap();
+        assert!(changes.by_collection[&Collection::Lifecycles]
+            .del
+            .contains(&key));
+    }
+}
+
+#[tokio::test]
+async fn a_plain_flow_under_an_archived_project_is_left_as_it_was() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let shelf = container(&pool, DomainSubtype::Project).await;
+    let flow = flow_commands::create_flow(
+        app.state(),
+        CreateFlowRequest {
+            title: "Pack".into(),
+            instance_type: Some(InstanceType::Task),
+            parent_type: "project".into(),
+            parent_id: shelf,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    put(&pool, shelf, Some(ProjectStatus::Archived)).await;
+
+    assert_eq!(habit_node(&board(&pool).await, &flow), None);
+}
+
+#[tokio::test]
+async fn a_filtered_board_keeps_the_reading_of_a_habit_it_still_carries() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let shelf = container(&pool, DomainSubtype::Project).await;
+    let flow = weekly_habit(&app, "project", shelf).await;
+    put(&pool, shelf, Some(ProjectStatus::Archived)).await;
+
+    let mut load = board(&pool).await;
+    narrow(&mut load, &BoardFilter::preset(Preset::Plan));
+
+    assert!(load.flows.iter().any(|row| row.id == flow.id));
+    assert_eq!(habit_node(&load, &flow), Some(Archival::Archived));
 }
