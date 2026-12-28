@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./SearchModalShell.module.css";
 
@@ -16,6 +16,8 @@ interface Props {
   /** The listbox the box drives and its highlighted option, when there is one. */
   listId?: string;
   activeOptionId?: string;
+  /** The search box, for a modal that has to hand the keyboard back to it. */
+  inputRef?: Ref<HTMLInputElement>;
   children: ReactNode;
 }
 
@@ -29,7 +31,7 @@ interface Props {
  * (`dismissTopSheet`) — so the dialog itself answers an Escape aimed at it, not only the box does.
  */
 export default function SearchModalShell({
-  label, placeholder, query, onQueryChange, onKeyDown, onClose, listId, activeOptionId, children,
+  label, placeholder, query, onQueryChange, onKeyDown, onClose, listId, activeOptionId, inputRef, children,
 }: Props) {
   const { t } = useTranslation("touch");
   return (
@@ -46,6 +48,7 @@ export default function SearchModalShell({
       >
         <div className={styles.head}>
           <input
+            ref={inputRef}
             autoFocus
             type="text"
             className={styles.input}

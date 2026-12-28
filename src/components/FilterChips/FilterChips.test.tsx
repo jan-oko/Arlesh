@@ -4,10 +4,9 @@ import FilterChips from "./FilterChips";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import { useFilterDisplay } from "@/hooks/use-filter-display";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/hooks/use-filter-display");
@@ -33,8 +32,8 @@ const DISPLAY = {
 };
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
   useViewStore.setState({ view: "mindmap" });
   mockUseFilterDisplay.mockReturnValue(DISPLAY);
 });
@@ -46,13 +45,13 @@ describe("FilterChips", () => {
   });
 
   it("renders a chip for an active tag filter with its resolved name", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "any" }] } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "any" }] } });
     render(<FilterChips />);
     expect(screen.getByText("urgent")).toBeInTheDocument();
   });
 
   it("clicking the chip body cycles All → Any → Not → All", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "all" }] } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "all" }] } });
     render(<FilterChips />);
     const modes: string[] = [];
     for (let step = 0; step < 3; step += 1) {
@@ -65,7 +64,7 @@ describe("FilterChips", () => {
   it("a yes/no chip reads Not while excluding, and cycles All → Any → Not", () => {
     useViewStore.setState({ view: "list" });
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "all" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "all" }] } },
     });
     render(<FilterChips />);
     expect(screen.getByText("blocked.blocked")).toBeInTheDocument();
@@ -80,9 +79,9 @@ describe("FilterChips", () => {
 
   it("reads a Private chip as Private or Not private", () => {
     useViewStore.setState({ view: "list" });
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, private: [{ value: "private", mode: "exclude" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, private: [{ value: "private", mode: "exclude" }] } },
     });
     render(<FilterChips />);
     expect(screen.getByText("privateState.not_private")).toBeInTheDocument();
@@ -91,21 +90,21 @@ describe("FilterChips", () => {
   it("names the dimension in the chip's accessible name, with Under for the old Antecedent", () => {
     useViewStore.setState({ view: "list" });
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "project-1", mode: "all" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, antecedent: [{ value: "project-1", mode: "all" }] } },
     });
     render(<FilterChips />);
     expect(screen.getByRole("button", { name: "chipAria" })).toBeInTheDocument();
   });
 
   it("Delete on a focused chip removes it", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "all" }] } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "all" }] } });
     render(<FilterChips />);
     fireEvent.keyDown(screen.getByRole("button", { name: "chipAria" }), { key: "Delete" });
     expect(useFilterStore.getState().filter.tagFilters).toEqual([]);
   });
 
   it("clicking the embedded × removes the chip without cycling its mode", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "any" }] } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(5), mode: "any" }] } });
     render(<FilterChips />);
     fireEvent.click(screen.getByRole("button", { name: "removeTagFilter" }));
     expect(useFilterStore.getState().filter.tagFilters).toEqual([]);
@@ -113,7 +112,7 @@ describe("FilterChips", () => {
 
   it("does not render List-View-exclusive pill chips while the Mindmap is active", () => {
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "any" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, blocked: [{ value: "blocked", mode: "any" }] } },
     });
     useViewStore.setState({ view: "mindmap" });
     const { container } = render(<FilterChips />);
@@ -124,9 +123,9 @@ describe("FilterChips", () => {
     useViewStore.setState({ view: "list" });
     useListFilterStore.setState({
       filter: {
-        ...DEFAULT_LIST_FILTER,
+        ...ALL_LIST_FILTER,
         pills: {
-          ...DEFAULT_LIST_FILTER.pills,
+          ...ALL_LIST_FILTER.pills,
           antecedent: [{ value: "project-1", mode: "any" }],
           blocked: [{ value: "blocked", mode: "exclude" }],
         },
@@ -140,7 +139,7 @@ describe("FilterChips", () => {
   it("removing a pill-filter chip calls removePill for the right dimension/value", () => {
     useViewStore.setState({ view: "list" });
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, taskStatus: [{ value: "todo", mode: "any" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, taskStatus: [{ value: "todo", mode: "any" }] } },
     });
     render(<FilterChips />);
     fireEvent.click(screen.getByRole("button", { name: "removeTagFilter" }));
