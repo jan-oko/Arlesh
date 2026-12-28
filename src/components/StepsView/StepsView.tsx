@@ -11,8 +11,6 @@ import { useFocusExemption } from "@/hooks/use-focus-exemption";
 import { useFoldReading } from "@/hooks/use-fold-reading";
 import { useIsInputCaptured } from "@/hooks/use-input-capture";
 import { useStatusCycle } from "@/hooks/use-status-cycle";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useSubtreeNav } from "@/hooks/use-subtree-nav";
 import { useTaskAgentic } from "@/hooks/use-task-agentic";
 import { useTaskAsynchronous } from "@/hooks/use-task-asynchronous";
@@ -53,7 +51,7 @@ import DeleteConfirmModal from "@/components/DeleteConfirmModal/DeleteConfirmMod
 import NodeCreateModals from "@/components/NodeCreateModals/NodeCreateModals";
 import NodeEditorModals from "@/components/NodeEditorModals/NodeEditorModals";
 import { useOpenAsyncTemplate } from "@/hooks/use-open-async-template";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import UnfinishedChildrenModal from "@/components/UnfinishedChildrenModal/UnfinishedChildrenModal";
 import StepCard from "./StepCard";
 import StepCreateMenu from "./StepCreateMenu";
@@ -129,7 +127,6 @@ export default function StepsView() {
   const setZoom = useViewStore((s) => s.setStepsZoom);
 
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const pendingToast = useMindmapStore((s) => s.pendingToast);
   const showToast = useMindmapStore((s) => s.showToast);
@@ -138,9 +135,6 @@ export default function StepsView() {
 
   // Publishes the tab's subtree descriptor for the top bar; the exits are global bindings.
   const { subtreeRootId } = useSubtreeNav(tree);
-  // Ctrl+O offers archived nodes only when Settings says to (see `useSearchableNodes`).
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
 
   const [selection, setSelection] = useState<StepSelection>(null);
   const [page, setPage] = useState(0);
@@ -679,14 +673,12 @@ export default function StepsView() {
         </div>
       )}
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); setSelection(null); setPage(0); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); setSelection(null); setPage(0); }}
+      />
 
       <NodeEditorModals tree={tree} editor={nodeEditor} />
       <NodeCreateModals

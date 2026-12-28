@@ -16,6 +16,7 @@ import StatusStepButton from "@/components/StatusStepButton/StatusStepButton";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import StepCardFields from "./StepCardFields";
+import NodePath from "@/components/NodePath/NodePath";
 import styles from "./StepCard.module.css";
 
 const ICON_R = 9;
@@ -40,7 +41,10 @@ interface Props {
   counts: StepChildCounts | null;
   onSelect: () => void;
   onDescend: () => void;
-  onOpenEditor: () => void;
+  /** Absent, the card draws no editor button: the node has no editor. */
+  onOpenEditor?: (() => void) | undefined;
+  /** The ancestors' titles, outermost first — for a card shown away from its Step. */
+  path?: readonly string[] | undefined;
   /** Whether the title is open for naming — a card just created, as on the other views. */
   isEditingTitle: boolean;
   onCommitTitle: (title: string) => void;
@@ -72,7 +76,7 @@ interface Props {
  */
 export default function StepCard({
   node, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, counts, onSelect, onDescend, onOpenEditor,
-  isEditingTitle, onCommitTitle, onCancelTitleEdit,
+  isEditingTitle, onCommitTitle, onCancelTitleEdit, path = [],
 }: Props) {
   const { t } = useTranslation(["stepsView", "nodeKinds", "listView"]);
   // The title input holds the keyboard while it is open, as the List View's and the Mindmap's do.
@@ -176,6 +180,7 @@ export default function StepCard({
         )}
       </span>
 
+      <NodePath titles={path} className={styles.path} />
       {/* The kind in words only where the glyph cannot say it. */}
       {cardWritesKind(node.kind) && <span className={styles.kind}>{t(`nodeKinds:${node.kind}`)}</span>}
       <TaskRowBadges node={node} indicators={indicators} />
@@ -202,16 +207,18 @@ export default function StepCard({
               : t("stepsView:childCount", { matching: counts.matching, total: counts.total })}
           </span>
         )}
-        <button
-          type="button"
-          className={styles.editBtn}
-        data-gesture-skip=""
-          title={t("stepsView:openEditor")}
-          aria-label={t("stepsView:openEditor")}
-          onClick={(event) => { event.stopPropagation(); onOpenEditor(); }}
-        >
-          {"✎"}
-        </button>
+        {onOpenEditor !== undefined && (
+          <button
+            type="button"
+            className={styles.editBtn}
+          data-gesture-skip=""
+            title={t("stepsView:openEditor")}
+            aria-label={t("stepsView:openEditor")}
+            onClick={(event) => { event.stopPropagation(); onOpenEditor(); }}
+          >
+            {"✎"}
+          </button>
+        )}
       </span>
     </div>
   );

@@ -102,6 +102,11 @@
   outline: none;
 }
 
+.path {
+  color: var(--card-text-muted);
+  font-size: var(--text-sm);
+}
+
 .kind {
   color: var(--card-text-muted);
   font-size: var(--text-sm);
