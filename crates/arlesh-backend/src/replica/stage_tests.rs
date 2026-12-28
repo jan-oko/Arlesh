@@ -4,9 +4,13 @@
 use std::time::Duration;
 
 use arlesh_core::{
-    mindmap::publisher::Stall,
+    flows::model::{CreateFlowItemRequest, CreateFlowRequest},
+    mindmap::publisher::{Publication, Stall},
     nodes::id::NodeId,
-    tasks::model::{CreateExpectationRequest, Status, Task, TaskStatus, UpdateTaskRequest},
+    tasks::{
+        model::{CreateExpectationRequest, Status, Task, TaskStatus, UpdateTaskRequest},
+        rules::gestures::VerdictPress,
+    },
 };
 use serde_json::{json, Value};
 
@@ -14,7 +18,10 @@ use super::{
     paint::ItemPaint,
     tests::{first_project, session, task, Rig},
 };
-use crate::{expectations::WaitsPort, gestures::GesturesPort, tasks::TasksPort};
+use crate::{
+    expectations::WaitsPort, flows::FlowsPort, gestures::GesturesPort, tasks::TasksPort,
+    undo::UndoPort,
+};
 use arlesh_core::tasks::rules::gestures::StatusStep;
 
 /// A rig that only settles on the event for a write, holding the scripted board and one new Task.
@@ -292,5 +299,179 @@ async fn a_task_with_a_wait_beneath_is_painted() {
         Some(ordinary("in_progress"))
     );
     stall(&rig, false, false).await;
+    rig.gate.release();
+}
+
+/// A rig holding a daily Habit with one Commitment item and one Task item, and the ids of today's
+/// occurrences of the two.
+async fn rig_with_habit() -> (Rig, NodeId, NodeId) {
+    let (rig, _) = rig_with_task().await;
+    let project = first_project(&rig).await;
+    let flow = rig
+        .replica
+        .create_flow(CreateFlowRequest {
+            title: "Nights".into(),
+            parent_type: "domain".into(),
+            parent_id: project,
+            ..Default::default()
+        })
+        .await
+        .expect("a flow")
+        .id;
+    let item = |title: &str| CreateFlowItemRequest {
+        flow_id: flow,
+        title: title.into(),
+        parent_type: "flow".into(),
+        parent_id: flow,
+        ..Default::default()
+    };
+    rig.replica
+        .create_flow_commitment(item("Asleep by midnight"))
+        .await
+        .expect("a Commitment item");
+    rig.replica
+        .create_flow_task(item("Lights off"))
+        .await
+        .expect("a Task item");
+    let today = arlesh_core::clock::now().date();
+    let recurrence = serde_json::from_value(json!({
+        "start_scope_id": {"kind": "day", "date": today},
+        "gap_n": 1, "gap_kind": "day", "clock": "interval"
+    }))
+    .expect("a recurrence");
+    rig.replica
+        .set_flow_recurrence(flow, recurrence)
+        .await
+        .expect("a Habit");
+    rig.converge().await;
+    quiet(&rig).await;
+    let board = board(&rig).await;
+    let commitment = board
+        .load
+        .commitments
+        .iter()
+        .find(|node| node.title == "Asleep by midnight" && node.id.stored().is_none())
+        .expect("the Commitment's occurrence")
+        .id
+        .clone();
+    let task = board
+        .load
+        .tasks
+        .iter()
+        .find(|node| node.title == "Lights off" && node.id.stored().is_none())
+        .expect("the Task's occurrence")
+        .id
+        .clone();
+    (rig, commitment, task)
+}
+
+async fn board(rig: &Rig) -> std::sync::Arc<Publication> {
+    let publication = rig.local().await.publisher().latest();
+    publication.expect("a published board")
+}
+
+/// The fields the board serves for the Commitment or Task `id`.
+async fn served(rig: &Rig, id: &NodeId) -> Value {
+    let load = &board(rig).await.load;
+    let commitment = load.commitments.iter().find(|node| &node.id == id);
+    let task = load.tasks.iter().find(|node| &node.id == id);
+    match (commitment, task) {
+        (Some(node), _) => serde_json::to_value(node),
+        (None, Some(node)) => serde_json::to_value(node),
+        (None, None) => panic!("{id} is not on the board"),
+    }
+    .expect("a node")
+}
+
+async fn overlays(rig: &Rig, table: &str) -> usize {
+    let rows = rig.replica_rows().await;
+    rows.iter().filter(|row| row.table == table).count()
+}
+
+/// The one node the press after the first `before` items painted, once its board is published: what
+/// was painted must be what that board serves.
+async fn painted_as_served(
+    rig: &Rig,
+    id: &NodeId,
+    before: usize,
+) -> serde_json::Map<String, Value> {
+    let now = items(rig);
+    assert_eq!(now.len(), before + 1, "the press shows its node at once");
+    let node = now[before].items[0].clone();
+    assert_eq!(node.id, id.to_string());
+    quiet(rig).await;
+    let board = served(rig, id).await;
+    for (name, value) in &node.fields {
+        assert_eq!(&board[name], value, "{name} as the board serves it");
+    }
+    node.fields
+}
+
+async fn cycle(rig: &Rig, id: &NodeId) {
+    rig.replica
+        .press_commitment_verdict(id.clone(), VerdictPress::Cycle)
+        .await
+        .expect("a press");
+}
+
+#[tokio::test]
+async fn every_press_of_the_verdict_cycle_shows_at_once_even_the_one_that_clears_it() {
+    let (rig, commitment, _) = rig_with_habit().await;
+    rig.gate.hold();
+
+    for verdict in ["kept", "broken", "unresolved"] {
+        let before = items(&rig).len();
+        cycle(&rig, &commitment).await;
+        let fields = painted_as_served(&rig, &commitment, before).await;
+        assert_eq!(
+            fields.keys().collect::<Vec<_>>(),
+            vec!["verdict"],
+            "no key of the overlay is painted as a field"
+        );
+        assert_eq!(fields["verdict"], json!(verdict));
+    }
+
+    assert_eq!(overlays(&rig, "commitment_overlays").await, 0);
+    rig.gate.release();
+    rig.converge().await;
+    quiet(&rig).await;
+    assert_eq!(
+        served(&rig, &commitment).await["verdict"],
+        json!("unresolved")
+    );
+}
+
+#[tokio::test]
+async fn a_task_occurrence_put_back_to_do_shows_the_status_the_board_will() {
+    let (rig, _, task) = rig_with_habit().await;
+    rig.gate.hold();
+
+    for status in ["in_progress", "done", "todo"] {
+        let before = items(&rig).len();
+        step(&rig, &task).await;
+        let fields = painted_as_served(&rig, &task, before).await;
+        assert_eq!(fields["status"], ordinary(status));
+        assert!(!fields.contains_key("origin"), "an overlay's key");
+    }
+
+    assert_eq!(overlays(&rig, "task_overlays").await, 0);
+    rig.gate.release();
+}
+
+#[tokio::test]
+async fn undoing_an_unsent_clear_shows_the_verdict_again_and_paints_nothing() {
+    let (rig, commitment, _) = rig_with_habit().await;
+    rig.gate.hold();
+    for _ in 0..3 {
+        cycle(&rig, &commitment).await;
+        quiet(&rig).await;
+    }
+    let before = items(&rig).len();
+
+    rig.replica.undo().await.expect("an undo");
+    quiet(&rig).await;
+
+    assert_eq!(items(&rig).len(), before);
+    assert_eq!(served(&rig, &commitment).await["verdict"], json!("broken"));
     rig.gate.release();
 }
