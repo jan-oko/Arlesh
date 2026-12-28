@@ -191,6 +191,31 @@ describe("a run of passed Habit iterations on a Step", () => {
   });
 });
 
+describe("several Habits under one host", () => {
+  const OTHER = storedRowId(8);
+  const THIRD = storedRowId(11);
+
+  /** Another Habit's copy of an iteration: a commitment one, `archived` when its Habit is. */
+  function otherHabit(node: MindmapNode, flowId: string, archived: boolean): MindmapNode {
+    const meta = node.habitIteration!;
+    return {
+      ...node, id: `habit-${flowId}-${meta.index}-virtual`, kind: "commitment", archived,
+      habitIteration: { ...meta, flowId },
+    };
+  }
+
+  it("folds each Habit into its own card, an archived one included", () => {
+    // As the board loads them: ordered by position, which is each Habit's own iteration index.
+    const interleaved = DATES.slice(0, 3).flatMap((date, index) => {
+      const own = iteration(date, index);
+      return [own, otherHabit(own, OTHER, true), otherHabit(own, THIRD, true)];
+    });
+    mockTree(hostWith(interleaved));
+    render(<StepsView />);
+    expect(cardIds()).toEqual([`goal-${storedRowId(5)}`, RUN, habitRunId(OTHER), habitRunId(THIRD), `task-${storedRowId(9)}`]);
+  });
+});
+
 describe("descending into a folded run", () => {
   beforeEach(() => {
     mockTree(hostWith(DATES.map((date, index) => iteration(date, index))));

@@ -1,14 +1,14 @@
 //! Folding a Habit's passed iterations into one node, and that node into scope levels.
 //!
-//! A Habit leaves one node per iteration, and they never stop arriving. Every run of `threshold` or
-//! more consecutive passed iterations of one Habit folds into a single **run** group, which opens
+//! A Habit leaves one node per iteration, and they never stop arriving. A Habit with `threshold` or
+//! more passed iterations under one node has them folded into a single **run** group, which opens
 //! into **scope levels**: a level is inserted for a scope kind coarser than the iterations' own
 //! only where the run spans more than one of that unit. Five days in one week are five days and no
 //! week level; three weeks in one month get a week level and no month level.
 //!
 //! - **What folds** — every iteration whose window has passed, Done, Lapsed and Missed alike. The
 //!   iteration still open never folds, and neither does **owed** work (Window + Owed, its window
-//!   passed with its work still open), which rides with its run but is drawn right after it
+//!   passed with its work still open), which is drawn right after its Habit's run
 //!   (ruled by the user, 2026-10-01).
 //! - **Year keys off the Season**: a Winter straddling New Year is one season, grouped under the year
 //!   its first day falls in, so a year level never appears without the season level beneath it.
@@ -175,8 +175,8 @@ pub enum Folded<T> {
     Group(Group<T>),
 }
 
-/// The run's tree id. Passed iterations are a prefix of a Habit's, so one Habit has one run, and an
-/// id that survives the run growing keeps an expansion expanded.
+/// The run's tree id. All of a Habit's passed iterations under a node fold together, so it has one
+/// run there, and an id that survives the run growing keeps an expansion expanded.
 pub fn run_id(flow_id: RowId) -> String {
     format!("habitrun-{flow_id}-virtual")
 }
@@ -243,58 +243,76 @@ fn level_children<T: Clone>(entries: &[(T, Iteration)], levels: &[Level]) -> Vec
         .collect()
 }
 
-/// Folds one node's children: every run of `threshold` or more consecutive passed iterations of one
-/// Habit becomes a run group, with owed work drawn right after it; a shorter run stands as it was.
-pub fn fold<T: Clone>(children: Vec<Child<T>>, threshold: usize) -> Vec<Folded<T>> {
-    let mut folded = Vec::new();
-    let mut run: Vec<(T, Iteration)> = Vec::new();
-    let flush = |run: &mut Vec<(T, Iteration)>, folded: &mut Vec<Folded<T>>| {
-        let folding: Vec<(T, Iteration)> = run.iter().filter(|(_, it)| !it.owed).cloned().collect();
-        let groups = if folding.len() >= threshold {
-            let metas: Vec<Iteration> = folding.iter().map(|(_, it)| it.clone()).collect();
-            let levels = levels_for_run(&metas);
-            folding.first().and_then(|(_, first)| {
-                group(
-                    None,
-                    run_id(first.flow_id),
-                    &folding,
-                    level_children(&folding, &levels),
-                )
-            })
-        } else {
-            None
-        };
-        match groups {
-            Some(run_group) => {
-                folded.push(run_group);
-                folded.extend(
-                    run.drain(..)
-                        .filter(|(_, it)| it.owed)
-                        .map(|(node, _)| Folded::Node(node)),
-                );
-            }
-            None => folded.extend(run.drain(..).map(|(node, _)| Folded::Node(node))),
-        }
-    };
+/// One place among a node's drawn children, before folding: a node that is not an iteration, or
+/// all of one Habit's iterations, standing where the first of them stood.
+enum Slot<T> {
+    Other(T),
+    Habit(Vec<(T, Iteration)>),
+}
+
+/// Gathers each Habit's iterations across a node's children. They are interleaved there when Habits
+/// share a parent, since each numbers its iterations from 0 and that number is its sibling position.
+fn slots<T>(children: Vec<Child<T>>) -> Vec<Slot<T>> {
+    let mut slots: Vec<Slot<T>> = Vec::new();
     for child in children {
-        match child {
-            Child::Iteration(node, it) if it.passed => {
-                if run
-                    .first()
-                    .is_some_and(|(_, first)| first.flow_id != it.flow_id)
-                {
-                    flush(&mut run, &mut folded);
-                }
-                run.push((node, it));
+        let (node, it) = match child {
+            Child::Other(node) => {
+                slots.push(Slot::Other(node));
+                continue;
             }
-            Child::Iteration(node, _) | Child::Other(node) => {
-                flush(&mut run, &mut folded);
-                folded.push(Folded::Node(node));
+            Child::Iteration(node, it) => (node, it),
+        };
+        let habit = slots.iter_mut().find_map(|slot| match slot {
+            Slot::Habit(entries) if entries.iter().any(|(_, e)| e.flow_id == it.flow_id) => {
+                Some(entries)
             }
+            _ => None,
+        });
+        match habit {
+            Some(entries) => entries.push((node, it)),
+            None => slots.push(Slot::Habit(vec![(node, it)])),
         }
     }
-    flush(&mut run, &mut folded);
-    folded
+    slots
+}
+
+/// How one Habit's iterations are drawn: the run group, then whatever it does not stand for.
+fn fold_habit<T: Clone>(entries: Vec<(T, Iteration)>, threshold: usize) -> Vec<Folded<T>> {
+    let folds = |it: &Iteration| it.passed && !it.owed;
+    let folding: Vec<(T, Iteration)> = entries
+        .iter()
+        .filter(|(_, it)| folds(it))
+        .cloned()
+        .collect();
+    let run_group = if folding.len() >= threshold {
+        let metas: Vec<Iteration> = folding.iter().map(|(_, it)| it.clone()).collect();
+        let children = level_children(&folding, &levels_for_run(&metas));
+        folding
+            .first()
+            .and_then(|(_, first)| group(None, run_id(first.flow_id), &folding, children))
+    } else {
+        None
+    };
+    let grouped = run_group.is_some();
+    let beside = entries
+        .into_iter()
+        .filter(|(_, it)| !(grouped && folds(it)))
+        .map(|(node, _)| Folded::Node(node));
+    run_group.into_iter().chain(beside).collect()
+}
+
+/// Folds one node's children: each Habit with `threshold` or more passed iterations among them gets
+/// one run group, with its open and owed iterations drawn right after it; a Habit with fewer stands
+/// as its iterations. Each Habit is drawn where its first iteration stood; other nodes keep their
+/// order.
+pub fn fold<T: Clone>(children: Vec<Child<T>>, threshold: usize) -> Vec<Folded<T>> {
+    slots(children)
+        .into_iter()
+        .flat_map(|slot| match slot {
+            Slot::Other(node) => vec![Folded::Node(node)],
+            Slot::Habit(entries) => fold_habit(entries, threshold),
+        })
+        .collect()
 }
 
 #[cfg(test)]
