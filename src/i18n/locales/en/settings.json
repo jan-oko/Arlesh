@@ -14,7 +14,12 @@
     "zen": "Zen",
     "server": "Server",
     "devices": "Devices",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "about": "About"
+  },
+  "about": {
+    "logoAlt": "Arlesh logo",
+    "version": "Version {{version}}"
   },
   "planCandidates": "Candidates pane",
   "planPlanned": "Planned pane",
