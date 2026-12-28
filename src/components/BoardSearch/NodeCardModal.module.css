@@ -17,7 +17,14 @@
   max-height: 100%;
   border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
-  outline: none;
+}
+
+/* The app's focus ring. On plain :focus, as the card's focus is given by the program and engines
+   disagree about whether that is :focus-visible. No offset: the ring has to stand against the card,
+   not against the two dims behind it. */
+.modal:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
 }
 
 /* A Steps card, sized by its content rather than by a grid: nothing is cut off. */
