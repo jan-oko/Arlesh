@@ -200,7 +200,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Archival and Backlog",
-        is: "Live, Backlog, Frozen or Archived. Set by hand (a Goal or Project's status, a Domain's archive; a Task's stored Archival, Live, Backlog or Archived; a Commitment's or wait's own archive), inherited (everything beneath a Task or Commitment archived by hand), or derived: a settled window archives, and so does a released wait whose window has passed. Delegation is not archival: it has its own pill.",
+        is: "Live, Backlog, Frozen or Archived. Set by hand (a Goal or Project's status, a Domain's archive; a Task's stored Archival, Live, Backlog or Archived; a Commitment's or wait's own archive), inherited (everything beneath a Task or Commitment archived by hand, or an archived Project or Domain, except work In Progress or Doing and what lies beneath it), or derived: a settled window archives, and so does a released wait whose window has passed. Delegation is not archival: it has its own pill.",
         why: "\"Set aside\" and \"finished\" are different questions; a backlogged Task keeps its real status. Putting a branch away is one write, and taking it back restores it exactly.",
         without: "Statuses multiply (\"done-ish\", \"paused-forever\"), every filter has to know them all, and archiving a project means archiving every step in it.",
         lives: "tasks/rules/lifecycle.rs · tasks/rules/archival.rs · filters/facts.rs",
