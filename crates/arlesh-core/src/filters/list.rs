@@ -61,11 +61,20 @@ impl<'a> Row<'a> {
         })
     }
 
+    /// Whether the row, or a branch above it, is put away (see [`rules::puts_away_below`]).
+    fn is_put_away(&self, filter: &BoardFilter) -> bool {
+        self.ancestors
+            .iter()
+            .chain(std::iter::once(self.node))
+            .fold(false, |above, node| {
+                rules::puts_away_below(node, above, filter)
+            })
+    }
+
     /// Whether any ancestor gates the whole subtree beneath it under this filter.
     fn has_gating_ancestor(&self, filter: &BoardFilter) -> bool {
         self.ancestors.iter().any(|ancestor| {
-            rules::is_excluded_archived(ancestor, filter)
-                || rules::is_shelved_container(ancestor, filter)
+            rules::is_shelved_container(ancestor, filter)
                 || rules::is_hidden_backlog(ancestor, filter)
                 || rules::is_unopened_occurrence(ancestor, filter)
                 || rules::is_unopened_wait(ancestor, filter)
@@ -93,14 +102,17 @@ pub fn passes_row(row: Row<'_>, filter: &BoardFilter) -> bool {
     } else {
         Cow::Borrowed(filter)
     };
-    if rules::type_hard_hidden(row.node, &effective) {
+    if rules::type_hard_hidden(row.node, &effective) || row.is_put_away(&effective) {
         return false;
     }
     if !filter.private_mode && row.has_private_ancestor() {
         return false;
     }
     if filter.unblock {
-        if !rules::is_blocked(row.node) {
+        let live = !rules::is_archived(row.node);
+        if !rules::is_blocked(row.node)
+            || !rules::with_archived_override(row.node, &effective, live)
+        {
             return false;
         }
     } else if reads_review {
@@ -193,7 +205,7 @@ pub fn passes_commitment_row(row: Row<'_>, filter: &BoardFilter) -> bool {
     if !filter.kinds.contains(&RowKind::Commitment) {
         return false;
     }
-    if rules::type_hard_hidden(row.node, filter) {
+    if rules::type_hard_hidden(row.node, filter) || row.is_put_away(filter) {
         return false;
     }
     if !filter.private_mode && row.has_private_ancestor() {
@@ -236,6 +248,7 @@ pub fn passes_expectation_row(row: Row<'_>, filter: &BoardFilter) -> bool {
     if filter.expectations {
         let neutral = unblock_filter(filter);
         return !rules::type_hard_hidden(row.node, &neutral)
+            && !row.is_put_away(&neutral)
             && (filter.private_mode || !row.has_private_ancestor())
             && rules::is_live_expectation(row.node)
             && rules::passes_tags(row.node, filter)
@@ -245,7 +258,7 @@ pub fn passes_expectation_row(row: Row<'_>, filter: &BoardFilter) -> bool {
     if !filter.kinds.contains(&RowKind::Expectation) {
         return false;
     }
-    if rules::type_hard_hidden(row.node, filter) {
+    if rules::type_hard_hidden(row.node, filter) || row.is_put_away(filter) {
         return false;
     }
     if !filter.private_mode && row.has_private_ancestor() {

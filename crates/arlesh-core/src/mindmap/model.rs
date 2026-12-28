@@ -236,10 +236,12 @@ fn is_zero(count: &usize) -> bool {
 )]
 pub struct AgentActivity {
     /// Agentic Tasks that read Review: On Agent, with the agent's question open for the user.
+    /// Archived Tasks are left out.
     pub review: usize,
     /// Pending, live agentic waits on something other than the user — CI, say.
     pub waits: usize,
-    /// Agentic Tasks an agent holds, with nothing asked of the user: On Agent.
+    /// Agentic Tasks an agent holds, with nothing asked of the user: On Agent. Archived Tasks are
+    /// left out.
     pub on_agent: usize,
     /// Open questions and reviews on the whole board with a staged answer: what one Send sends.
     #[serde(default, skip_serializing_if = "is_zero")]

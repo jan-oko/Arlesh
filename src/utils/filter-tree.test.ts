@@ -512,10 +512,11 @@ describe("filterTree — a status-less container inherits its nearest status-bea
 });
 
 describe("filterTree — a Frozen/Archived Project shelves its whole subtree", () => {
+  // What an archived Project holds arrives from the backend reading archived, work in progress aside.
   const shelved = (status: string) =>
     n("root", "domain", {}, [
       n("project-shelved", "project", { status }, [
-        n("domain-1", "domain", {}, [n("task-todo", "task", { status: "todo" })]),
+        n("domain-1", "domain", {}, [n("task-todo", "task", { status: "todo", archived: status === "archived" })]),
       ]),
     ]);
 
@@ -532,6 +533,21 @@ describe("filterTree — a Frozen/Archived Project shelves its whole subtree", (
 
   it("hides an archived project and its unresolved work in Plan", () => {
     expect(ids(filterTree(shelved("archived"), f({ statusMode: "plan" })))).not.toContain("task-todo");
+  });
+
+  it("keeps work in progress under an archived project, whatever the pill's Exclude says", () => {
+    const t = n("root", "domain", {}, [
+      n("project-shelved", "project", { status: "archived" }, [
+        n("task-working", "task", { status: "in_progress" }, [n("info-1", "info")]),
+        n("task-todo", "task", { status: "todo", archived: true }),
+      ]),
+    ]);
+    for (const filter of [f({ statusMode: "plan" }), f({ statusMode: "all", archivedMode: "exclude" })]) {
+      const kept = ids(filterTree(t, filter));
+      expect(kept).toContain("task-working");
+      expect(kept).toContain("project-shelved");
+      expect(kept).not.toContain("task-todo");
+    }
   });
 
   it("still shows an achieved project holding unresolved work (achieved is deliberately softer)", () => {
