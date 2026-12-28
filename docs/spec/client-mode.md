@@ -447,6 +447,11 @@ which covers the derived board.
 `Last-Event-ID` is sent the ones it missed; if they are gone, or the epoch changed, it is sent one
 `reload` event. So a dropped connection costs the events, not the board.
 
+**A follower that fails.** The task reading the stream is supervised. If it ends other than by
+being stopped (a panic included), it is logged and started again, waiting 1 second and doubling up
+to 30, and it announces a `reload` first, because the event it was passing on may be lost. Only one
+such task reads the stream at a time, and a deliberate stop (a suspend) is not restarted.
+
 A response over 1 KB is gzipped (the client asks for it, reqwest's `gzip`); the event streams are
 not.
 

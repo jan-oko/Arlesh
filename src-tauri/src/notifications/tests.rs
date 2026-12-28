@@ -244,3 +244,61 @@ fn an_event_from_a_host_that_names_no_origin_still_notifies() {
 
     assert_eq!(recorder.calls.load(Ordering::Relaxed), 1);
 }
+
+/// A deliverer that blocks on a runtime of its own, as `notify-rust` does on Linux: showing from
+/// a thread that drives async tasks panics. A notice titled `fail` panics wherever it is shown.
+struct Blocking(std::sync::mpsc::Sender<String>);
+
+impl Deliver for Blocking {
+    fn show(&self, notice: &Notice) {
+        assert_ne!(notice.text, "fail", "this notice cannot be shown");
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(async {});
+        let _ = self.0.send(notice.text.clone());
+    }
+}
+
+fn own_thread() -> (OwnThread, std::sync::mpsc::Receiver<String>) {
+    let (sender, shown) = std::sync::mpsc::channel();
+    (OwnThread::spawn(Blocking(sender)).unwrap(), shown)
+}
+
+fn next(shown: &std::sync::mpsc::Receiver<String>) -> String {
+    shown
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("a notice was shown")
+}
+
+fn said(text: &str) -> Notice {
+    Notice {
+        text: text.to_owned(),
+        ..notice(Channel::AgentQuestion, None)
+    }
+}
+
+#[tokio::test]
+async fn a_notice_raised_on_the_async_runtime_is_shown_without_a_panic() {
+    let (deliver, shown) = own_thread();
+    let service = Notifications::new(&app_dir("async"), Arc::new(deliver));
+    service.load(&board(&format!("[{}]", task_json(1, "Fix it")), "{}"));
+
+    service.on_change(&question_event(2, 1));
+
+    assert_eq!(next(&shown), "An agent is waiting for your answer: Fix it");
+}
+
+#[tokio::test]
+async fn notices_keep_their_order_and_one_that_cannot_be_shown_stops_none() {
+    let (deliver, shown) = own_thread();
+
+    for text in ["first", "fail", "second", "third"] {
+        deliver.show(&said(text));
+    }
+
+    assert_eq!(
+        [next(&shown), next(&shown), next(&shown)],
+        ["first", "second", "third"]
+    );
+}
