@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import BoardSearch from "./BoardSearch";
-import { stepTaskStatus, toggleTaskAgentic } from "@/api/node-gestures";
+import { pressCommitmentVerdict, stepTaskStatus, toggleTaskAgentic } from "@/api/node-gestures";
 import { updateTask } from "@/api/tasks";
 import { redo, undo } from "@/api/gesture";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useInputCaptureStore } from "@/stores/use-input-capture-store";
-import { usePendingWritesStore } from "@/stores/use-pending-writes-store";
 import { fixtureRowId } from "@/test/node-fixture";
-import { patchedFields } from "@/test/lane-helpers";
 import { storedRowId } from "@/test/stored-id";
 import { ordinary } from "@/utils/status-mapping";
 import type { MindmapNode } from "@/utils/tree-layout";
@@ -40,6 +38,12 @@ const TASK = `task-${storedRowId(5)}`;
 const ASPECT = `aspect-${storedRowId(1)}`;
 const PROJECT = `project-${storedRowId(2)}`;
 const COMMITMENT = `commitment-${storedRowId(7)}`;
+
+/** Every status or verdict write asked of the backend, in the order of the two commands. */
+const written = () => [
+  ...vi.mocked(stepTaskStatus).mock.calls.map(([, step]) => step),
+  ...vi.mocked(pressCommitmentVerdict).mock.calls.map(([, verdict]) => verdict),
+];
 
 function node(id: string, extra: Partial<MindmapNode>): MindmapNode {
   return { id, ...fixtureRowId(id), kind: "task", title: id, position: 0, tagIds: [], children: [], ...extra };
@@ -86,8 +90,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(stepTaskStatus).mockReturnValue(new Promise(() => undefined));
   vi.mocked(updateTask).mockReturnValue(new Promise(() => undefined));
-  usePendingWritesStore.getState().reset();
-  usePendingWritesStore.getState().reportBoard({ read: 0, epoch: null, seq: null, revision: null, at: 0 });
   useMindmapStore.setState({ pendingToast: null, searchOpen: false });
 });
 
@@ -95,7 +97,7 @@ describe("Alt+Enter in the node search", () => {
   it("cycles the Task as Enter does, keeps the search open, and shows its card once it has changed", () => {
     const view = open(board(), "write");
     altEnter();
-    expect(patchedFields()).toEqual([{ status: "in_progress", taskStatus: ordinary("in_progress") }]);
+    expect(written()).toEqual(["advance"]);
     expect(updateTask).not.toHaveBeenCalled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     view.rerender(element(board({ status: "in_progress", taskStatus: ordinary("in_progress") })));
@@ -113,28 +115,33 @@ describe("Alt+Enter in the node search", () => {
     vi.useRealTimers();
   });
 
-  it.each([
-    ["a blocked Task", { blockReasons: ["x"] }, "stepsView:refusedBlocked"],
-    ["a Compound Task", { compound: true }, "warnings:compoundStatusRefused"],
-  ])("refuses %s with a toast, writing nothing and showing no card", (_name, extra, message) => {
-    open(board(extra), "write");
+  it("refuses a blocked Task with a toast, writing nothing and showing no card", () => {
+    open(board({ blockReasons: ["x"] }), "write");
     altEnter();
-    expect(toast()).toBe(message);
-    expect(patchedFields()).toEqual([]);
+    expect(toast()).toBe("stepsView:refusedBlocked");
+    expect(written()).toEqual([]);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("says what the backend refused, and shows no card", async () => {
+    vi.mocked(stepTaskStatus).mockResolvedValue({ outcome: "refused", reason: "compound" });
+    open(board({ compound: true }), "write");
+    altEnter();
+    await waitFor(() => expect(toast()).toBe("warnings:compoundStatusRefused"));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("cycles a Commitment's verdict", () => {
     open(board(), "walk");
     altEnter();
-    expect(patchedFields()).toEqual([{ verdict: "kept" }]);
+    expect(written()).toEqual(["cycle"]);
   });
 
   it("says so on a kind Enter does nothing to", () => {
     open(board(), "arlesh project");
     altEnter();
     expect(toast()).toBe("warnings:searchNothingToCycle");
-    expect(patchedFields()).toEqual([]);
+    expect(written()).toEqual([]);
   });
 });
 
@@ -186,7 +193,7 @@ describe("Alt+S in the node search", () => {
     const view = open(board(), "write");
     altS();
     fireEvent.click(within(card() as HTMLElement).getByRole("button", { name: "listView:cycleStatus" }));
-    expect(patchedFields()).toEqual([{ status: "in_progress", taskStatus: ordinary("in_progress") }]);
+    expect(written()).toEqual(["advance"]);
     view.rerender(element(board({ title: "Renamed", status: "todo", taskStatus: ordinary("todo") })));
     expect(within(card() as HTMLElement).getByText("Renamed")).toBeInTheDocument();
   });
@@ -213,7 +220,7 @@ describe("Alt+S in the node search", () => {
     altS();
     press("KeyE");
     press("Enter");
-    expect(patchedFields()).toEqual([]);
+    expect(written()).toEqual([]);
     fireEvent.keyDown(screen.getByDisplayValue("Write mock"), { key: "Escape", code: "Escape" });
     expect(screen.queryByDisplayValue("Write mock")).not.toBeInTheDocument();
     expect(card()).toHaveFocus();
@@ -223,7 +230,7 @@ describe("Alt+S in the node search", () => {
     const view = open(board(), "write");
     altEnter();
     altS();
-    usePendingWritesStore.getState().reset();
+    vi.mocked(stepTaskStatus).mockClear();
     press("Enter");
     view.rerender(element(board({ status: "in_progress", taskStatus: ordinary("in_progress") })));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -231,15 +238,15 @@ describe("Alt+S in the node search", () => {
   });
 
   it.each([
-    ["Enter", "Enter", {}, "write", [{ status: "in_progress", taskStatus: ordinary("in_progress") }]],
-    ["Alt+Enter", "Enter", { altKey: true }, "write", [{ status: "started", taskStatus: ordinary("started") }]],
-    ["Enter on a Commitment", "Enter", {}, "walk", [{ verdict: "kept" }]],
-    ["X", "KeyX", {}, "walk", [{ verdict: "broken" }]],
-  ])("takes %s as the views do", (_name, code, modifiers, query, written) => {
+    ["Enter", "Enter", {}, "write", "advance"],
+    ["Alt+Enter", "Enter", { altKey: true }, "write", "alt"],
+    ["Enter on a Commitment", "Enter", {}, "walk", "cycle"],
+    ["X", "KeyX", {}, "walk", "broken"],
+  ])("takes %s as the views do", (_name, code, modifiers, query, asked) => {
     open(board(), query);
     altS();
     press(code, modifiers);
-    expect(patchedFields()).toEqual(written);
+    expect(written()).toEqual([asked]);
   });
 
   it.each([
@@ -250,7 +257,7 @@ describe("Alt+S in the node search", () => {
     altS();
     press(code, modifiers);
     expect(toast()).toBe("stepsView:refusedBlocked");
-    expect(patchedFields()).toEqual([]);
+    expect(written()).toEqual([]);
   });
 
   it("says there is nothing to step on a Project", () => {
@@ -278,7 +285,7 @@ describe("Alt+S in the node search", () => {
     press("KeyP");
     const picker = screen.getByRole("dialog", { name: "quickPlanPicker" });
     press("Enter");
-    expect(patchedFields()).toEqual([]);
+    expect(written()).toEqual([]);
     fireEvent.keyDown(picker, { key: "Escape", code: "Escape" });
     expect(screen.queryByRole("dialog", { name: "quickPlanPicker" })).not.toBeInTheDocument();
     expect(card()).toHaveFocus();
@@ -311,7 +318,7 @@ describe("Alt+S in the node search", () => {
     open(board(), "write");
     altS();
     press(code);
-    expect(patchedFields()).toEqual([]);
+    expect(written()).toEqual([]);
     expect(card()).toBeInTheDocument();
   });
 

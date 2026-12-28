@@ -5,6 +5,7 @@
   "planOutsideInherited": "Plan: {{value}} — outside the plan it inherits",
   "planEmpty": "The plan above it ({{source}}) doesn't meet its time scope",
   "overdue": "Overdue",
+  "pendingChange": "Saving change",
   "archived": "Archived",
   "archivedConflict": "Archived (overrode a manually-set Frozen status)",
   "frozen": "Frozen",

@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import styles from "./ZenTaskCard.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 /** The status glyph's own box: TaskIcon draws in a square this wide; the badge row's CSS scales it. */
 const ICON_BOX = 24;
@@ -110,7 +111,6 @@ export default function ZenTaskCard({
     <div
       className={`${styles.card}${overdue && showOverdueBorder ? ` ${styles.cardOverdue}` : ""}${isSelected ? ` ${styles.cardSelected}` : ""}${isFocusExempt ? ` ${styles.cardFocusExempt}` : ""}${fitsContent ? ` ${styles.cardFits}` : ""}`}
       data-row-id={node.id}
-      data-pending={node.pending === true ? "" : undefined}
       aria-describedby={overdue ? overdueNoteId : undefined}
       data-zen-card="task"
       data-zen-corners={corners === "" ? undefined : corners}
@@ -121,6 +121,7 @@ export default function ZenTaskCard({
       onDoubleClick={() => onOpenEditor(node.id)}
     >
       {overdue && <OverdueNote id={overdueNoteId} />}
+      <PendingMark rowId={node.rowId} placement="corner" />
       {isEditingTitle ? (
         <input
           ref={inputRef}

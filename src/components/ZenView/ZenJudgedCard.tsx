@@ -7,6 +7,7 @@ import NodePath from "@/components/NodePath/NodePath";
 import TaskRowBadges from "@/components/ListView/TaskRowBadges";
 import StatusStepButton from "@/components/StatusStepButton/StatusStepButton";
 import styles from "./ZenTaskCard.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 /** The glyph's box: the icon draws in a square this wide. */
 const ICON_BOX = 24;
@@ -43,11 +44,11 @@ export default function ZenJudgedCard({ node, path, width, text, renderGlyph, on
   return (
     <div
       className={`${styles.card} ${styles.cardFits}`}
-      data-pending={node.pending === true ? "" : undefined}
       data-zen-card={node.kind}
       style={style}
       onDoubleClick={onOpenEditor}
     >
+      <PendingMark rowId={node.rowId} placement="corner" />
       <span className={styles.title} dir="auto">{node.title}</span>
       <NodePath titles={path} className={styles.path} />
       <span className={styles.badges}>
