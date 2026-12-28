@@ -18,6 +18,7 @@ import McpAccessPage from "./McpAccessPage";
 import ServerPage from "./ServerPage";
 import DevicesPage from "./DevicesPage";
 import NotificationsPage from "./NotificationsPage";
+import AboutPage from "./AboutPage";
 import { useHelpStore } from "@/stores/use-help-store";
 import styles from "./SettingsModal.module.css";
 
@@ -25,7 +26,7 @@ export type { SettingsPage };
 
 const PAGES: readonly SettingsPage[] = [
   "general", "mindmap", "list", "steps", "plan", "zen", "windows", "expectations", "mcp", "server", "devices",
-  "notifications",
+  "notifications", "about",
 ];
 
 const CLOSE_GLYPH = "×";
@@ -102,6 +103,7 @@ export default function SettingsModal({ onClose, onOpenHotkeys, initialPage = "g
     server: <ServerPage />,
     devices: <DevicesPage />,
     notifications: <NotificationsPage />,
+    about: <AboutPage />,
   };
 
   return (

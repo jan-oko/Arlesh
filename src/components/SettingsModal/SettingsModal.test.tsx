@@ -15,6 +15,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@/hooks/use-mcp-roots");
+vi.mock("@/api/app-version", () => ({ fetchAppVersion: () => new Promise(() => {}) }));
 vi.mock("@/api/gesture", () => ({ gestureName: () => undefined, undo: vi.fn(() => Promise.resolve(null)), redo: vi.fn(() => Promise.resolve(null)), invoke: vi.fn() }));
 vi.mock("@/utils/platform", () => ({ isAndroid: vi.fn(() => false) }));
 // The endpoint section has its own test; here it only has to render quietly.
@@ -57,7 +58,7 @@ describe("SettingsModal", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "page.general", "page.mindmap", "page.list", "page.steps", "page.plan", "page.zen", "page.windows",
       "page.expectations", "page.mcp", "page.server", "page.devices",
-      "page.notifications",
+      "page.notifications", "page.about",
     ]);
   });
 
@@ -79,7 +80,16 @@ describe("SettingsModal", () => {
 
     fireEvent.keyDown(screen.getByRole("tab", { name: "page.mindmap" }), { key: "ArrowUp" });
     fireEvent.keyDown(screen.getByRole("tab", { name: "page.general" }), { key: "ArrowUp" });
-    expect(screen.getByRole("tab", { name: "page.notifications" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "page.about" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("reaches About, the last page, with End", () => {
+    open();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "page.general" }), { key: "End" });
+
+    expect(screen.getByRole("tab", { name: "page.about" })).toHaveFocus();
+    expect(screen.getByRole("img", { name: "about.logoAlt" })).toBeInTheDocument();
   });
 
   it("closes on Escape", () => {
