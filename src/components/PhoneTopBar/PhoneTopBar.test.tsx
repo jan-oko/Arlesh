@@ -51,6 +51,17 @@ describe("PhoneTopBar", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("offers On Agent in the preset sheet, writing the List View's own preset alone", () => {
+    useViewStore.setState({ view: "list" });
+    render(<PhoneTopBar />);
+    const shared = useFilterStore.getState().filter.statusMode;
+    fireEvent.click(screen.getByRole("button", { name: "touch:presetChipLabel" }));
+    const sheet = screen.getByRole("dialog", { name: "touch:presetSheetTitle" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "listView:preset.on_agent" }));
+    expect(useListFilterStore.getState().filter.preset).toBe("on_agent");
+    expect(useFilterStore.getState().filter.statusMode).toBe(shared);
+  });
+
   it("locks the Plan View's preset and says why", () => {
     useViewStore.setState({ view: "plan" });
     render(<PhoneTopBar />);

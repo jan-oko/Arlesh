@@ -43,9 +43,10 @@ impl ArleshMcp {
     /// details as Infos, so read them (`arlesh_tasks.get` returns them) before you work a Task.
     /// The `expectations` section holds every wait, released ones included (pending first), each
     /// with its whole note and answer. To find the open questions of one project use
-    /// `arlesh_waits.list` instead. A filter's `unblock`, `expectations` and `review` options are
-    /// the List View's (`review` lists the Tasks that read Review, whatever Start or Plan would
-    /// hide; `unblock` answers before `expectations`, then `review`, if several are set), and the
+    /// `arlesh_waits.list` instead. A filter's `unblock`, `expectations`, `review` and `on_agent`
+    /// options are the List View's (`review` lists the Tasks that read Review and `on_agent` those
+    /// that read On Agent, whatever Start or Plan would hide; `unblock` answers before
+    /// `expectations`, then `review`, then `on_agent`, if several are set), and the
     /// snapshot applies them only when a pill (or a narrower row-kind choice) sends the read through
     /// the List View's rules; otherwise the read is narrowed as the Mindmap narrows it, which
     /// ignores them, so `{"expectations": true, "preset": "all"}` still returns released

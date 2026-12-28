@@ -63,6 +63,14 @@ describe("useKeyboardListView", () => {
     expect(options.onSetStatusMode).not.toHaveBeenCalled();
   });
 
+  it("Alt+G selects the List View's On Agent option without writing a shared status mode", () => {
+    const options = listKeyboardContext();
+    renderHook((opts) => useKeyboardListView(opts), { initialProps: options });
+    fireKey("g", { altKey: true });
+    expect(options.onSetOnAgentPreset).toHaveBeenCalledTimes(1);
+    expect(options.onSetStatusMode).not.toHaveBeenCalled();
+  });
+
   it("Alt+W selects the Expectations option", () => {
     const options = listKeyboardContext();
     renderHook((opts) => useKeyboardListView(opts), { initialProps: options });

@@ -268,6 +268,28 @@
       "overdueSetting": false,
       "review": false,
       "overdue": false
+    },
+    {
+      "name": "the on agent option draws no Review section and always draws Overdue",
+      "spec": "list-view.md — The On Agent option has no Review section; its Overdue section is drawn whatever the shared preset is.",
+      "filter": {
+        "preset": "plan",
+        "onAgent": true
+      },
+      "overdueSetting": true,
+      "review": false,
+      "overdue": true
+    },
+    {
+      "name": "the on agent option under start draws no Review section",
+      "spec": "list-view.md — The On Agent option has no Review section.",
+      "filter": {
+        "preset": "start",
+        "onAgent": true
+      },
+      "overdueSetting": false,
+      "review": false,
+      "overdue": false
     }
   ],
   "boards": {
