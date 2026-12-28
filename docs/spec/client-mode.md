@@ -419,7 +419,9 @@ and the triggers can always name it. So nothing may renumber rowids or delete a 
 seeing it: **no `VACUUM`, no table rebuild outside a migration that regenerates the triggers, no
 `INSERT OR REPLACE` / `REPLACE INTO` / `ON CONFLICT REPLACE` against a replicated table, no WITHOUT
 ROWID replicated table.** `replication::tests` fails if non-test code issues `VACUUM` or a replacing
-insert, or a replicated table is WITHOUT ROWID. (Keying rows by their primary keys instead would
+insert, or a replicated table is WITHOUT ROWID. `VACUUM INTO` is not a `VACUUM`: it writes another
+file and leaves this one alone, and its copy keeps every rowid, which is how `GET /backup` takes its
+snapshot ([HTTP Server](http-api.md), *Backup*). (Keying rows by their primary keys instead would
 need a per-table key list in the triggers, the snapshot and the digests, and composite keys for the
 link tables; it is possible, and not done.)
 

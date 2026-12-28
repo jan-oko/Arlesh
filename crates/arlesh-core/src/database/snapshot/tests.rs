@@ -70,3 +70,23 @@ async fn a_source_that_is_not_there_is_an_error_and_is_not_created() {
     assert!(matches!(refused, Err(SnapshotError::Database(_))));
     assert!(!source.exists());
 }
+
+/// A Replica names a row by its `rowid`, implicit on every table (ADR 0017), so a copy a server
+/// is restored from must not renumber them.
+#[tokio::test]
+async fn the_copy_keeps_every_rowid() {
+    let (directory, live) = live_database("rowids").await;
+    for statement in [
+        "INSERT INTO notes VALUES ('gone')",
+        "INSERT INTO notes VALUES ('kept')",
+        "DELETE FROM notes WHERE body = 'gone'",
+    ] {
+        sqlx::query(statement).execute(&live).await.unwrap();
+    }
+    let copy = directory.join("copy.db");
+
+    snapshot(&directory.join("live.db"), &copy).await.unwrap();
+
+    let numbered = "SELECT rowid || ' ' || body FROM notes ORDER BY rowid";
+    assert_eq!(answer(&copy, numbered).await, ["1 committed", "3 kept"]);
+}
