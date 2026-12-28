@@ -9,10 +9,12 @@
 use chrono::NaiveDateTime;
 
 use crate::{
+    capacity::blocks::Blocking,
     database::session::{Db, SessionMode, Transactional},
     error::AppError,
-    mindmap::model::MindmapLoad,
-    nodes::{id::NodeId, waits::WaitData},
+    flows::occurrences::Horizon,
+    mindmap::{model::MindmapLoad, rules::derive_board, sources::BoardSources},
+    nodes::{board::StoredBoard, id::NodeId, waits::WaitData},
 };
 
 use super::{
@@ -20,6 +22,7 @@ use super::{
     model::{Status, TaskId, UpdateTaskRequest},
     rules::{
         ancestry::AncestryIndex, compound::settle_in, gestures::SubItems, leaf::reads_as_stored,
+        subtree,
     },
     scope_rules,
 };
@@ -129,6 +132,32 @@ async fn stored_leaf(
     Ok(reads_as_stored(&task, has_beneath).then_some(task))
 }
 
+/// The board as it says how the stored Task `id` reads: derived from the Task's own part of the
+/// stored board ([`subtree::cut`]) rather than all of it. `None` for a Task that part cannot speak
+/// for, and for one that is not stored.
+async fn own_part(
+    db: &mut Db<Transactional>,
+    id: &NodeId,
+    now: NaiveDateTime,
+) -> Result<Option<MindmapLoad>, AppError> {
+    let Some(row) = id.stored() else {
+        return Ok(None);
+    };
+    let domains = db.domains().list(None).await?;
+    let flows = db.flows().list().await?;
+    let stored = StoredBoard::read(db).await?;
+    let Ok(stored) = subtree::cut(stored, &domains, &flows, row) else {
+        return Ok(None);
+    };
+    derive_board(
+        BoardSources::of_stored(domains, stored),
+        now,
+        Horizon::default(),
+        Blocking::default(),
+    )
+    .map(Some)
+}
+
 /// The Task `id` as a load serves it — what it reads, and what its sub-items say. A press cycles
 /// from what the Task **reads**, not from the status it stores. `None` when the board does not
 /// hold the Task.
@@ -144,7 +173,21 @@ pub async fn serve(
             sub_items: SubItems::default(),
         }));
     }
+    if let Some(load) = own_part(db, id, now).await? {
+        return Ok(served_in(&load, id));
+    }
     serve_from_board(db, id, now).await
+}
+
+/// What `load` says of the Task `id`.
+fn served_in(load: &MindmapLoad, id: &NodeId) -> Option<Served> {
+    load.tasks
+        .iter()
+        .find(|task| task.id == *id)
+        .map(|task| Served {
+            status: task.status,
+            sub_items: read_sub_items(load, id),
+        })
 }
 
 /// [`serve`] read off the derived board, whatever the Task is.
@@ -154,14 +197,7 @@ async fn serve_from_board(
     now: NaiveDateTime,
 ) -> Result<Option<Served>, AppError> {
     let load = crate::mindmap::load(db, now).await?;
-    Ok(load
-        .tasks
-        .iter()
-        .find(|task| task.id == *id)
-        .map(|task| Served {
-            status: task.status,
-            sub_items: read_sub_items(&load, id),
-        }))
+    Ok(served_in(&load, id))
 }
 
 /// Refuses setting the Task `id` Done while a counted sub-item is not ([`TaskError::OpenSubItems`]).
@@ -178,7 +214,10 @@ pub async fn require_closed(
     if stored_leaf(db, id).await?.is_some() {
         return Ok(());
     }
-    require_closed_from_board(db, id, now).await
+    match own_part(db, id, now).await? {
+        Some(load) => require_closed_in(&load, id),
+        None => require_closed_from_board(db, id, now).await,
+    }
 }
 
 /// [`require_closed`] read off the derived board, whatever the Task is.
@@ -188,6 +227,11 @@ async fn require_closed_from_board(
     now: NaiveDateTime,
 ) -> Result<(), AppError> {
     let load = crate::mindmap::load(db, now).await?;
+    require_closed_in(&load, id)
+}
+
+/// [`require_closed`]'s rule, over the board `load`.
+fn require_closed_in(load: &MindmapLoad, id: &NodeId) -> Result<(), AppError> {
     let Some(task) = load.tasks.iter().find(|task| task.id == *id) else {
         return Ok(());
     };
@@ -195,7 +239,7 @@ async fn require_closed_from_board(
     if task.status.is_done() || task.compound {
         return Ok(());
     }
-    match read_sub_items(&load, id).open {
+    match read_sub_items(load, id).open {
         0 => Ok(()),
         open => Err(TaskError::OpenSubItems { open }.into()),
     }
