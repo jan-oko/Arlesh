@@ -90,9 +90,12 @@ instrument to decide one from a real phone.
     - **The item.** As soon as the write commits on the Replica, and before any derive, Rust sends
       the window the touched node's own changed fields (`board-item`), which it paints over its
       board. Nothing is written per command: the values come from the write's answer, and which
-      fields to send from the columns its journal range changed. A Task's status is sent only where
-      the leaf rule says the board serves it as stored. A create, a move to somewhere new, and a
-      value the board derives wait for the next stage.
+      fields to send from the columns its journal range changed. A Task's status is sent as the
+      board will serve it, read as a press reads it: from the row for a leaf, and otherwise by
+      running the board's own derivation over the Task and what is beneath it. Where that cannot
+      speak for a Task (a Habit beneath it, a node hung on an occurrence, something put away above
+      it, or an occurrence with something beneath it) the status waits for the board. So do a
+      create, a move to somewhere new, and every other value the board derives.
     - **The board**, derived on the device as before.
     - **The server's answer.** When every row the settle touched ends as the prediction had it,
       nothing is derived again; otherwise it is.

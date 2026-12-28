@@ -1,12 +1,12 @@
 //! The three stages of a press (ADR 0017): the node first, then the board derived on the device,
 //! then the server's answer.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use arlesh_core::{
     mindmap::publisher::Stall,
     nodes::id::NodeId,
-    tasks::model::{Task, UpdateTaskRequest},
+    tasks::model::{CreateExpectationRequest, Status, Task, TaskStatus, UpdateTaskRequest},
 };
 use serde_json::{json, Value};
 
@@ -14,7 +14,7 @@ use super::{
     paint::ItemPaint,
     tests::{first_project, session, task, Rig},
 };
-use crate::{gestures::GesturesPort, tasks::TasksPort};
+use crate::{expectations::WaitsPort, gestures::GesturesPort, tasks::TasksPort};
 use arlesh_core::tasks::rules::gestures::StatusStep;
 
 /// A rig that only settles on the event for a write, holding the scripted board and one new Task.
@@ -33,12 +33,18 @@ async fn rig_with_task() -> (Rig, Task) {
     (rig, made)
 }
 
-/// Waits until nothing more is published.
+/// Waits until every counted write is published and nothing more follows. A lull alone is not
+/// enough: on a loaded machine one derive can outlast it.
 async fn quiet(rig: &Rig) {
+    let local = rig.local().await;
     let mut seen = publications(rig);
     loop {
         tokio::time::sleep(Duration::from_millis(400)).await;
-        if publications(rig) == seen {
+        let publisher = local.publisher();
+        let caught_up = publisher
+            .head()
+            .is_some_and(|head| head.revision >= publisher.fence().revision);
+        if caught_up && publications(rig) == seen {
             return;
         }
         seen = publications(rig);
@@ -67,6 +73,16 @@ async fn step(rig: &Rig, id: &NodeId) {
 
 fn painted_status(item: &ItemPaint) -> Value {
     item.items[0].fields["status"].clone()
+}
+
+/// The status painted over `id` by an item after the first `before`, if one was.
+fn status_painted_over(rig: &Rig, id: &NodeId, before: usize) -> Option<Value> {
+    let id = id.to_string();
+    items(rig)[before..]
+        .iter()
+        .flat_map(|item| &item.items)
+        .rfind(|node| node.id == id)
+        .and_then(|node| node.fields.get("status").cloned())
 }
 
 fn ordinary(status: &str) -> Value {
@@ -208,27 +224,73 @@ async fn a_confirmation_that_differs_derives_again() {
     assert!(publications(&rig) >= before + 2);
 }
 
-#[tokio::test]
-async fn a_status_the_board_derives_is_not_painted() {
-    let (rig, parent) = rig_with_task().await;
-    rig.replica
-        .create_task(task("Child", "task", parent.id.clone()))
+async fn child(rig: &Rig, parent: &NodeId, status: TaskStatus) -> Task {
+    let made = rig
+        .replica
+        .create_task(task("Child", "task", parent.clone()))
         .await
         .expect("a child");
+    rig.replica
+        .update_task(made.id.clone(), restatus(status), None)
+        .await
+        .expect("its status")
+}
+
+fn restatus(status: TaskStatus) -> UpdateTaskRequest {
+    UpdateTaskRequest {
+        status: Some(Status::Ordinary(status)),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_parent_is_painted_with_what_the_board_will_show() {
+    let (rig, parent) = rig_with_task().await;
+    child(&rig, &parent.id, TaskStatus::InProgress).await;
     rig.converge().await;
     quiet(&rig).await;
-    let painted = items(&rig).len();
-    let started = Instant::now();
+    rig.gate.hold();
+    stall(&rig, false, true).await;
+    let before = items(&rig).len();
 
-    step(&rig, &parent.id).await;
+    rig.replica
+        .update_task(parent.id.clone(), restatus(TaskStatus::Started), None)
+        .await
+        .expect("a press");
 
-    assert!(
-        items(&rig)[painted..]
-            .iter()
-            .flat_map(|item| &item.items)
-            .all(|node| !node.fields.contains_key("status")),
-        "after {:?}",
-        started.elapsed()
+    assert_eq!(
+        status_painted_over(&rig, &parent.id, before),
+        Some(ordinary("in_progress")),
+        "the row holds Started, and the sub-item raises it"
     );
+    stall(&rig, false, false).await;
+    rig.gate.release();
+}
+
+#[tokio::test]
+async fn a_task_with_a_wait_beneath_is_painted() {
+    let (rig, made) = rig_with_task().await;
+    rig.replica
+        .create_expectation(CreateExpectationRequest {
+            title: "A reply".into(),
+            parent_type: "task".into(),
+            parent_id: made.id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("a wait");
     rig.converge().await;
+    quiet(&rig).await;
+    rig.gate.hold();
+    stall(&rig, false, true).await;
+    let before = items(&rig).len();
+
+    step(&rig, &made.id).await;
+
+    assert_eq!(
+        status_painted_over(&rig, &made.id, before),
+        Some(ordinary("in_progress"))
+    );
+    stall(&rig, false, false).await;
+    rig.gate.release();
 }

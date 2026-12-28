@@ -4,16 +4,13 @@
 //! Nothing here is written per command. What is painted comes from two things every write has: its
 //! answer (the node as the write left it, made by the same Rust that serves the board) and the
 //! columns its journal range changed. A field of a named node is painted when a column of that name
-//! changed. The one value a row may not show as stored, a Task's status, is painted only where the
-//! rule of a leaf ([`reads_as_stored`]) says the board serves it as stored; everything derived waits
-//! for the board.
+//! changed. The one value the board may show other than as stored, a Task's status, is painted as
+//! the board will serve it, where that can be told without deriving the whole board
+//! (`tasks::compound::serve_without_the_board`); everything else derived waits for the board.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use arlesh_core::{
-    nodes::id::NodeId,
-    tasks::{model::Task, rules::leaf::reads_as_stored},
-};
+use arlesh_core::tasks::model::Task;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -71,48 +68,53 @@ fn holds(written: &BTreeSet<String>, name: &str) -> bool {
     })
 }
 
-/// A Task in `object` whose status the board derives, or cannot be told from the row.
-fn status_is_derived(object: &Map<String, Value>, has_beneath: bool) -> bool {
-    // Only a Task has a compound status, and only its status is derived from what lies beneath.
-    if !object.contains_key("compound") {
-        return false;
-    }
-    serde_json::from_value::<Task>(Value::Object(object.clone()))
-        .map_or(true, |task| !reads_as_stored(&task, has_beneath))
+/// Only a Task says whether it is compound, and only a Task's status can be other on the board
+/// than in its row.
+fn is_task(object: &Map<String, Value>) -> bool {
+    object.contains_key("compound")
+}
+
+/// The Tasks of `answer` that `named` names.
+pub fn tasks_in(answer: &Value, named: &HashSet<String>) -> Vec<(String, Task)> {
+    let mut found = Vec::new();
+    named_objects(answer, named, &mut found);
+    found
+        .into_iter()
+        .filter(|(_, object)| is_task(object))
+        .filter_map(|(id, object)| {
+            let task = serde_json::from_value(Value::Object(object.clone())).ok()?;
+            Some((id, task))
+        })
+        .collect()
 }
 
 /// The nodes of `answer` that `named` names, each with the fields held in the `written` columns.
-/// `has_beneath` says whether anything hangs beneath a node.
+/// A Task's status is painted as `statuses` says the board will serve it, and not at all when it
+/// does not say.
 pub fn painted(
     answer: &Value,
     named: &HashSet<String>,
     written: &BTreeSet<String>,
-    has_beneath: impl Fn(&str) -> bool,
+    statuses: &HashMap<String, Value>,
 ) -> Vec<PaintedNode> {
     let mut found = Vec::new();
     named_objects(answer, named, &mut found);
     found
         .into_iter()
         .filter_map(|(id, object)| {
-            let derived = status_is_derived(object, has_beneath(&id));
-            let fields: Map<String, Value> = object
+            let mut fields: Map<String, Value> = object
                 .iter()
                 .filter(|(name, _)| name.as_str() != "id" && holds(written, name))
-                .filter(|(name, _)| !(derived && name.as_str() == "status"))
                 .map(|(name, value)| (name.clone(), value.clone()))
                 .collect();
+            if is_task(object) && fields.remove("status").is_some() {
+                if let Some(status) = statuses.get(&id) {
+                    fields.insert("status".to_owned(), status.clone());
+                }
+            }
             (!fields.is_empty()).then_some(PaintedNode { id, fields })
         })
         .collect()
-}
-
-/// The ids of `named` that are nodes: what [`painted`] asks `has_beneath` about.
-pub fn node_ids(named: &HashSet<String>) -> impl Iterator<Item = (String, NodeId)> + '_ {
-    named.iter().filter_map(|text| {
-        serde_json::from_value::<NodeId>(Value::String(text.clone()))
-            .ok()
-            .map(|id| (text.clone(), id))
-    })
 }
 
 #[cfg(test)]

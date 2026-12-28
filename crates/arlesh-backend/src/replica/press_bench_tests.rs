@@ -122,6 +122,29 @@ async fn press_bench() {
     if let Some(parent) = parent {
         measure(&rig, "parent", &parent.id).await;
     }
+    // A leaf, a Task with only waits beneath it and one with sub-tasks, each by its own name.
+    let has_task = |id: &NodeId| load.tasks.iter().any(|task| &task.parent_id == id);
+    let has_wait = |id: &NodeId| load.expectations.iter().any(|wait| &wait.parent_id == id);
+    for (label, waits, tasks) in [
+        ("class leaf", false, false),
+        ("class wait beneath", true, false),
+        ("class sub-tasks", false, true),
+    ] {
+        let mut timed = 0;
+        for task in load
+            .tasks
+            .iter()
+            .filter(|task| task.id.stored().is_some() && !task.compound && !task.status.is_done())
+        {
+            if timed < 5
+                && has_wait(&task.id) == waits
+                && has_task(&task.id) == tasks
+                && measure(&rig, label, &task.id).await
+            {
+                timed += 1;
+            }
+        }
+    }
     // Three presses as fast as each is answered.
     if let Some(id) = stepped.first() {
         let before = rig.items.lock().expect("lock").len();

@@ -515,8 +515,10 @@ of one connection that never closes), and every command is served from it. The s
 - **A press shows in three stages.** The node it touched is painted first, before the board is
   derived: the shell emits `board-item {epoch, revision, items: [{id, fields}]}` with the fields of
   each node the command named that are held in a column the write changed, as the command answered
-  them. A Task's status is among them only where the board serves it as stored (no sub-items, not
-  compound, not asynchronous); derived values, a created node and a write whose answer carries no
+  them. A Task's status among them is the one the board will serve, read from the Task's row or from
+  the Task and what is beneath it; it is left out for a Task with a Habit beneath, one hung on a
+  Habit occurrence, one with something put away above it, and an occurrence with anything beneath
+  it. Derived values, a created node and a write whose answer carries no
   node wait for the board. A window paints the fields over its copy without changing that copy, its
   digests or its stamp, and drops them on the first publication of that epoch at or past `revision`.
   The derived board follows, and then the server's answer, which is derived again only when a row

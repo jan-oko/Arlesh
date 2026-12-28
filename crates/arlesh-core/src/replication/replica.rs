@@ -338,19 +338,19 @@ pub async fn written_columns(
     Ok(written)
 }
 
-/// Whether anything hangs directly beneath the Task `row`: the leaf rule's question.
-pub async fn has_beneath(
+/// The status the board will serve the stored Task `id` with at `now`, when that can be told
+/// without deriving the whole board ([`crate::tasks::compound::serve_without_the_board`]).
+pub async fn served_status(
     factory: &SessionFactory,
-    row: crate::nodes::id::RowId,
-) -> Result<bool, ReplicaError> {
+    id: &crate::nodes::id::NodeId,
+    now: chrono::NaiveDateTime,
+) -> Result<Option<crate::tasks::model::Status>, ReplicaError> {
     let mut db = factory.begin_read().await?;
-    let found = db
-        .tasks()
-        .has_children(crate::tasks::model::TaskId(row))
+    let served = crate::tasks::compound::serve_without_the_board(&mut db, id, now)
         .await
         .map_err(|error| ReplicaError::Open(error.to_string()))?;
     db.commit().await?;
-    Ok(found)
+    Ok(served.map(|served| served.status))
 }
 
 /// Takes back one prediction: the entries in `range`, reversed and deleted. Returns what it

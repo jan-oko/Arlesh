@@ -11,7 +11,10 @@
 //! at the top; the rest is the part of the [`Syncer`] that handles them.
 
 use arlesh_core::board::WriteOrigin;
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use arlesh_core::{
     error::WireError,
@@ -20,6 +23,7 @@ use arlesh_core::{
         replica::{self, JournalRange},
         RowChange,
     },
+    tasks::rules::leaf::reads_as_stored,
     undo::model::{GestureId, GestureSummary, StackedGesture},
 };
 use serde_json::Value;
@@ -538,8 +542,12 @@ impl Syncer {
             return false;
         };
         let named = strings_in(args);
-        let beneath = self.beneath(backend, &named).await;
-        let items = super::paint::painted(answer, &named, &written, |id| beneath.contains(id));
+        let statuses = if written.contains("status") {
+            self.statuses(backend, answer, &named).await
+        } else {
+            HashMap::new()
+        };
+        let items = super::paint::painted(answer, &named, &written, &statuses);
         if items.is_empty() {
             return false;
         }
@@ -553,30 +561,37 @@ impl Syncer {
         true
     }
 
-    /// The nodes of `named` with anything beneath them: a stored row asks the database, a Habit
-    /// occurrence the board last published.
-    async fn beneath(
+    /// What the board will serve as the status of each Task `named` names in `answer`, for those
+    /// it can be told for without deriving the board: a stored Task is read as a press reads it, and
+    /// a Habit occurrence shows its own when the board last published nothing beneath it.
+    async fn statuses(
         &mut self,
         backend: &SqliteBackend,
+        answer: &Value,
         named: &HashSet<String>,
-    ) -> HashSet<String> {
-        let mut found = HashSet::new();
+    ) -> HashMap<String, Value> {
         let published = backend.publisher().latest();
-        for (text, id) in super::paint::node_ids(named) {
-            let has = match id.stored() {
-                Some(row) => replica::has_beneath(&self.factory, row)
+        // The clock the board is published by.
+        let now = chrono::Local::now().naive_local();
+        let mut found = HashMap::new();
+        for (text, task) in super::paint::tasks_in(answer, named) {
+            let status = if task.id.stored().is_some() {
+                replica::served_status(&self.factory, &task.id, now)
                     .await
-                    .unwrap_or(true),
-                None => published.as_ref().is_none_or(|publication| {
+                    .unwrap_or_default()
+            } else {
+                published.as_ref().and_then(|publication| {
                     let load = &publication.load;
-                    load.tasks.iter().any(|node| node.parent_id == id)
-                        || load.goals.iter().any(|node| node.parent_id == id)
-                        || load.commitments.iter().any(|node| node.parent_id == id)
-                        || load.expectations.iter().any(|node| node.parent_id == id)
-                }),
+                    let parents = (load.tasks.iter().map(|node| &node.parent_id))
+                        .chain(load.goals.iter().map(|node| &node.parent_id))
+                        .chain(load.commitments.iter().map(|node| &node.parent_id))
+                        .chain(load.expectations.iter().map(|node| &node.parent_id));
+                    let has_beneath = parents.into_iter().any(|parent| parent == &task.id);
+                    reads_as_stored(&task, has_beneath).then_some(task.status)
+                })
             };
-            if has {
-                found.insert(text);
+            if let Some(status) = status.and_then(|status| serde_json::to_value(status).ok()) {
+                found.insert(text, status);
             }
         }
         found
