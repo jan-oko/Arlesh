@@ -18,6 +18,7 @@ import { isOverdue } from "@/utils/overdue";
 import StepCardFields from "./StepCardFields";
 import NodePath from "@/components/NodePath/NodePath";
 import styles from "./StepCard.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 9;
 
@@ -113,6 +114,8 @@ export default function StepCard({
 
   const indicators = deriveStatusIndicators(node);
   const fields = stepCardFields(node);
+  // The Info children the bullets are the titles of, in the same order.
+  const notes = node.children.filter((child) => child.kind === "info");
   const bullets = infoBullets(infoChildTitles(node), bulletCapacity(cardHeight, fields.length));
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(aspectColor),
@@ -177,6 +180,7 @@ export default function StepCard({
         ) : (
           <span className={styles.title} dir={isRtlText(node.title) ? "rtl" : "ltr"}>{node.title}</span>
         )}
+        <PendingMark rowId={node.rowId} />
       </span>
 
       <NodePath titles={path} className={styles.path} />
@@ -188,7 +192,10 @@ export default function StepCard({
       {(bullets.shown.length > 0 || bullets.more > 0) && (
         <ul className={styles.notes}>
           {bullets.shown.map((title, index) => (
-            <li key={`${index}-${title}`} className={styles.note}>{title}</li>
+            <li key={`${index}-${title}`} className={styles.note}>
+              {title}
+              <PendingMark rowId={notes[index]?.rowId} placement="bullet" />
+            </li>
           ))}
           {bullets.more > 0 && (
             <li className={`${styles.note} ${styles.noteMore}`}>

@@ -15,6 +15,7 @@ import { iconName } from "@/utils/icon-name";
 import ActionIcon from "@/components/ActionIcon/ActionIcon";
 import AgentStagedIcon from "@/components/TopBar/AgentStagedIcon";
 import styles from "./AnswerField.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 interface Props {
   /** The agent's open question: an agentic question wait under the Task. */
@@ -97,6 +98,7 @@ export default function AnswerField({ question, staged, actions, compact = false
     >
       <span className={styles.question} dir="auto" title={compact && note !== null ? note : undefined}>
         {question.title}
+        <PendingMark rowId={question.rowId} placement="inline" />
       </span>
       {!compact && note !== null && <span className={styles.note} dir="auto">{note}</span>}
       <label className={styles.label} htmlFor={fieldId}>{t("agentAnswer")}</label>

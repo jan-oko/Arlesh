@@ -8,6 +8,7 @@ import { useTagNames } from "@/hooks/use-tag-names";
 import CommitmentIcon from "@/components/NodeIcon/CommitmentIcon";
 import TaskRowBadges from "./TaskRowBadges";
 import taskStyles from "./TaskRow.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 10;
 
@@ -81,6 +82,7 @@ export default function CommitmentRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
+          <PendingMark rowId={node.rowId} />
           <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
         </div>
 

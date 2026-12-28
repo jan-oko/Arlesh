@@ -1,6 +1,6 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { onBoardChanged, onBoardItem } from "@/api/board";
-import type { BoardChange, BoardItem } from "@/api/board";
+import { onBoardChanged, onBoardItem, onBoardPending } from "@/api/board";
+import type { BoardChange, BoardItem, PendingNodes } from "@/api/board";
 import { reportPressTiming } from "@/api/replica";
 
 /** How often a mounted, visible window looks at the producer's head. */
@@ -18,6 +18,10 @@ export interface BoardWatch {
   applyChange: (change: BoardChange | null) => void;
   /** A press's node arrived ahead of the board that will hold it. */
   paintItem: (item: BoardItem) => void;
+  /** Which nodes have changes that are not finished changed. */
+  receivePending: (pending: PendingNodes) => void;
+  /** Ask which nodes are unfinished, for what was not heard. */
+  askPending: () => Promise<void>;
   /** Compare the board with the producer's head. */
   checkHead: () => Promise<void>;
   /** Work the digests out again from the values held, and compare them. */
@@ -77,6 +81,17 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
     else stop();
   });
 
+  let unmark: UnlistenFn | null = null;
+  void onBoardPending((pending) => watch.receivePending(pending)).then((stop) => {
+    if (!subscribed) {
+      stop();
+      return;
+    }
+    unmark = stop;
+    // Asked once the listener is up, so a change between the two is not missed.
+    void watch.askPending();
+  });
+
   const heads = setInterval(check, HEAD_CHECK_MS);
   const recomputes = setInterval(() => {
     if (visible()) void watch.recompute();
@@ -92,6 +107,7 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
     subscribed = false;
     unlisten?.();
     unpaint?.();
+    unmark?.();
     if (idle !== null) clearTimeout(idle);
     clearInterval(heads);
     clearInterval(recomputes);

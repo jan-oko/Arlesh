@@ -524,6 +524,24 @@ of one connection that never closes), and every command is served from it. The s
   The derived board follows, and then the server's answer, which is derived again only when a row
   ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
   confirmation.
+- **A change that is not finished is marked.** A small turning ring sits beside each node the user
+  changed, from when the change shows until all three stages are done: the server's answer is taken
+  in and, if it differs, shown. It is drawn wherever a node is (the five views and their path
+  headers, the `Ctrl+O` card and its toast, and the box that answers an agent's wait), by one
+  component, takes no room, and stands still where motion is reduced.
+  - Which nodes those are is read off the Replica's queue, never kept by the window. The shell emits
+    `board-pending {epoch, version, nodes: [{id, until?}]}`, the whole set, whenever it changes, and
+    answers `board_pending` to a window that was not listening (asked on load and at every head
+    check). A node with no `until` has a write queued; once the queue lets it go, `until` is the
+    revision whose board shows the outcome, and the window drops the mark when its board holds it.
+    A set of another run of the publisher marks nothing.
+  - Only the node the user changed is marked: a created or duplicated node, not what it was made
+    under; a moved node, not its new parent; nothing that follows from the change. A spawned wait is
+    marked as itself. Where nothing shows before the board is derived (a create, a status that waits
+    for the board) the mark comes with what the window can first draw.
+  - Writes settle together, so a node changed early in a burst stays marked until the burst is done.
+  - A refused or unsendable change is unmarked with the board that takes it back, with its notice.
+  - Undo and redo are asked of the server and not predicted, so they mark nothing.
 - **Settling.** While any write is pending, the rows the server's events carry are held back. When
   every pending write has been answered and the events have reached the highest revision those
   answers carry (the **fence**; 5 s without it, a snapshot is fetched instead), the predictions are

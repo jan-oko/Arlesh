@@ -162,6 +162,7 @@
 }
 
 .note {
+  position: relative;
   overflow: hidden;
   color: var(--card-text-muted);
   font-size: var(--text-sm);

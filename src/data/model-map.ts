@@ -340,7 +340,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "The Client's Replica",
-        is: "In Client mode the backend keeps the whole board in memory and makes every write there first, derived values included, then sends it to the server. A press is answered from that local prediction at once, and the changed board reaches every window through the ordinary board-changed event. A change the server refuses, or that cannot be sent, is taken back and said once in a toast. A new node has its real id from the first moment.",
+        is: "In Client mode the backend keeps the whole board in memory and makes every write there first, derived values included, then sends it to the server. A press is answered from that local prediction at once, and the changed board reaches every window through the ordinary board-changed event. A change the server refuses, or that cannot be sent, is taken back and said once in a toast. A new node has its real id from the first moment. A small ring marks each node you changed until the server has answered.",
         why: "In Client mode a write over the network is slow, and a press that shows nothing for that long feels broken.",
         without: "Every press waits on the network, or each window carries its own copy of the rules to guess with.",
         lives: "crates/arlesh-backend/src/replica/ · src/api/replica.ts · src/hooks/use-replica-toasts.ts",

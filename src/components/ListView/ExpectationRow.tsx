@@ -6,6 +6,7 @@ import { aspectWashStyle } from "@/utils/node-visuals";
 import ExpectationIcon from "@/components/NodeIcon/ExpectationIcon";
 import TaskRowBadges from "./TaskRowBadges";
 import taskStyles from "./TaskRow.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 10;
 
@@ -68,6 +69,7 @@ export default function ExpectationRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
+          <PendingMark rowId={node.rowId} />
           <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
         </div>
       </div>

@@ -110,6 +110,15 @@ instrument to decide one from a real phone.
     digests, `seq` and stamp, and is dropped by the first publication that holds its write, so a
     refusal is taken back by the same publication that takes back the prediction.
 
+16. **A change that is not finished is marked** (the user, 2026-12-28: "add a small loading
+    indicator next to the changed node until the three steps are finished"). This replaces showing a
+    prediction with nothing to say it is one. The queue's own contents say which nodes are
+    unfinished: each queued write holds the nodes it changes, and a node the queue lets go is told
+    with the revision whose board shows the outcome, since a settle returns before that board is
+    derived. The windows hold no bookkeeping of their own, so no way a write ends (answered,
+    refused, abandoned, replayed, cancelled) can leave a mark behind. See
+    [client mode](../spec/client-mode.md#the-replica).
+
 ## Considered Options
 
 - **Keeping the logic in the frontend through wasm.** It solves a rule disagreeing with the server,

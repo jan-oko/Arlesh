@@ -31,6 +31,27 @@ async fn quiet(rig: &Rig) {
     }
 }
 
+/// Waits for the window's mark on `id` to go: the queue has let it go and the board holding the
+/// outcome is published.
+async fn unmarked(rig: &Rig, id: &NodeId, started: Instant) -> Duration {
+    let id = id.to_string();
+    let local = rig.local().await;
+    loop {
+        let told = rig.pendings.lock().expect("lock").last().cloned();
+        let node = told
+            .unwrap_or_default()
+            .nodes
+            .into_iter()
+            .find(|node| node.id == id);
+        let shown = local.publisher().head().map(|head| head.revision);
+        match node {
+            None => return started.elapsed(),
+            Some(node) if node.until.is_some() && node.until <= shown => return started.elapsed(),
+            Some(_) => tokio::time::sleep(Duration::from_millis(1)).await,
+        }
+    }
+}
+
 /// Presses `id` once and prints when each stage arrived.
 async fn measure(rig: &Rig, label: &str, id: &NodeId) -> bool {
     let items = rig.items.lock().expect("lock").len();
@@ -50,6 +71,7 @@ async fn measure(rig: &Rig, label: &str, id: &NodeId) -> bool {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
     let board = started.elapsed();
+    let marked = unmarked(rig, id, started).await;
     quiet(rig).await;
     let painted = rig.items.lock().expect("lock").len() - items;
     let publications = rig.published.lock().expect("lock").len() - published;
@@ -60,7 +82,7 @@ async fn measure(rig: &Rig, label: &str, id: &NodeId) -> bool {
         .rfind(|press| Some(press.seq) != logged)
         .expect("the press's log");
     println!(
-        "{label}: item {:?} answered {answered:?} board {board:?} (read {:?} derive {:?} write {:?} queued {:?}) items {painted} publications {publications}",
+        "{label}: mark gone {marked:?} item {:?} answered {answered:?} board {board:?} (read {:?} derive {:?} write {:?} queued {:?}) items {painted} publications {publications}",
         press.item, press.turn.read, press.turn.derive, press.write, press.queue_wait,
     );
     true

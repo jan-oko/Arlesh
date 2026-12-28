@@ -3,6 +3,7 @@
    properties so they scale with it (see `zenTextSize`). The title, the path and the badges are one
    block, centred across and down. */
 .card {
+  position: relative;
   composes: wash from "@/styles/aspect-wash.module.css";
   --card-base: var(--surface-raised);
   display: flex;

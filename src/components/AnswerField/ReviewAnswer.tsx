@@ -17,6 +17,7 @@ import { iconName } from "@/utils/icon-name";
 import ActionIcon from "@/components/ActionIcon/ActionIcon";
 import AgentStagedIcon from "@/components/TopBar/AgentStagedIcon";
 import styles from "./AnswerField.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 interface Props {
   /** The agent's open review: an agentic wait carrying `review`. */
@@ -155,6 +156,7 @@ export default function ReviewAnswer({ review, staged, actions, compact = false 
     >
       <span className={styles.question} dir="auto" title={compact && summary !== null ? summary : undefined}>
         {review.title}
+        <PendingMark rowId={review.rowId} placement="inline" />
       </span>
       {!compact && summary !== null && <span className={styles.note} dir="auto">{summary}</span>}
       {links.length > 0 && (

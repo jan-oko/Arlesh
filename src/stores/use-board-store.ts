@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { useAgentActivityStore } from "@/stores/use-agent-activity-store";
 import { agentActivityFrom, stagedWaitIdsFrom } from "@/utils/agent-activity";
-import { boardFence, boardHead, reportBoardDivergence } from "@/api/board";
-import type { BoardChange, BoardHead, BoardItem, DivergenceReport } from "@/api/board";
+import { boardFence, boardHead, boardPending, reportBoardDivergence } from "@/api/board";
+import type { BoardChange, BoardHead, BoardItem, DivergenceReport, PendingNodes } from "@/api/board";
 import { getErrorMessage } from "@/api/errors";
 import { loadMindmap } from "@/api/mindmap";
 import type { CurrentBoard, MindmapLoad } from "@/api/mindmap";
@@ -12,6 +12,7 @@ import { watchBoardChanges } from "@/stores/watch-board-changes";
 import { applyBoardChanges, differingCollections, digestsOf, indexBoard } from "@/utils/board-changes";
 import type { BoardDigests } from "@/utils/board-changes";
 import { paintLoad, uncovered, withItem } from "@/utils/board-overlay";
+import { isNewer, unfinishedNodes } from "@/utils/board-pending";
 import type { Overlay } from "@/utils/board-overlay";
 import { localNowIso } from "@/utils/local-now";
 
@@ -57,6 +58,11 @@ interface BoardStore {
    * while no view is mounted.
    */
   board: SharedBoard | null;
+  /**
+   * The ids of the nodes with a change that is not finished: queued, or with an outcome the board
+   * does not hold yet (ADR 0017, *Three stages*). The Replica says which; nothing else does.
+   */
+  unfinished: ReadonlySet<string>;
   /** True until the first load has ended, whether it brought a board or an error. */
   isLoading: boolean;
   /** Why the latest load failed; `null` after one that did not. The board stays as it was. */
@@ -145,8 +151,32 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   // over it for the board the views see.
   let published: SharedBoard | null = null;
   let overlay: Overlay = new Map();
+  // The unfinished nodes as last told.
+  let told: PendingNodes | null = null;
+
 
   const at = (board: SharedBoard) => ({ epoch: board.stamp.epoch, revision: board.stamp.revision });
+
+  /** Works out which nodes are marked on the board held, and says so only when that changed. */
+  const mark = (): void => {
+    const next = unfinishedNodes(told, published === null ? null : at(published));
+    const held = get().unfinished;
+    if (next.size === held.size && [...next].every((id) => held.has(id))) return;
+    set({ unfinished: next });
+  };
+
+  const receivePending = (pending: PendingNodes): void => {
+    if (views === 0 || !isNewer(told, pending)) return;
+    told = pending;
+    mark();
+  };
+
+  const askPending = async (): Promise<void> => {
+    // Only a client keeps a Replica to ask.
+    if (!isClientMode(useClientModeStore.getState().status)) return;
+    const pending = await boardPending();
+    if (pending !== null) receivePending(pending);
+  };
 
   const shown = (board: SharedBoard): SharedBoard =>
     overlay.size === 0 ? board : { ...board, load: paintLoad(board.load, overlay) };
@@ -187,6 +217,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     published = board;
     overlay = uncovered(overlay, at(board));
     set({ board: shown(board) });
+    mark();
     releaseSettlers();
   };
 
@@ -217,6 +248,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         void boardHead().then((head) => report("load", board, { ...said, ...(head === null ? {} : { sums: head.sums }) }));
       }
       hold(board);
+      void askPending();
       // The whole board, before any view narrows it to a subtree: the top bar's agent status.
       useAgentActivityStore.getState().receive(agentActivityFrom(data.load.agent_activity));
       useAgentActivityStore.getState().receiveStaged(stagedWaitIdsFrom(data.load.facts));
@@ -322,6 +354,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
   /** Compares the window's board with the producer's head: another run, a missed event, or a mismatch. */
   const checkHead = async (): Promise<void> => {
+    void askPending();
     const head = await boardHead();
     const board = published;
     if (head === null || board === null || loading || views === 0) return;
@@ -365,10 +398,11 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     }
   };
 
-  const listen = (): (() => void) => watchBoardChanges({ applyChange, paintItem, checkHead, recompute });
+  const listen = (): (() => void) => watchBoardChanges({ applyChange, paintItem, receivePending, askPending, checkHead, recompute });
 
   return {
     board: null,
+    unfinished: new Set<string>(),
     isLoading: true,
     error: null,
     load,
@@ -382,7 +416,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         behind = null;
         published = null;
         overlay = new Map();
-        set({ board: null, isLoading: true, error: null });
+        told = null;
+        set({ board: null, unfinished: new Set(), isLoading: true, error: null });
         stopListening = listen();
       }
       // A later view finds the load under way, or the board there: it does not ask for another.
@@ -399,7 +434,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         settlers.splice(0).forEach((settler) => settler.done());
         published = null;
         overlay = new Map();
-        set({ board: null, isLoading: true, error: null });
+        told = null;
+        set({ board: null, unfinished: new Set(), isLoading: true, error: null });
       };
     },
   };

@@ -33,6 +33,7 @@ import type { BoardChanges } from "@/utils/board-changes";
 /** The backend's event name. Must match `BOARD_CHANGED` in `crates/arlesh-core/src/board.rs`. */
 const BOARD_CHANGED = "board-changed";
 const BOARD_ITEM = "board-item";
+const BOARD_PENDING = "board-pending";
 
 /** The event a window sends when it hands a tab to another window. */
 const TAB_MOVED = "tab-moved";
@@ -104,6 +105,44 @@ export interface BoardItem {
   epoch: string;
   revision: number;
   items: PaintedNode[];
+}
+
+/** One node with a change that is not finished (ADR 0017, *Three stages*). */
+export interface PendingNode {
+  id: string;
+  /** Absent while a write of the node is queued; then the revision whose board shows the outcome. */
+  until?: number;
+}
+
+/** Every unfinished node, as the Replica last told it: `version` orders the tellings of one run. */
+export interface PendingNodes {
+  epoch: string;
+  version: number;
+  nodes: PendingNode[];
+}
+
+function isPendingNode(value: unknown): value is PendingNode {
+  if (typeof value !== "object" || value === null) return false;
+  const until: unknown = Reflect.get(value, "until");
+  return typeof Reflect.get(value, "id") === "string" && (until === undefined || typeof until === "number");
+}
+
+/** Whether `value` is a {@link PendingNodes}, as the backend sends it. */
+export function isPendingNodes(value: unknown): value is PendingNodes {
+  if (typeof value !== "object" || value === null) return false;
+  const nodes: unknown = Reflect.get(value, "nodes");
+  return typeof Reflect.get(value, "epoch") === "string" && typeof Reflect.get(value, "version") === "number"
+    && Array.isArray(nodes) && nodes.every(isPendingNode);
+}
+
+/** The unfinished nodes now, or `null` when the app keeps no Replica or the call failed. */
+export async function boardPending(): Promise<PendingNodes | null> {
+  try {
+    const pending = await invokeOutsideGesture<unknown>("board_pending");
+    return isPendingNodes(pending) ? pending : null;
+  } catch {
+    return null;
+  }
 }
 
 function isPaintedNode(value: unknown): value is PaintedNode {
@@ -224,6 +263,13 @@ export async function onBoardChanged(onChanged: (change: BoardChange | null) => 
 export async function onBoardItem(onItem: (item: BoardItem) => void): Promise<UnlistenFn> {
   return listenHere<unknown>(BOARD_ITEM, (event) => {
     if (isBoardItem(event.payload)) onItem(event.payload);
+  }).catch(() => unsubscribed);
+}
+
+/** Calls `onPending` with every `board-pending` event; resolves to the unsubscribe, as {@link onBoardChanged} does. */
+export async function onBoardPending(onPending: (pending: PendingNodes) => void): Promise<UnlistenFn> {
+  return listenHere<unknown>(BOARD_PENDING, (event) => {
+    if (isPendingNodes(event.payload)) onPending(event.payload);
   }).catch(() => unsubscribed);
 }
 
