@@ -2164,6 +2164,8 @@ class StopServer(IsolatedEnv):
         with (
             mock.patch.object(box, "stop_pid", fake_stop),
             mock.patch.object(box, "read_pid", return_value=100),
+            # The real one asks the machine about pid 100, which some CI runners have.
+            mock.patch.object(box, "pid_alive", return_value=False),
             mock.patch.object(
                 box,
                 "lock_holders",

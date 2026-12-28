@@ -6,7 +6,7 @@
 //! today, the board load as it moves over — are pure functions of what it holds (ADR 0010).
 
 use crate::nodes::id::RowId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 
@@ -17,7 +17,7 @@ use crate::{
     infos::model::Info,
     nodes::{id::NodeId, waits::WaitData},
     tasks::{
-        model::{Commitment, Expectation, Goal, Task},
+        model::{Commitment, CommitmentId, Expectation, ExpectationId, Goal, GoalId, Task, TaskId},
         rules::ancestry::AncestryIndex,
     },
 };
@@ -63,6 +63,39 @@ impl StoredBoard {
             tasks,
             goals,
             commitments,
+            attachments,
+            ancestry,
+        })
+    }
+
+    /// Reads only the rows of `related`, with what the rules over them need: their ancestry, every
+    /// wait's sources and what is hung on Habit occurrences. No Info and no completion instant,
+    /// which say nothing of how a Task reads.
+    pub async fn read_related<M: SessionMode>(
+        db: &mut Db<M>,
+        related: &HashSet<(&'static str, RowId)>,
+    ) -> Result<Self, AppError> {
+        let (mut tasks, mut goals, mut commitments, mut expectations) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for (kind, row) in related {
+            match *kind {
+                "task" => tasks.push(db.tasks().get(TaskId(*row)).await?),
+                "goal" => goals.push(db.goals().get(GoalId(*row)).await?),
+                "commitment" => commitments.push(db.commitments().get(CommitmentId(*row)).await?),
+                _ => expectations.push(db.expectations().get(ExpectationId(*row)).await?),
+            }
+        }
+        let attachments = db.flows().child_attachments().await?;
+        let ancestry = AncestryIndex::of(&tasks, &goals, &commitments, attachments.clone());
+        Ok(Self {
+            infos: Vec::new(),
+            children: db.flows().list_all_instance_children().await?,
+            waits: WaitData::read(db).await?,
+            instants: HashMap::new(),
+            tasks,
+            goals,
+            commitments,
+            expectations,
             attachments,
             ancestry,
         })
