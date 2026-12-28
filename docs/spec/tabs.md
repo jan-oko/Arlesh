@@ -52,7 +52,8 @@ the clipboard — and none of them can be asked of a tab.
 binding is (`src/utils/hotkeys/`), so the cheat-sheet lists them with the rest:
 
 - `Ctrl+T` — open a tab **at the current subtree root**, so opening one to look at something nearby
-  costs no navigation. Everything else about it is fresh: a new tab does not inherit filters.
+  costs no navigation. Everything else about it is fresh: a new tab does not inherit filters, and
+  starts under the **Plan** preset (ruled by the user, 2026-12-26; before, All).
 - `Ctrl+N` — open a new **window**, beside `Ctrl+T`'s new tab. That pairing is what every desktop
   app uses, so it needs no explaining. The window starts the same way the tab does — one tab at the
   current subtree root, with fresh filters — because a second window is usually opened to put
@@ -180,7 +181,9 @@ reload, and each view owns its own. They stay per view until the loaded board is
 **Persistence.** The tab list, its order, which tab was active, any name a tab was given, and each
 tab's subtree root, view, orientation, Plan scope kind, Steps card size, both filter sets and
 opened Habit histories are restored on reopening. A stored view this build does not recognise falls back to the default
-rather than leaving the tab rendering nothing. A strip
+rather than leaving the tab rendering nothing. A restored
+tab keeps the status preset it was saved on; one saved without a preset reads **All**, the default it
+was saved under, not today's Plan. A strip
 written down before tabs could be named comes back as tabs with no names, labelled as they were. Selection, collapsed nodes and pan/zoom
 are **not**: they are working state, and coming back to a stale selection is worse than coming back
 to none. An opened Habit history is on the restored side of that line for a reason of its own: a

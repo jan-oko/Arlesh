@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { toastStack } from "@/utils/toast-stack";
 import { dismissDelay, TOAST_FADE_MS } from "@/utils/toast-timing";
 import styles from "./StatusToast.module.css";
 
@@ -28,9 +30,10 @@ export default function StatusToast({ message, onDismiss }: Props) {
   // The one inline style, and deliberately not a coordinate: the fade has to start when this
   // particular message has been read, or a longer toast would sit invisible until it unmounted.
   // It overrides only the delay of the stylesheet's `animation` shorthand.
-  return (
+  return createPortal(
     <div className={styles.toast} style={{ animationDelay: `${(delay - TOAST_FADE_MS) / 1000}s` }}>
       {message}
-    </div>
+    </div>,
+    toastStack(styles.stack ?? ""),
   );
 }

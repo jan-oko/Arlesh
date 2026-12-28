@@ -1,16 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { occurrenceRow } from "@/test/occurrence";
-import { filterTree, filterTreeWithFocus, DEFAULT_FILTER } from "./filter-tree";
+import { filterTree, filterTreeWithFocus } from "./filter-tree";
 import { focusExemptPath } from "./focus-exemption";
 import type { FilterState } from "./filter-tree";
 import type { MindmapNode, NodeKind } from "./tree-layout";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER } from "@/test/all-filter";
 
 function n(id: string, kind: NodeKind, extra: Partial<MindmapNode> = {}, children: MindmapNode[] = []): MindmapNode {
   return { id, kind, title: id, position: 0, tagIds: [], children, ...extra };
 }
 
-const f = (over: Partial<FilterState> = {}): FilterState => ({ ...DEFAULT_FILTER, ...over });
+const f = (over: Partial<FilterState> = {}): FilterState => ({ ...ALL_FILTER, ...over });
 
 /** Collect kept node ids (depth-first) for concise assertions. */
 function ids(node: MindmapNode): string[] {

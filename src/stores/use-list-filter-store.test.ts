@@ -158,10 +158,11 @@ describe("setPillSide", () => {
 });
 
 describe("reset", () => {
-  it("restores the neutral filter", () => {
+  it("restores the default filter, under Plan", () => {
     useListFilterStore.getState().setPreset("do");
     useListFilterStore.getState().addPill("antecedent", "goal-1", "any");
     useListFilterStore.getState().reset();
     expect(useListFilterStore.getState().filter).toEqual(DEFAULT_LIST_FILTER);
+    expect(useListFilterStore.getState().filter.preset).toBe("plan");
   });
 });

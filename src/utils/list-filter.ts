@@ -187,7 +187,7 @@ export interface ListFilterState {
 }
 
 export const DEFAULT_LIST_FILTER: ListFilterState = {
-  preset: "all",
+  preset: "plan",
   kinds: [...LIST_ROW_KINDS],
   pills: {
     antecedent: [], dependency: [],

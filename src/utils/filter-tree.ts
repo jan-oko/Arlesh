@@ -127,7 +127,7 @@ export interface FilterState {
 
 /** The neutral, indicator-off filter — shows everything except nodes marked private. */
 export const DEFAULT_FILTER: FilterState = {
-  statusMode: "all",
+  statusMode: "plan",
   modeIncludeFlows: true,
   tagFilters: [],
   showInfo: true,

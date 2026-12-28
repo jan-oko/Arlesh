@@ -7,7 +7,6 @@ import { settleLane } from "@/test/lane-helpers";
 import PlanView from "./PlanView";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { TaskListRow } from "@/utils/list-filter";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import type { ScopeRef } from "@/utils/scope-ref";
@@ -20,6 +19,7 @@ import { useDisplayStore } from "@/stores/use-display-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { fixtureRowId } from "@/test/node-fixture";
 import { PHONE_LAYOUT_QUERY, TOUCH_ONLY_QUERY, TOUCH_QUERY } from "@/hooks/use-media-query";
+import { ALL_FILTER } from "@/test/all-filter";
 
 // The usual key-for-string stub, with one exception: a bucket's keyboard mnemonic is the initial
 // of its **rendered** name, so a stub that answered "planView:weekday.3" for Wednesday would give
@@ -236,7 +236,7 @@ beforeEach(() => {
     planCandidatesPathGrouping: false, planCandidatesParentOnly: false,
     planSplitBySubscope: false, planIncludePremorning: false, planPhoneTabs: true,
   });
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
   useMindmapStore.setState({ subtreeRootId: null, pendingToast: null });
   useViewStore.setState({ planScopeKind: "week" });
 });
@@ -410,7 +410,7 @@ describe("taking work back out of the scope", () => {
 // The view reads under Plan whatever the tab's preset is, without writing Plan over it.
 describe("the status preset", () => {
   it("reads the board under Plan even while the tab's own preset is Do", async () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     // Do shows only in-progress work; a todo candidate on screen is the Plan preset at work.
     mockRows([row(n("task-1", "task", { status: "todo", timeScope: { start_id: WEEK_ID, end_id: WEEK_ID } }))]);
     await renderPlanView();
@@ -419,7 +419,7 @@ describe("the status preset", () => {
   });
 
   it("answers a preset key with the reason rather than changing the preset", async () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     mockRows([]);
     await renderPlanView();
 
