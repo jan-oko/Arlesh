@@ -357,6 +357,7 @@ async fn install_replaces_the_seed_rows() {
     let seeded = rows(&replica).await;
     assert!(!seeded.is_empty(), "the baseline seeds rows");
     let snapshot = Snapshot {
+        full_windows: None,
         upto: 5,
         hash: hash::board_hash(&[]),
         schema_version: 0,

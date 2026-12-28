@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::{
-    super::model::{RowChange, Snapshot, SourceDelta, StoredRow},
+    super::model::{FullWindow, RowChange, Snapshot, SourceDelta, StoredRow},
     by_table,
 };
 
@@ -35,6 +35,8 @@ struct EventSource<'a> {
     upto: i64,
     hash: &'a str,
     rows: Vec<EventRow<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    full_windows: Option<&'a [FullWindow]>,
 }
 
 fn raw(image: &str) -> Result<Box<RawValue>, serde_json::Error> {
@@ -74,6 +76,7 @@ pub fn event_source(delta: &SourceDelta) -> Result<String, serde_json::Error> {
         upto: delta.upto,
         hash: &delta.hash,
         rows,
+        full_windows: delta.full_windows.as_deref(),
     })
 }
 
@@ -100,6 +103,8 @@ struct SnapshotBody<'a> {
     schema_version: i64,
     source: SnapshotSource<'a>,
     tables: BTreeMap<&'a str, Vec<SnapshotRow>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    full_windows: Option<&'a [FullWindow]>,
 }
 
 /// The device snapshot as JSON: the run (`epoch`) and the `revision` it is at least at, the schema
@@ -133,6 +138,7 @@ pub fn snapshot_body(
             count: snapshot.rows.len(),
         },
         tables,
+        full_windows: snapshot.full_windows.as_deref(),
     })
 }
 
@@ -158,6 +164,8 @@ struct SnapshotBodyIn {
     schema_version: i64,
     source: SnapshotSourceIn,
     tables: BTreeMap<String, Vec<SnapshotRowIn>>,
+    #[serde(default)]
+    full_windows: Option<Vec<FullWindow>>,
 }
 
 /// A device snapshot read back: the run and revision it was taken at, and the rows.
@@ -193,6 +201,7 @@ pub fn parse_snapshot(body: &str) -> Result<ParsedSnapshot, serde_json::Error> {
             hash: body.source.hash,
             schema_version: body.schema_version,
             rows,
+            full_windows: body.full_windows,
         },
     })
 }
@@ -214,6 +223,8 @@ struct EventSourceIn {
     upto: i64,
     hash: String,
     rows: Vec<EventRowIn>,
+    #[serde(default)]
+    full_windows: Option<Vec<FullWindow>>,
 }
 
 /// Reads an event's `source` (the text [`event_source`] wrote) as the delta the publisher made.
@@ -249,5 +260,6 @@ pub fn parse_source(source: &str) -> Result<SourceDelta, serde_json::Error> {
         hash: source.hash,
         rows,
         resynced: false,
+        full_windows: source.full_windows,
     })
 }

@@ -141,8 +141,7 @@ async fn a_lock_by_hand_on_the_agent_or_its_account_is_published_both_ways() {
 
     for locked in [true, false] {
         let seq = rig.settled().await;
-        rig.act(agent, AgentAction::Lock { locked })
-            .await;
+        rig.act(agent, AgentAction::Lock { locked }).await;
         assert_eq!(rig.block_changes(seq).await.len(), 1);
         assert_eq!(rig.blocked(), locked);
     }

@@ -137,6 +137,7 @@ impl SourceTracker {
             hash: hash::format(self.total),
             rows,
             resynced: false,
+            full_windows: None,
         }
     }
 

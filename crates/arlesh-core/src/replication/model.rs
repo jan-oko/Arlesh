@@ -43,6 +43,19 @@ pub struct SourceHead {
     pub hash: String,
 }
 
+/// A usage window an account has filled. Its table stays on the server (it is bookkeeping every
+/// report rewrites, and no part of the hash), but a Replica needs the full ones to derive the
+/// capacity blocks itself, so they travel beside the rows, as a whole set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FullWindow {
+    /// The account that filled it.
+    pub account: String,
+    /// Which window.
+    pub window_kind: String,
+    /// When it resets: a Replica lifts the block at this instant by its own clock.
+    pub resets_at: String,
+}
+
 /// What one publication says about the replicated rows: the rows that changed since the one before,
 /// and the chain that lets a client tell it missed one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +73,9 @@ pub struct SourceDelta {
     /// started again from the rows: `hash` is the database's, `rows` are empty, and a client that
     /// applied the feed must fetch a snapshot.
     pub resynced: bool,
+    /// Every full usage window, or `None` when the publisher says nothing of them (an older
+    /// server), in which case a Replica keeps what it has.
+    pub full_windows: Option<Vec<FullWindow>>,
 }
 
 impl SourceDelta {
@@ -80,6 +96,8 @@ pub struct Drained {
     pub hash: String,
     /// Those rows, for starting again when the log fell short of them.
     pub rows: Vec<StoredRow>,
+    /// Every full usage window at that moment.
+    pub full_windows: Vec<FullWindow>,
 }
 
 /// Every replicated row, read in one transaction: what a device starts from.
@@ -93,4 +111,6 @@ pub struct Snapshot {
     pub schema_version: i64,
     /// Every row of every replicated table, by table then `rowid`.
     pub rows: Vec<StoredRow>,
+    /// Every full usage window, or `None` from a server that does not say.
+    pub full_windows: Option<Vec<FullWindow>>,
 }

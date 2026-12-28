@@ -31,11 +31,12 @@ use sqlx::SqliteConnection;
 use replica::{check_identifier, check_table};
 
 use crate::{
+    agents::rules::usage,
     database::session::{Db, SessionFactory, Transactional},
     error::AppError,
 };
 
-pub use model::{Drained, RowChange, Snapshot, SourceDelta, SourceHead, StoredRow};
+pub use model::{Drained, FullWindow, RowChange, Snapshot, SourceDelta, SourceHead, StoredRow};
 pub use replica::ReplicaError;
 pub use rules::{is_replicated, SourceTracker, REDACTED_COLUMNS, UNREPLICATED_TABLES};
 
@@ -246,6 +247,48 @@ impl<'session> ReplicationOperator<'session> {
         Ok(())
     }
 
+    /// The usage windows that are full, by account and window. The set says nothing of the clock:
+    /// each reader lifts a window at its own reset.
+    async fn full_windows(&mut self) -> Result<Vec<FullWindow>, sqlx::Error> {
+        let rows: Vec<(String, String, f64, String)> = sqlx::query_as(
+            "SELECT account, window_kind, percent_used, resets_at FROM agent_account_usage \
+             ORDER BY account, window_kind",
+        )
+        .fetch_all(&mut *self.connection)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, _, percent_used, _)| usage::is_full(*percent_used))
+            .map(|(account, window_kind, _, resets_at)| FullWindow {
+                account,
+                window_kind,
+                resets_at,
+            })
+            .collect())
+    }
+
+    /// Makes the usage table hold exactly `windows`, each full. Only a Replica calls it: its table
+    /// holds nothing but what the server said is full.
+    async fn put_full_windows(&mut self, windows: &[FullWindow]) -> Result<(), sqlx::Error> {
+        sqlx::query("DELETE FROM agent_account_usage")
+            .execute(&mut *self.connection)
+            .await?;
+        for window in windows {
+            sqlx::query(
+                "INSERT INTO agent_account_usage \
+                 (account, window_kind, percent_used, resets_at, reported_at) \
+                 VALUES (?, ?, 100, ?, ?)",
+            )
+            .bind(&window.account)
+            .bind(&window.window_kind)
+            .bind(&window.resets_at)
+            .bind(&window.resets_at)
+            .execute(&mut *self.connection)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// Deletes every row of every replicated table.
     async fn clear_rows(&mut self) -> Result<(), sqlx::Error> {
         for table in self.tables().await? {
@@ -318,7 +361,9 @@ pub async fn take_turn(db: &mut Db<Transactional>, owner: &str) -> Result<Turn, 
     }
     let position = replication.position().await?;
     let rows = replication.all_rows().await?;
+    let full_windows = replication.full_windows().await?;
     Ok(Turn::Renewed(Drained {
+        full_windows,
         entries,
         position,
         hash: rules::hash::board_hash(&rows),
@@ -338,7 +383,9 @@ pub async fn snapshot(db: &mut Db<Transactional>) -> Result<Snapshot, sqlx::Erro
     let upto = replication.position().await?;
     let schema_version = replication.schema_version().await?;
     let rows = replication.all_rows().await?;
+    let full_windows = replication.full_windows().await?;
     Ok(Snapshot {
+        full_windows: Some(full_windows),
         upto,
         hash: rules::hash::board_hash(&rows),
         schema_version,
