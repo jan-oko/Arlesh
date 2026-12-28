@@ -3232,6 +3232,411 @@
       ],
       "commitments": [],
       "expectations": []
+    },
+    {
+      "name": "plan keeps only the work in progress under an archived project",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "plan"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-live",
+        "project-archived",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-raised",
+        "task-review-live",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-blocked-live",
+        "task-doing",
+        "task-raised",
+        "task-review-live",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "the archived pill on include brings an inherited archive back under plan",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "plan",
+        "archived": "include"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "info-live",
+        "project-archived",
+        "project-inner",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "start offers what lies beneath work in progress under an archived project",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "start"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-live",
+        "project-archived",
+        "task-raised",
+        "task-review-live",
+        "task-under-live",
+        "task-under-live-review"
+      ],
+      "list": [
+        "task-raised",
+        "task-review-live",
+        "task-under-live",
+        "task-under-live-review"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "do keeps the work in progress under an archived project and hand archive",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "do"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-live",
+        "project-archived",
+        "task-doing",
+        "task-hand-archived",
+        "task-raised",
+        "task-review-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-doing",
+        "task-raised",
+        "task-review-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "all shows an inherited archive",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "all"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "info-live",
+        "project-archived",
+        "project-inner",
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "the archived pill on exclude spares the work in progress",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "all",
+        "archived": "exclude"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-live",
+        "project-archived",
+        "task-backlogged-live",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-raised",
+        "task-review-live",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-backlogged-live",
+        "task-blocked-live",
+        "task-doing",
+        "task-raised",
+        "task-review-live",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "unblock hides archived blocked tasks",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "all",
+        "unblock": true
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "info-live",
+        "project-archived",
+        "project-inner",
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-blocked-live"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "unblock shows archived blocked tasks under include",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "all",
+        "unblock": true,
+        "archived": "include"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "info-live",
+        "project-archived",
+        "project-inner",
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-blocked",
+        "task-blocked-live"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "backlog hides an archived backlogged task",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "backlog"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "task-backlogged-live"
+      ],
+      "list": [
+        "task-backlogged-live"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "backlog shows what is archived under include",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "backlog",
+        "archived": "include"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "project-archived",
+        "project-inner",
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-hand-archived",
+        "task-inner",
+        "task-review",
+        "task-shelved",
+        "task-started"
+      ],
+      "list": [
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-hand-archived",
+        "task-inner",
+        "task-review",
+        "task-shelved",
+        "task-started"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "review leaves out an inherited archive",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "all",
+        "review": true
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "info-live",
+        "project-archived",
+        "project-inner",
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-review-live",
+        "task-under-live-review"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "review lists an inherited archive under include",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "all",
+        "review": true,
+        "archived": "include"
+      },
+      "board": "inherited-archive",
+      "mindmap": [
+        "domain-live",
+        "info-inner",
+        "info-live",
+        "project-archived",
+        "project-inner",
+        "task-backlogged",
+        "task-backlogged-live",
+        "task-blocked",
+        "task-blocked-live",
+        "task-doing",
+        "task-hand-archived",
+        "task-inner",
+        "task-raised",
+        "task-review",
+        "task-review-live",
+        "task-shelved",
+        "task-started",
+        "task-under-live",
+        "task-under-live-review",
+        "task-working-under-hand"
+      ],
+      "list": [
+        "task-review",
+        "task-review-live",
+        "task-under-live-review"
+      ],
+      "commitments": []
     }
   ],
   "boards": {
@@ -4979,6 +5384,134 @@
         }
       ]
     },
+    "inherited-archive": {
+      "id": "root",
+      "kind": "aspect",
+      "children": [
+        {
+          "id": "project-archived",
+          "kind": "project",
+          "status": "archived",
+          "children": [
+            {
+              "id": "task-shelved",
+              "kind": "task",
+              "status": "todo",
+              "archived": true
+            },
+            {
+              "id": "project-inner",
+              "kind": "project",
+              "status": "active",
+              "children": [
+                {
+                  "id": "task-inner",
+                  "kind": "task",
+                  "status": "todo",
+                  "archived": true
+                },
+                {
+                  "id": "info-inner",
+                  "kind": "info"
+                }
+              ]
+            },
+            {
+              "id": "task-raised",
+              "kind": "task",
+              "status": "in_progress",
+              "children": [
+                {
+                  "id": "task-under-live",
+                  "kind": "task",
+                  "status": "todo"
+                },
+                {
+                  "id": "task-under-live-review",
+                  "kind": "task",
+                  "status": "review",
+                  "agentic": true
+                },
+                {
+                  "id": "info-live",
+                  "kind": "info"
+                }
+              ]
+            },
+            {
+              "id": "task-doing",
+              "kind": "task",
+              "status": "doing",
+              "agentic": true
+            },
+            {
+              "id": "task-started",
+              "kind": "task",
+              "status": "started",
+              "archived": true
+            },
+            {
+              "id": "task-review",
+              "kind": "task",
+              "status": "review",
+              "agentic": true,
+              "archived": true
+            },
+            {
+              "id": "task-blocked",
+              "kind": "task",
+              "status": "todo",
+              "isBlocked": true,
+              "archived": true
+            },
+            {
+              "id": "task-backlogged",
+              "kind": "task",
+              "status": "todo",
+              "backlogged": true,
+              "archived": true
+            }
+          ]
+        },
+        {
+          "id": "domain-live",
+          "kind": "domain",
+          "children": [
+            {
+              "id": "task-hand-archived",
+              "kind": "task",
+              "status": "todo",
+              "archived": true,
+              "children": [
+                {
+                  "id": "task-working-under-hand",
+                  "kind": "task",
+                  "status": "in_progress"
+                }
+              ]
+            },
+            {
+              "id": "task-blocked-live",
+              "kind": "task",
+              "status": "todo",
+              "isBlocked": true
+            },
+            {
+              "id": "task-backlogged-live",
+              "kind": "task",
+              "status": "todo",
+              "backlogged": true
+            },
+            {
+              "id": "task-review-live",
+              "kind": "task",
+              "status": "review",
+              "agentic": true
+            }
+          ]
+        }
+      ]
+    },
     "archived-containers": {
       "id": "root",
       "kind": "aspect",
@@ -4994,6 +5527,7 @@
               "children": [
                 {
                   "id": "task-deep-in-archived",
+                  "archived": true,
                   "kind": "task",
                   "status": "todo"
                 }
@@ -5001,6 +5535,7 @@
             },
             {
               "id": "task-in-archived",
+              "archived": true,
               "kind": "task",
               "status": "todo"
             }
@@ -5024,6 +5559,7 @@
           "children": [
             {
               "id": "task-in-archived-project",
+              "archived": true,
               "kind": "task",
               "status": "todo"
             }

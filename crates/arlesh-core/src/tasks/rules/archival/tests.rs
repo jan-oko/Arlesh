@@ -38,28 +38,32 @@ fn every_descendant_of_a_task_archived_by_hand_reads_archived_and_is_never_overd
             id: &one,
             parent_type: "domain",
             parent_id: &domain,
-            archived_by_hand: true,
+            puts_away: true,
+            in_progress: false,
         },
         TreeNode {
             node_type: "task",
             id: &two,
             parent_type: "task",
             parent_id: &one,
-            archived_by_hand: false,
+            puts_away: false,
+            in_progress: false,
         },
         TreeNode {
             node_type: "expectation",
             id: &three,
             parent_type: "task",
             parent_id: &two,
-            archived_by_hand: false,
+            puts_away: false,
+            in_progress: false,
         },
         TreeNode {
             node_type: "task",
             id: &four,
             parent_type: "domain",
             parent_id: &domain,
-            archived_by_hand: false,
+            puts_away: false,
+            in_progress: false,
         },
     ];
     let mut lifecycles = vec![entry("task", 2), entry("expectation", 3), entry("task", 4)];
@@ -83,14 +87,16 @@ fn a_descendant_with_no_entry_gains_an_archived_one() {
             id: &one,
             parent_type: "domain",
             parent_id: &domain,
-            archived_by_hand: true,
+            puts_away: true,
+            in_progress: false,
         },
         TreeNode {
             node_type: "expectation",
             id: &two,
             parent_type: "commitment",
             parent_id: &one,
-            archived_by_hand: false,
+            puts_away: false,
+            in_progress: false,
         },
     ];
     let mut lifecycles = Vec::new();
@@ -108,7 +114,8 @@ fn with_nothing_archived_by_hand_nothing_changes() {
         id: &two,
         parent_type: "task",
         parent_id: &one,
-        archived_by_hand: false,
+        puts_away: false,
+        in_progress: false,
     }];
     let mut lifecycles = vec![entry("task", 2)];
     inherit(&nodes, &mut lifecycles);
@@ -125,14 +132,16 @@ fn a_parent_loop_ends() {
             id: &one,
             parent_type: "task",
             parent_id: &two,
-            archived_by_hand: true,
+            puts_away: true,
+            in_progress: false,
         },
         TreeNode {
             node_type: "task",
             id: &two,
             parent_type: "task",
             parent_id: &one,
-            archived_by_hand: false,
+            puts_away: false,
+            in_progress: false,
         },
     ];
     let mut lifecycles = vec![entry("task", 1), entry("task", 2)];
@@ -140,4 +149,35 @@ fn a_parent_loop_ends() {
     assert!(lifecycles
         .iter()
         .all(|entry| entry.archival == Archival::Archived));
+}
+
+#[test]
+fn a_task_in_progress_stops_the_walk_and_containers_pass_it_on() {
+    let (shelf, inner, idle, working, step) = (id(1), id(2), id(3), id(4), id(5));
+    let node = |node_type, id, parent_type, parent_id| TreeNode {
+        node_type,
+        id,
+        parent_type,
+        parent_id,
+        puts_away: false,
+        in_progress: false,
+    };
+    let nodes = [
+        TreeNode {
+            puts_away: true,
+            ..node(CONTAINER, &shelf, CONTAINER, &shelf)
+        },
+        node(CONTAINER, &inner, CONTAINER, &shelf),
+        node("task", &idle, CONTAINER, &inner),
+        TreeNode {
+            in_progress: true,
+            ..node("task", &working, CONTAINER, &inner)
+        },
+        node("task", &step, "task", &working),
+    ];
+    let mut lifecycles = Vec::new();
+    inherit(&nodes, &mut lifecycles);
+    assert_eq!(lifecycles.len(), 1, "no entry for a container");
+    let found = archival_of(&lifecycles, "task", 3).expect("an entry");
+    assert_eq!(found.archival, Archival::Archived);
 }
