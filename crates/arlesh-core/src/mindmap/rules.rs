@@ -32,7 +32,7 @@ use crate::{
         },
         rules::{
             agentic::{AgenticIndex, AgenticRows},
-            archival::{self, TreeNode, CONTAINER},
+            archival::{self, TreeNode, CONTAINER, FLOW},
             compound::settle_in,
             scope::{derive_item_lifecycles, LifecycleRows, OccurrenceExit},
             waits::wait_windows,
@@ -188,6 +188,28 @@ fn tree_nodes<'rows>(
         .collect()
 }
 
+/// Each Habit's own Flow node, beside [`tree_nodes`]: it hangs by its own parent and is never put
+/// away in the tree's sense — its archived state is the Habit's, not something it passes down (its
+/// occurrences hang by their own parents). Its lifecycle is the only one it can have, and it has one
+/// only when it inherits an archive. A plain Flow is a template and takes none.
+fn habit_nodes<'rows>(
+    flows: &'rows [Flow],
+    habit_ids: &'rows [(NodeId, NodeId)],
+) -> impl Iterator<Item = TreeNode<'rows>> {
+    flows
+        .iter()
+        .filter(|flow| flow.is_habit)
+        .zip(habit_ids)
+        .map(|(flow, (id, parent_id))| TreeNode {
+            node_type: FLOW,
+            id,
+            parent_type: tree_parent_type(&flow.parent_type),
+            parent_id,
+            puts_away: false,
+            in_progress: false,
+        })
+}
+
 /// The parent kind the tree is keyed by: the four domains-table subtypes share one.
 fn tree_parent_type(parent_type: &str) -> &str {
     match parent_type {
@@ -314,18 +336,22 @@ pub fn derive_board(
             (NodeId::Stored(domain.id), NodeId::Stored(parent))
         })
         .collect();
-    archival::inherit(
-        &tree_nodes(
-            &domains,
-            &container_ids,
-            &tasks,
-            &goals,
-            &commitments,
-            &expectations,
-            &lifecycles,
-        ),
-        &mut lifecycles,
+    let habit_ids: Vec<(NodeId, NodeId)> = flows
+        .iter()
+        .filter(|flow| flow.is_habit)
+        .map(|flow| (NodeId::Stored(flow.id), NodeId::Stored(flow.parent_id)))
+        .collect();
+    let mut tree = tree_nodes(
+        &domains,
+        &container_ids,
+        &tasks,
+        &goals,
+        &commitments,
+        &expectations,
+        &lifecycles,
     );
+    tree.extend(habit_nodes(&flows, &habit_ids));
+    archival::inherit(&tree, &mut lifecycles);
     // Every status is final now, and every wait drawn: an On Agent Task whose agent has a
     // question open reads Review (see `tasks::review`).
     crate::tasks::review::derive(&mut tasks, &expectations);

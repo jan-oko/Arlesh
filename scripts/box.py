@@ -2160,6 +2160,10 @@ def start_vite(name: str, wt: Path) -> None:
     )
 
 
+# Read by the app (`src-tauri/src/icon.rs`) to draw a square around its tray icon.
+APP_BOX_ENV = "ARLESH_BOX"
+
+
 def launch_desktop(name: str) -> None:
     inst = instance_dir(name)
     kill_pidfile(inst / "run.pid", "app", name)  # a rebuilt window replaces the old one
@@ -2168,7 +2172,11 @@ def launch_desktop(name: str) -> None:
         inst / "run.pid",
         inst / "run.log",
         None,
-        {"XDG_DATA_HOME": str(inst / "data"), "XDG_CONFIG_HOME": str(inst / "config")},
+        {
+            "XDG_DATA_HOME": str(inst / "data"),
+            "XDG_CONFIG_HOME": str(inst / "config"),
+            APP_BOX_ENV: name,
+        },
     )
     print(f"  {name:<28} app pid {pid:<8} port {port_for(name):<6} logs {inst}/")
 
