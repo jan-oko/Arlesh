@@ -259,6 +259,14 @@ actually draws rather than resampled down from a larger bitmap, which is the oth
 goes soft. It is filled flat white with the shape carried by alpha. Tauri has a mode that says this
 out loud, `icon_as_template`, but only macOS acts on it.
 
+**A box instance's mark has a square around it.** A box (`npm run box`) sits on the bar beside the
+installed app, and the outline tells the two icons apart without hovering. It is `icons/tray-box.svg`:
+the same three chevrons redrawn smaller inside a square outline 2 units thick on the 24-unit grid,
+corners cut by one unit, with 2 units of clear air inside it, in the same ink as the plain mark on
+every platform. A box is recognised by the environment variable `ARLESH_BOX` (the branch), which
+`scripts/box.py` sets when it launches the instance's app. Unset or empty, as in an installed build,
+`cargo run` and `tauri dev`, the mark is the plain one.
+
 **On a light Windows taskbar the mark is black.** The Windows taskbar follows the system's light or
 dark mode, Windows 11 ships light, and a white silhouette there is an empty slot. So on Windows the
 mark is drawn in black when `SystemUsesLightTheme` says the taskbar is light, and white otherwise —

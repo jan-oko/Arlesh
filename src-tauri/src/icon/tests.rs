@@ -35,7 +35,7 @@ fn bytes_that_are_not_a_png_are_an_error_rather_than_a_panic() {
 
 #[test]
 fn the_tray_mark_is_the_default_size() {
-    let mark = tray().expect("the tray mark must render");
+    let mark = tray(TrayMark::Plain).expect("the tray mark must render");
 
     assert_eq!(mark.width(), TRAY_ICON_SIZE);
     assert_eq!(mark.height(), TRAY_ICON_SIZE);
@@ -44,7 +44,7 @@ fn the_tray_mark_is_the_default_size() {
 #[test]
 fn the_tray_mark_renders_at_whatever_size_a_panel_asks_for() {
     for size in [22u32, 48, 256] {
-        let mark = tray_mark(size).expect("the tray mark must render");
+        let mark = tray_mark(TrayMark::Plain, size).expect("the tray mark must render");
         assert_eq!(mark.width(), size);
         assert_eq!(mark.rgba().len(), (size as usize) * (size as usize) * 4);
     }
@@ -52,7 +52,7 @@ fn the_tray_mark_renders_at_whatever_size_a_panel_asks_for() {
 
 #[test]
 fn the_tray_mark_is_white_everywhere_and_carries_its_shape_in_alpha() {
-    let mark = tray().expect("the tray mark must render");
+    let mark = tray(TrayMark::Plain).expect("the tray mark must render");
     let rgba = mark.rgba();
 
     for pixel in rgba.as_chunks::<4>().0 {
@@ -87,7 +87,7 @@ fn the_tray_mark_keeps_clear_air_between_its_bands_at_the_size_it_is_drawn() {
     // Bands that meet are what "fuzzy" was. Down the centre column of the rendered mark there must
     // be three runs of ink with gaps between them — not one smear.
     let size = TRAY_ICON_SIZE;
-    let rgba = tray().expect("renders").rgba().to_vec();
+    let rgba = tray(TrayMark::Plain).expect("renders").rgba().to_vec();
     let column = size / 2;
     let mut runs = 0;
     let mut ink = false;
@@ -132,8 +132,11 @@ fn converting_an_empty_buffer_does_nothing() {
 
 #[test]
 fn the_tray_mark_in_argb_is_the_same_square_with_alpha_leading() {
-    let rgba = tray().expect("the tray mark must render").rgba().to_vec();
-    let (size, argb) = tray_argb32().expect("the tray mark must render");
+    let rgba = tray(TrayMark::Plain)
+        .expect("the tray mark must render")
+        .rgba()
+        .to_vec();
+    let (size, argb) = tray_argb32(TrayMark::Plain).expect("the tray mark must render");
 
     assert_eq!(size, TRAY_ICON_SIZE);
     assert_eq!(argb.len(), (size as usize) * (size as usize) * 4);
@@ -144,7 +147,7 @@ fn the_tray_mark_in_argb_is_the_same_square_with_alpha_leading() {
 
 #[test]
 fn the_tray_mark_in_argb_still_carries_its_shape_in_the_leading_byte() {
-    let (_size, argb) = tray_argb32().expect("the tray mark must render");
+    let (_size, argb) = tray_argb32(TrayMark::Plain).expect("the tray mark must render");
 
     assert!(
         argb.as_chunks::<4>().0.iter().any(|pixel| pixel[0] == 255),
@@ -158,8 +161,8 @@ fn the_tray_mark_in_argb_still_carries_its_shape_in_the_leading_byte() {
 
 #[test]
 fn on_a_light_taskbar_the_tray_mark_is_black_with_the_same_shape() {
-    let white = tray().expect("renders").rgba().to_vec();
-    let black = tray_on(TrayBackground::Light).expect("renders");
+    let white = tray(TrayMark::Plain).expect("renders").rgba().to_vec();
+    let black = tray_on(TrayMark::Plain, TrayBackground::Light).expect("renders");
 
     assert_eq!(black.width(), TRAY_ICON_SIZE);
     assert_eq!(black.rgba().len(), white.len());
@@ -175,8 +178,8 @@ fn on_a_light_taskbar_the_tray_mark_is_black_with_the_same_shape() {
 
 #[test]
 fn on_a_dark_taskbar_the_tray_mark_is_the_white_one() {
-    let white = tray().expect("renders");
-    let on_dark = tray_on(TrayBackground::Dark).expect("renders");
+    let white = tray(TrayMark::Plain).expect("renders");
+    let on_dark = tray_on(TrayMark::Plain, TrayBackground::Dark).expect("renders");
 
     assert_eq!(on_dark.rgba(), white.rgba());
 }
@@ -195,4 +198,90 @@ fn windows_reports_a_light_taskbar_as_one_and_anything_else_as_dark() {
         TrayBackground::from_system_uses_light_theme(None),
         TrayBackground::Dark
     );
+}
+
+/// The side, in pixels, at which one unit of the marks' 24-unit grid is one pixel.
+const GRID: u32 = 24;
+
+fn alpha_at(rgba: &[u8], size: u32, column: u32, row: u32) -> u8 {
+    rgba[((row * size + column) * 4 + 3) as usize]
+}
+
+/// The pixels of the square ring `inset` pixels in from the edge, its corners left out.
+fn ring(rgba: &[u8], size: u32, inset: u32) -> Vec<u8> {
+    let far = size - 1 - inset;
+    (inset + 2..far - 1)
+        .flat_map(|along| {
+            [(along, inset), (along, far), (inset, along), (far, along)]
+                .map(|(column, row)| alpha_at(rgba, size, column, row))
+        })
+        .collect()
+}
+
+#[test]
+fn an_app_started_as_a_box_wears_the_boxed_mark() {
+    assert_eq!(
+        TrayMark::from_box_variable(Some("some-branch".as_ref())),
+        TrayMark::Boxed
+    );
+}
+
+#[test]
+fn an_app_not_started_as_a_box_wears_the_plain_mark() {
+    assert_eq!(TrayMark::from_box_variable(None), TrayMark::Plain);
+    assert_eq!(
+        TrayMark::from_box_variable(Some("".as_ref())),
+        TrayMark::Plain
+    );
+}
+
+#[test]
+fn the_boxed_mark_has_a_square_outline_with_clear_air_inside_it() {
+    let mark = tray_mark(TrayMark::Boxed, GRID).expect("renders");
+    let rgba = mark.rgba();
+
+    for inset in [0, 1] {
+        assert!(
+            ring(rgba, GRID, inset).iter().all(|&alpha| alpha == 255),
+            "the outline is two solid pixels thick"
+        );
+    }
+    for inset in [2, 3] {
+        assert!(
+            ring(rgba, GRID, inset).iter().all(|&alpha| alpha == 0),
+            "nothing may crowd the outline"
+        );
+    }
+}
+
+#[test]
+fn the_boxed_mark_keeps_its_three_bands_apart_inside_the_outline() {
+    let size = TRAY_ICON_SIZE;
+    let rgba = tray(TrayMark::Boxed).expect("renders").rgba().to_vec();
+    let lit: Vec<bool> = (0..size)
+        .map(|row| alpha_at(&rgba, size, size / 2, row) > 128)
+        .collect();
+    let runs = lit.chunk_by(|a, b| a == b).filter(|run| run[0]).count();
+
+    assert_eq!(runs, 5, "outline, three bands, outline");
+}
+
+#[test]
+fn the_plain_mark_has_no_outline() {
+    let mark = tray_mark(TrayMark::Plain, GRID).expect("renders");
+
+    assert!(ring(mark.rgba(), GRID, 0).iter().all(|&alpha| alpha == 0));
+}
+
+#[test]
+fn both_tray_paths_carry_the_boxed_mark() {
+    let boxed = tray(TrayMark::Boxed).expect("renders").rgba().to_vec();
+    let light = tray_on(TrayMark::Boxed, TrayBackground::Light).expect("renders");
+    let (_size, argb) = tray_argb32(TrayMark::Boxed).expect("renders");
+
+    assert_ne!(boxed, tray(TrayMark::Plain).expect("renders").rgba());
+    for (index, pixel) in boxed.as_chunks::<4>().0.iter().enumerate() {
+        assert_eq!(light.rgba()[index * 4 + 3], pixel[3]);
+        assert_eq!(argb[index * 4], pixel[3]);
+    }
 }
