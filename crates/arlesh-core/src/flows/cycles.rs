@@ -17,7 +17,7 @@ use chrono::NaiveDateTime;
 use super::{
     error::FlowError,
     model::{no_cycle, FlowCycleInput, FlowId, FlowItemCycle, FlowItemType, UpdateFlowRequest},
-    stop_recurring,
+    set_habit_archived,
 };
 use crate::database::session::{Db, Transactional};
 
@@ -145,8 +145,7 @@ pub async fn orphaned_edits(
 /// - **Discard** clears the Habit's recorded edits, exactly as the Habit editor's
 ///   delete-and-regenerate does, then saves.
 /// - **Fork** is the Habit editor's "Archive & new": the template is forked with none of the
-///   history, and the original is archived — it stops recurring after the Day holding `now`,
-///   keeping the iterations already begun. The fork carries the Recurrence and privacy the item
+///   history, and the original is archived (see [`set_habit_archived`]). The fork carries the Recurrence and privacy the item
 ///   editor does not restate. The pairs are saved on the fork's copy of the item, and the old→new
 ///   ids are returned so the rest of the save lands there too.
 #[tracing::instrument(skip(db))]
@@ -178,7 +177,7 @@ pub async fn set_item_cycles(
                 FlowError::Invalid("archive & new needs the time it is archived at".to_string())
             })?;
             let fork = fork_and_set_cycles(db, flow_id, item_type, item_id, cycles).await?;
-            stop_recurring(db, flow_id, now).await?;
+            set_habit_archived(db, flow_id, true, now).await?;
             Ok(Some(fork))
         }
     }

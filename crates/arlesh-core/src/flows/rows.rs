@@ -5,6 +5,8 @@
 
 use crate::nodes::id::RowId;
 use crate::scopes::db::DbScopeKey;
+use crate::scopes::resolve::day_boundary;
+use chrono::{NaiveDate, NaiveDateTime};
 
 use super::rules::instance_copies::InstanceNode;
 
@@ -159,9 +161,24 @@ pub(crate) struct FlowRow {
     verdict_window_kind: Option<String>,
     #[sqlx(default)]
     is_habit: bool,
+    archived_at: Option<String>,
     position: i64,
     is_private: bool,
 }
+
+/// The Day holding a stored archive instant, by the 02:00 day boundary.
+fn day_of(instant: &str) -> Option<NaiveDate> {
+    let at = NaiveDateTime::parse_from_str(instant, ARCHIVED_AT_FORMAT).ok()?;
+    let date = at.date();
+    Some(if at < day_boundary(date) {
+        date.pred_opt()?
+    } else {
+        date
+    })
+}
+
+/// How `flows.archived_at` is spelled.
+pub(in crate::flows) const ARCHIVED_AT_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
 
 impl From<FlowRow> for Flow {
     fn from(row: FlowRow) -> Self {
@@ -184,6 +201,7 @@ impl From<FlowRow> for Flow {
             verdict_window_n: row.verdict_window_n,
             verdict_window_kind: row.verdict_window_kind,
             is_habit: row.is_habit,
+            archived_on: row.archived_at.as_deref().and_then(day_of),
             position: row.position,
             is_private: row.is_private,
             template: Default::default(),

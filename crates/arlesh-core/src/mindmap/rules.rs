@@ -5,7 +5,7 @@
 //! the horizon and the capacity lock (ADR 0010).
 
 use crate::nodes::id::RowId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 
@@ -26,6 +26,7 @@ use crate::{
     tasks::{
         compound::{Board, Rows},
         expectations::EXPECTATION,
+        lifecycle::{Archival, ItemLifecycle},
         model::{
             Commitment, CommitmentArchival, Expectation, Goal, Task, TaskArchival, TaskStatus,
         },
@@ -106,7 +107,9 @@ fn habit_edges(
 
 /// Every node of the board as inherited Archival reads it: what is put away in its own right — a
 /// stored Task's or Commitment's hand archive, an archived Project or Domain — and which Tasks are
-/// being worked on, by the status the board shows.
+/// being worked on, by the status the board shows. A Habit occurrence has no archive column: it is
+/// archived by a tombstone or by its Habit's archive, which only its lifecycle says, so a derived
+/// row whose lifecycle reads Archived is put away too, and what is hung on it inherits that.
 fn tree_nodes<'rows>(
     domains: &'rows [Domain],
     container_ids: &'rows [(NodeId, NodeId)],
@@ -114,7 +117,13 @@ fn tree_nodes<'rows>(
     goals: &'rows [Goal],
     commitments: &'rows [Commitment],
     expectations: &'rows [Expectation],
+    lifecycles: &[ItemLifecycle],
 ) -> Vec<TreeNode<'rows>> {
+    let archived_occurrences: HashSet<(&str, &NodeId)> = lifecycles
+        .iter()
+        .filter(|entry| entry.archival == Archival::Archived && entry.node_id.is_derived())
+        .map(|entry| (entry.node_type.as_str(), &entry.node_id))
+        .collect();
     let containers = domains
         .iter()
         .zip(container_ids)
@@ -126,12 +135,16 @@ fn tree_nodes<'rows>(
             puts_away: domain.status.as_deref() == Some(ProjectStatus::Archived.as_str()),
             in_progress: false,
         });
-    let node = |node_type, id, parent_type: &'rows String, parent_id, puts_away| TreeNode {
+    let node = |node_type: &'rows str,
+                id: &'rows NodeId,
+                parent_type: &'rows String,
+                parent_id,
+                archived_by_hand| TreeNode {
         node_type,
         id,
         parent_type: tree_parent_type(parent_type),
         parent_id,
-        puts_away,
+        puts_away: archived_by_hand || archived_occurrences.contains(&(node_type, id)),
         in_progress: false,
     };
     containers
@@ -309,6 +322,7 @@ pub fn derive_board(
             &goals,
             &commitments,
             &expectations,
+            &lifecycles,
         ),
         &mut lifecycles,
     );

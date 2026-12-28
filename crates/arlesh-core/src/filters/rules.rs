@@ -354,6 +354,13 @@ fn is_flow_hard_hidden(node: &NodeFacts, filter: &BoardFilter) -> bool {
     if filter.preset == Preset::Do {
         return true;
     }
+    // An archived Habit leaves Plan and Start as any archived node does, unless the pill includes it.
+    if node.archived
+        && filter.archived != OverrideMode::Include
+        && matches!(filter.preset, Preset::Plan | Preset::Start)
+    {
+        return true;
+    }
     if matches!(filter.preset, Preset::Plan | Preset::Start) && !filter.include_flows {
         return true;
     }

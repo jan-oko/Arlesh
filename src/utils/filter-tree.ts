@@ -157,6 +157,10 @@ function flowHardHidden(node: MindmapNode, f: FilterState): boolean {
   if (!f.showFlow) return true;
   if (node.kind === "flow") {
     if (f.statusMode === "do") return true;
+    // An archived Habit leaves Plan and Start as any archived node does, unless the pill includes it.
+    if (node.archived === true && f.archivedMode !== "include" && (f.statusMode === "plan" || f.statusMode === "start")) {
+      return true;
+    }
     if ((f.statusMode === "plan" || f.statusMode === "start") && !f.modeIncludeFlows) return true;
     if (f.statusMode === "start" && node.flow?.isHabit === true) return true;
   }

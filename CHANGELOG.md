@@ -9,6 +9,13 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Added
+- **Act on a search result from Ctrl+O.** Alt+Enter does to the highlighted result what Enter does
+  in the views and keeps the search open, showing the item's new state in a small card. Alt+E opens
+  its editor over the search, and closing it brings you back. Alt+S shows it as a card that takes
+  the same keys as a selected node: Enter, Alt+Enter, E, Ctrl+Z, the Task flags, P, D and more;
+  Escape goes back to the search. Alt+S no longer starts the highlighted task: use Alt+Enter.
+
 ### Changed
 - **New tabs start under Plan.** A new tab or window, and the Filter menu's Reset, now start on the
   Plan preset instead of All. Tabs you already have stay on the preset they were on.

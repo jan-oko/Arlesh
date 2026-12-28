@@ -660,6 +660,13 @@ pub(in crate::flows) fn flow_window_spec(flow: &Flow) -> Result<Option<WindowSpe
         .transpose()
 }
 
+/// The last Day an iteration of the Habit may start on: its Recurrence's end, or the Day it was
+/// archived, whichever is first. The stored end is left as it was, so unarchiving restores it.
+fn last_start(flow: &Flow, recurrence: &FlowRecurrence) -> Option<NaiveDate> {
+    let end = recurrence.end_scope_id.map(|end| end.start_date());
+    end.into_iter().chain(flow.archived_on).min()
+}
+
 /// A Habit's iteration windows up to `limit`, by its clock: a **Window** clock tiles them from
 /// the Repetition Start ([`habit_slots`]); an **Interval** clock chains each off the completion of
 /// the one before it ([`interval_slots`]), which `completed_at` answers.
@@ -672,7 +679,7 @@ pub(in crate::flows) fn clock_slots(
 ) -> Result<Vec<SlotWindow>, FlowError> {
     let spec = flow_window_spec(flow)?;
     let start_date = recurrence.start_scope_id.start_date();
-    let end_date = recurrence.end_scope_id.map(|end| end.start_date());
+    let end_date = last_start(flow, recurrence);
     let gap = recurrence.gap_n.zip(recurrence.gap_kind.clone());
     match clock {
         Clock::Interval => interval_slots(
