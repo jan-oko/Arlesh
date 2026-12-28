@@ -20,6 +20,8 @@ pub mod paint;
 mod paint_tests;
 mod ports;
 pub mod press;
+#[cfg(test)]
+mod press_bench_tests;
 pub mod queue;
 #[cfg(test)]
 mod rig;

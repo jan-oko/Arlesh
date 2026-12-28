@@ -221,6 +221,11 @@ impl ServerRig {
     /// A server over a fresh database.
     pub async fn start() -> Self {
         let factory = replica::open_memory().await.expect("a database");
+        Self::over(factory).await
+    }
+
+    /// A server over the database `factory` opens.
+    pub async fn over(factory: arlesh_core::database::session::SessionFactory) -> Self {
         let ticks = Arc::new(Notify::new());
         let backend = Arc::new(SqliteBackend::with_rows(
             factory,

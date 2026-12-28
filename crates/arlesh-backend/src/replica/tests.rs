@@ -104,7 +104,7 @@ fn every_non_get_route_is_a_write_kind() {
     }
 }
 
-fn fast() -> Timings {
+pub(super) fn fast() -> Timings {
     Timings {
         ahead_limit: Duration::from_millis(300),
         quiet_before_check: Duration::from_millis(200),
@@ -157,7 +157,17 @@ impl Rig {
         down: bool,
         timings: Timings,
     ) -> Self {
-        let server = ServerRig::start().await;
+        Self::over(ServerRig::start().await, drop, cache, down, timings).await
+    }
+
+    /// A Replica following `server`.
+    pub(super) async fn over(
+        server: ServerRig,
+        drop: impl FnOnce(u64) -> Vec<u64>,
+        cache: Option<super::cache::SharedCache>,
+        down: bool,
+        timings: Timings,
+    ) -> Self {
         let source = Arc::new(RigSource::new(&server, Duration::from_millis(100)));
         source.drop_events(drop(server.seq()));
         source.down.store(down, Ordering::SeqCst);
