@@ -225,6 +225,13 @@ describe("showsOverdueSection", () => {
     expect(showsOverdueSection(false, start, { ...ALL_LIST_FILTER, preset: "review" })).toBe(false);
   });
 
+  it("always draws it under the On Agent option, as under Review", () => {
+    for (const statusMode of ["all", "plan", "start", "do", "backlog"] as const) {
+      expect(showsOverdueSection(true, { ...ALL_FILTER, statusMode }, { ...ALL_LIST_FILTER, preset: "on_agent" })).toBe(true);
+    }
+    expect(showsOverdueSection(false, start, { ...ALL_LIST_FILTER, preset: "on_agent" })).toBe(false);
+  });
+
   it("does not draw it under the Unblock or Expectations option, which replace Start's question", () => {
     for (const preset of ["unblock", "expectations"] as const) {
       expect(showsOverdueSection(true, start, { ...ALL_LIST_FILTER, preset })).toBe(false);
@@ -235,7 +242,7 @@ describe("showsOverdueSection", () => {
 describe("the Review section", () => {
   it("is not drawn under the List-View-only options, Review included", () => {
     const start = { ...ALL_FILTER, statusMode: "start" as const };
-    for (const preset of ["unblock", "expectations", "review"] as const) {
+    for (const preset of ["unblock", "expectations", "review", "on_agent"] as const) {
       expect(showsReviewSection(start, { ...ALL_LIST_FILTER, preset })).toBe(false);
     }
   });

@@ -23,6 +23,7 @@ import { useFilterStore } from "@/stores/use-filter-store";
 import { useBoardFilter } from "@/hooks/use-board-filter";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { filterCommitmentListWithFocus, filterExpectationListWithFocus, filterTaskListWithFocus } from "@/utils/list-filter";
+import type { ListOnlyPreset } from "@/utils/list-filter";
 import type { StatusMode } from "@/utils/filter-tree";
 import type { ListEdge } from "@/utils/hotkeys/list-bindings";
 import type { MindmapNode } from "@/utils/tree-layout";
@@ -351,10 +352,10 @@ export default function ListView() {
     setListPreset(mode);
   }
 
-  // A chord for a List-View-only option (Unblock, Expectations, Review) that would select the option
+  // A chord for a List-View-only option (Unblock, Expectations, Review, On Agent) that would select the option
   // already selected clears it instead, back to the shared preset the Mindmap holds — as an Alt+click
   // on a filter already set that way removes it (ruled by the user, 2026-11-20).
-  function toggleListOption(option: "unblock" | "expectations" | "review") {
+  function toggleListOption(option: ListOnlyPreset) {
     setListPreset(listFilter.preset === option ? sharedFilter.statusMode : option);
   }
 
@@ -431,6 +432,7 @@ export default function ListView() {
     onSetStatusMode: handleSetStatusPreset,
     onSetUnblockPreset: () => toggleListOption("unblock"),
     onSetReviewPreset: () => toggleListOption("review"),
+    onSetOnAgentPreset: () => toggleListOption("on_agent"),
     onToggleBacklog: toggleBacklog,
     onToggleAgentic: toggleAgentic,
     onToggleAsynchronous: toggleAsynchronous,

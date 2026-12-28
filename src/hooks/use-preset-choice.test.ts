@@ -33,13 +33,15 @@ describe("usePresetChoice", () => {
     expect(useFilterStore.getState().filter.statusMode).toBe("all");
   });
 
-  it("offers Review last in the List View and writes it to the list alone", () => {
+  it("offers Review and On Agent last in the List View and writes them to the list alone", () => {
     useViewStore.setState({ view: "list" });
     const { result } = renderHook(() => usePresetChoice());
-    expect(result.current.options[result.current.options.length - 1]).toBe("review");
-    act(() => result.current.select("review"));
-    expect(result.current.active).toBe("review");
-    expect(useFilterStore.getState().filter.statusMode).toBe("all");
+    expect(result.current.options.slice(-2)).toEqual(["review", "on_agent"]);
+    for (const preset of ["review", "on_agent"] as const) {
+      act(() => result.current.select(preset));
+      expect(result.current.active).toBe(preset);
+      expect(useFilterStore.getState().filter.statusMode).toBe("all");
+    }
   });
 
   it("changes nothing in the Zen View, which always reads under Do", () => {

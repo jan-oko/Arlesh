@@ -210,11 +210,15 @@ pub struct BoardFilter {
     /// question or review open) and nothing else, in place of `preset`'s rules exactly as `unblock`
     /// is, so a blocked, backlogged or Plan-ahead one shows too. Archived ones stay hidden unless
     /// the Archived pill includes them. A sub-item is a row only if it reads Review itself. The
-    /// three options are one dropdown value in the UI, so they are never set together there; were
-    /// they, the precedence is `unblock`, then `expectations`, then `review`, as each empties
-    /// what the others show. Ignored by the Mindmap; over MCP it applies only when the read goes
+    /// List View's own options are one dropdown value in the UI, so they are never set together
+    /// there; were they, the precedence is `unblock`, then `expectations`, then `review`, then
+    /// `on_agent`, as each empties what the others show. Ignored by the Mindmap; over MCP it applies only when the read goes
     /// through the List View's rules (a pill, or a narrower row-kind choice).
     pub review: bool,
+    /// The List View's **On Agent** option: the live Agentic Tasks that read On Agent and nothing
+    /// else, exactly as `review` lists the ones reading Review. It is not [`Self::show_on_agent`],
+    /// which adds On Agent Tasks to Start and Do.
+    pub on_agent: bool,
     /// Plan/Start's per-preset "include flows" subtoggle, separate from `show_flow`.
     pub include_flows: bool,
     /// Tag filters, combined as `(∪Any) ∧ (∩All) ∧ ¬(∪Exclude)`.
@@ -279,10 +283,16 @@ impl BoardFilter {
         !self.pills.is_empty() || RowKind::ALL.iter().any(|kind| !self.kinds.contains(kind))
     }
 
-    /// Whether the list reads under the **Review** option: set, and not outranked by `unblock` or
-    /// `expectations` (see [`Self::review`]).
-    pub fn reads_review_option(&self) -> bool {
-        self.review && !self.unblock && !self.expectations
+    /// The status the list's **Review** or **On Agent** option lists, if it reads under one: set,
+    /// and not outranked by `unblock`, `expectations` or each other (see [`Self::review`]).
+    pub fn status_option(&self) -> Option<&'static str> {
+        if self.unblock || self.expectations {
+            return None;
+        }
+        if self.review {
+            return Some("review");
+        }
+        self.on_agent.then_some("on_agent")
     }
 }
 
@@ -294,6 +304,7 @@ impl Default for BoardFilter {
             unblock: false,
             expectations: false,
             review: false,
+            on_agent: false,
             include_flows: true,
             tags: Vec::new(),
             show_info: true,

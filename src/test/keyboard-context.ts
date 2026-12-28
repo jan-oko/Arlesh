@@ -62,6 +62,7 @@ export function listKeyboardContext(overrides: Partial<ListOptions> = {}): ListO
     onSetStatusMode: vi.fn(),
     onSetUnblockPreset: vi.fn(),
     onSetReviewPreset: vi.fn(),
+    onSetOnAgentPreset: vi.fn(),
     onToggleBacklog: vi.fn(),
     onToggleAgentic: vi.fn(),
     onToggleAsynchronous: vi.fn(),

@@ -67,6 +67,8 @@ struct CorpusFilter {
     expectations: bool,
     #[serde(default)]
     review: bool,
+    #[serde(default)]
+    on_agent: bool,
     #[serde(default = "yes")]
     include_flows: bool,
     #[serde(default)]
@@ -155,6 +157,7 @@ impl From<&CorpusFilter> for BoardFilter {
             unblock: filter.unblock,
             expectations: filter.expectations,
             review: filter.review,
+            on_agent: filter.on_agent,
             include_flows: filter.include_flows,
             tags: filter
                 .tags

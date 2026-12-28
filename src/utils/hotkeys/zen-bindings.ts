@@ -58,7 +58,7 @@ const NOT_IN_ZEN: ReadonlySet<string> = new Set(["listView.createExpectation", "
  * the List View's row kinds are (`c` / `e` while it is open), not from a view binding.
  *
  * The List View's are borrowed from its modules rather than restated (see `asZenBindings`). Left out:
- * `list/create.ts` (`Tab`, `Shift+Enter`), `Shift+E`, and the list's presets (`Alt+A/P/S/D/B/U/E`),
+ * `list/create.ts` (`Tab`, `Shift+Enter`), `Shift+E`, and the list's presets (`Alt+A/P/S/D/B/U/E/G`),
  * which the Zen View answers with a refusal because it always reads under Do. Its row
  * navigation is replaced by `zen/navigate.ts`.
  *

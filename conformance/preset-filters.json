@@ -3263,6 +3263,88 @@
       "expectations": []
     },
     {
+      "name": "on agent over start lists every On Agent task, whatever start hides, and no Review or Doing one",
+      "spec": "list-view.md — The On Agent option lists every live Agentic Task that reads On Agent, whatever the shared preset would hide; archived ones only under the Archived pill's Include; no Commitments and no Expectations.",
+      "filter": {
+        "preset": "start",
+        "onAgent": true
+      },
+      "board": "on-agent",
+      "mindmap": [
+        "domain-onagent",
+        "task-a-review",
+        "task-a-todo-parent"
+      ],
+      "list": [
+        "task-a-ahead",
+        "task-a-aside",
+        "task-a-blocked",
+        "task-a-plain",
+        "task-a-under-todo"
+      ],
+      "commitments": [],
+      "expectations": []
+    },
+    {
+      "name": "on agent lists an archived task only under the archived pill's include",
+      "spec": "list-view.md — The On Agent option lists every live Agentic Task that reads On Agent, whatever the shared preset would hide; archived ones only under the Archived pill's Include; no Commitments and no Expectations.",
+      "filter": {
+        "preset": "all",
+        "onAgent": true,
+        "archived": "include"
+      },
+      "board": "on-agent",
+      "mindmap": [
+        "domain-onagent",
+        "task-a-ahead",
+        "task-a-archived",
+        "task-a-aside",
+        "task-a-blocked",
+        "task-a-doing",
+        "task-a-plain",
+        "task-a-review",
+        "task-a-todo-parent",
+        "task-a-under-todo"
+      ],
+      "list": [
+        "task-a-ahead",
+        "task-a-archived",
+        "task-a-aside",
+        "task-a-blocked",
+        "task-a-plain",
+        "task-a-under-todo"
+      ],
+      "commitments": [],
+      "expectations": []
+    },
+    {
+      "name": "review outranks on agent where both are set",
+      "spec": "list-view.md — The On Agent option lists every live Agentic Task that reads On Agent, whatever the shared preset would hide; archived ones only under the Archived pill's Include; no Commitments and no Expectations.",
+      "filter": {
+        "preset": "all",
+        "review": true,
+        "onAgent": true
+      },
+      "board": "on-agent",
+      "mindmap": [
+        "domain-onagent",
+        "task-a-ahead",
+        "task-a-archived",
+        "task-a-aside",
+        "task-a-blocked",
+        "task-a-doing",
+        "task-a-plain",
+        "task-a-review",
+        "task-a-todo-parent",
+        "task-a-under-todo"
+      ],
+      "list": [
+        "task-a-review"
+      ],
+      "commitments": [],
+      "expectations": []
+    },
+    {
       "name": "plan keeps only the work in progress under an archived project",
       "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
       "filter": {
@@ -3666,9 +3748,148 @@
         "task-under-live-review"
       ],
       "commitments": []
+    },
+    {
+      "name": "on agent leaves out an inherited archive and keeps what lies beneath work in progress there",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "start",
+        "onAgent": true
+      },
+      "board": "on-agent-inherited",
+      "mindmap": [],
+      "list": [
+        "task-a-under-work"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "on agent lists an inherited archive under include",
+      "spec": "filtering-logic.md#inherited-archive - ruled 2026-12-28.",
+      "filter": {
+        "preset": "start",
+        "onAgent": true,
+        "archived": "include"
+      },
+      "board": "on-agent-inherited",
+      "mindmap": [
+        "project-shelf",
+        "task-a-shelved"
+      ],
+      "list": [
+        "task-a-shelved",
+        "task-a-under-work"
+      ],
+      "commitments": []
     }
   ],
   "boards": {
+    "on-agent-inherited": {
+      "id": "root",
+      "kind": "aspect",
+      "children": [
+        {
+          "id": "project-shelf",
+          "kind": "project",
+          "status": "archived",
+          "children": [
+            {
+              "id": "task-a-shelved",
+              "kind": "task",
+              "status": "on_agent",
+              "agentic": true,
+              "archived": true
+            },
+            {
+              "id": "task-a-working",
+              "kind": "task",
+              "status": "in_progress",
+              "children": [
+                {
+                  "id": "task-a-under-work",
+                  "kind": "task",
+                  "status": "on_agent",
+                  "agentic": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "on-agent": {
+      "id": "root",
+      "kind": "aspect",
+      "children": [
+        {
+          "id": "domain-onagent",
+          "kind": "project",
+          "status": "active",
+          "children": [
+            {
+              "id": "task-a-plain",
+              "kind": "task",
+              "status": "on_agent",
+              "agentic": true
+            },
+            {
+              "id": "task-a-blocked",
+              "kind": "task",
+              "status": "on_agent",
+              "agentic": true,
+              "isBlocked": true
+            },
+            {
+              "id": "task-a-aside",
+              "kind": "task",
+              "status": "on_agent",
+              "agentic": true,
+              "backlogged": true
+            },
+            {
+              "id": "task-a-ahead",
+              "kind": "task",
+              "status": "on_agent",
+              "agentic": true,
+              "planTiming": "pending"
+            },
+            {
+              "id": "task-a-archived",
+              "kind": "task",
+              "status": "on_agent",
+              "agentic": true,
+              "archived": true
+            },
+            {
+              "id": "task-a-review",
+              "kind": "task",
+              "status": "review",
+              "agentic": true
+            },
+            {
+              "id": "task-a-doing",
+              "kind": "task",
+              "status": "doing",
+              "agentic": true
+            },
+            {
+              "id": "task-a-todo-parent",
+              "kind": "task",
+              "status": "todo",
+              "agentic": true,
+              "children": [
+                {
+                  "id": "task-a-under-todo",
+                  "kind": "task",
+                  "status": "on_agent",
+                  "agentic": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
     "review": {
       "id": "root",
       "kind": "aspect",
