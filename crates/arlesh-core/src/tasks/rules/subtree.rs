@@ -40,8 +40,49 @@ pub enum Unreadable {
 /// A stored node: its kind, as a child's `parent_type` names it, and its row.
 type Node = (&'static str, RowId);
 
-/// Every content node with its parent.
-fn links(stored: &StoredBoard) -> Vec<(Node, &str, &NodeId)> {
+/// One stored content node and what it hangs under.
+#[derive(Debug, Clone)]
+pub struct Link {
+    /// Its kind: `task`, `goal`, `commitment` or `expectation`.
+    pub kind: String,
+    /// Its row.
+    pub row: RowId,
+    /// The kind of what it hangs under.
+    pub parent_type: String,
+    /// The row it hangs under.
+    pub parent: RowId,
+}
+
+/// The kinds a content node can be, as [`Link::kind`] spells them.
+const KINDS: [&str; 4] = ["task", "goal", "commitment", EXPECTATION];
+
+/// The rows of `links` that [`cut`] looks at for the Task `task`: it, what is beneath it and what
+/// is above it — all that has to be read of the stored board.
+pub fn related(links: &[Link], task: RowId) -> HashSet<(&'static str, RowId)> {
+    let parents: Vec<NodeId> = links
+        .iter()
+        .map(|link| NodeId::Stored(link.parent))
+        .collect();
+    let links: Vec<(Node, &str, &NodeId)> = links
+        .iter()
+        .zip(&parents)
+        .filter_map(|(link, parent)| {
+            let kind = KINDS.iter().find(|kind| **kind == link.kind)?;
+            Some(((*kind, link.row), link.parent_type.as_str(), parent))
+        })
+        .collect();
+    let top: Node = ("task", task);
+    // Both walks start from `top` whether or not there is such a row: only rows are answered.
+    let held: HashSet<Node> = links.iter().map(|(node, _, _)| *node).collect();
+    let walked: HashSet<Node> = beneath(&links, top)
+        .union(&above(&links, top))
+        .copied()
+        .collect();
+    walked.intersection(&held).copied().collect()
+}
+
+/// Every content node of `stored` with its parent.
+fn links_of(stored: &StoredBoard) -> Vec<(Node, &str, &NodeId)> {
     let mut links = Vec::new();
     for task in &stored.tasks {
         if let Some(row) = task.id.stored() {
@@ -163,7 +204,7 @@ pub fn cut(
     flows: &[Flow],
     task: RowId,
 ) -> Result<StoredBoard, Unreadable> {
-    let links = links(&stored);
+    let links = links_of(&stored);
     let top: Node = ("task", task);
     if !links.iter().any(|(node, _, _)| *node == top) {
         return Err(Unreadable::NotStored);

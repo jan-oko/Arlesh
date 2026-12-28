@@ -20,6 +20,7 @@ pub mod error;
 pub mod expectations;
 pub mod gestures;
 use crate::nodes::id::RowId;
+use crate::tasks::rules::subtree::Link;
 pub use arlesh_rules::tasks::model;
 pub use rules::lifecycle;
 pub use rules::review;
@@ -1111,6 +1112,29 @@ impl<'session> TaskOperator<'session> {
             });
         }
         Ok(tasks)
+    }
+
+    /// Every stored Task, Goal, Commitment and wait with what it hangs under, and nothing else of
+    /// it: what says which rows are related to which
+    /// ([`crate::tasks::rules::subtree::related`]).
+    pub async fn content_links(&mut self) -> Result<Vec<Link>, TaskError> {
+        let rows: Vec<(String, RowId, String, RowId)> = sqlx::query_as(
+            "SELECT 'task', id, parent_type, parent_id FROM tasks
+             UNION ALL SELECT 'goal', id, parent_type, parent_id FROM goals
+             UNION ALL SELECT 'commitment', id, parent_type, parent_id FROM commitments
+             UNION ALL SELECT 'expectation', id, parent_type, parent_id FROM expectations",
+        )
+        .fetch_all(&mut *self.connection)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(kind, row, parent_type, parent)| Link {
+                kind,
+                row,
+                parent_type,
+                parent,
+            })
+            .collect())
     }
 
     /// Whether anything hangs directly beneath the Task `id`: a Task, Goal, Commitment or

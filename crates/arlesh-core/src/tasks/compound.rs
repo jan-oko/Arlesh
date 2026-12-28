@@ -145,7 +145,8 @@ async fn own_part(
     };
     let domains = db.domains().list(None).await?;
     let flows = db.flows().list().await?;
-    let stored = StoredBoard::read(db).await?;
+    let related = subtree::related(&db.tasks().content_links().await?, row);
+    let stored = StoredBoard::read_related(db, &related).await?;
     let Ok(stored) = subtree::cut(stored, &domains, &flows, row) else {
         return Ok(None);
     };
