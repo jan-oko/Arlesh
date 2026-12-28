@@ -3862,7 +3862,8 @@ class ItemLifecycle(BaseModel):
     node_type: str
     """
     `"task"`, `"goal"`, `"commitment"` or `"expectation"`; `"expectation_check"`,
-    `"spawned_wait"` and `"spawned_check"` time a wait's next check and a spawned wait.
+    `"spawned_wait"` and `"spawned_check"` time a wait's next check and a spawned wait;
+    `"flow"` is a Habit's own node, sent only when it inherits an archive.
     """
     overdue: bool | None = None
     """

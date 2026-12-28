@@ -28,11 +28,15 @@ use crate::tasks::lifecycle::{Archival, ItemLifecycle, Timing};
 /// have no lifecycle of their own.
 pub const CONTAINER: &str = "domain";
 
+/// The `node_type` of a Habit's own Flow node, which has a lifecycle only when it inherits an
+/// archive.
+pub const FLOW: &str = "flow";
+
 /// One node of the board's tree, as the inheritance reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct TreeNode<'rows> {
     /// The kind its lifecycle is keyed under, and its children name as their `parent_type`:
-    /// `"task"`, `"goal"`, `"commitment"`, `"expectation"` or [`CONTAINER`].
+    /// `"task"`, `"goal"`, `"commitment"`, `"expectation"`, [`FLOW`] or [`CONTAINER`].
     pub node_type: &'rows str,
     /// Its id.
     pub id: &'rows NodeId,

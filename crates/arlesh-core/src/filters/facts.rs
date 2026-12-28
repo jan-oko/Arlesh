@@ -24,6 +24,7 @@ use crate::{
         expectations,
         lifecycle::{Archival, ItemLifecycle, Resolution},
         model::{ExpectationArchival, ExpectationStatus, TaskArchival},
+        rules::archival::FLOW,
     },
 };
 
@@ -325,8 +326,11 @@ pub fn narrow(load: &mut MindmapLoad, filter: &BoardFilter) {
     load.infos
         .retain(|info| keeps(&format!("info-{}", info.id)));
 
-    load.lifecycles
-        .retain(|lifecycle| keeps(&format!("{}-{}", lifecycle.node_type, lifecycle.node_id)));
+    // A Flow passes through whole, so its reading stays with it.
+    load.lifecycles.retain(|lifecycle| {
+        lifecycle.node_type == FLOW
+            || keeps(&format!("{}-{}", lifecycle.node_type, lifecycle.node_id))
+    });
     load.block_reasons
         .retain(|reason| keeps(&format!("{}-{}", reason.owner_type, reason.owner_id)));
     load.task_dependencies

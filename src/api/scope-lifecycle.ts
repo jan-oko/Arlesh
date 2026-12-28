@@ -27,6 +27,7 @@ export type Archival = "live" | "frozen" | "backlog" | "archived";
  * forced `archival` to "archived" — a Commitment never has one, since nothing on it is manually
  * archived. */
 export interface ItemLifecycle {
+  /** The row's kind. `"flow"` is a Habit's own node, sent only when it inherits an archive. */
   node_type: string;
   /** The row: a stored one's integer, or a derived one's UUID. */
   node_id: RowId;

@@ -20,6 +20,8 @@ import { usePendingWritesStore } from "@/stores/use-pending-writes-store";
 import { useAgentActivityStore } from "@/stores/use-agent-activity-store";
 import { currentBoard } from "@/test/current-board";
 import { storedRowId } from "@/test/stored-id";
+import { findNode, collectSearchableNodes } from "@/utils/mindmap-tree";
+import { DEFAULT_FILTER, isArchived, isExcludedArchived } from "@/utils/filter-tree";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -730,6 +732,23 @@ describe("useMindmapData — mutations", () => {
     await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
     return hook;
   }
+
+  it("reads a Habit's node as archived from its inherited lifecycle, leaving the Habit's own switch off", async () => {
+    setupInvoke({
+      list_flows: [mkFlow({ id: storedRowId(9), is_habit: true, parent_id: storedRowId(1) })],
+      derive_scope_lifecycles: [
+        { node_type: "flow", node_id: storedRowId(9), timing: "active", archival: "archived", archival_conflict: false },
+      ],
+    });
+    const { result } = await loadedHook();
+    const habit = findNode(result.current.tree, `flow-${storedRowId(9)}`)!;
+
+    expect(isArchived(habit)).toBe(true);
+    expect(habit.flow?.isArchived).toBe(false);
+    expect(isExcludedArchived(habit, { ...DEFAULT_FILTER, archivedMode: "exclude" })).toBe(true);
+    const searchable = collectSearchableNodes(result.current.tree, { skipArchived: true });
+    expect(searchable.map((node) => node.id)).not.toContain(habit.id);
+  });
 
   it("stamps a task's own Plan position from its lifecycle, and none on an unplanned one", async () => {
     setupInvoke({
