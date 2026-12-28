@@ -32,6 +32,10 @@ behind the cargo feature `standalone`, which is on by default.
   bar) says so and why the board is read-only; the rest lives on Settings → Server.
 - **Settings → Server has a status line**: the mode and, in Client mode, the server's URL, whether
   it answers, when the board was last synced and whether the server's version suits this app.
+  **Last synced** is when the board shown was last confirmed to be the server's: a whole board
+  taken in, the server's changes applied, or a head (every 15 seconds on a quiet stream) saying the
+  server holds nothing more. Nothing confirms it while the server is away, or while writes of this
+  device are still unfinished.
 
 The chooser is asked only on a device with no mode saved and no local database. An install from
 before Client mode existed has a database and no setting: it is Standalone, and nobody is asked.

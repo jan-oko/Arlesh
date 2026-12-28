@@ -81,6 +81,8 @@ html, body, #root {
   /* UI chrome */
   --surface: #1a1a2e;
   --surface-raised: #22223a;
+  /* The row the pointer or the keyboard is on, in a list drawn on `--surface-raised`. */
+  --surface-hover: rgba(255, 255, 255, 0.08);
   --text-primary: #e0e0f0;
   --text-secondary: #888899;
   --accent: #7c7cff;
@@ -159,6 +161,8 @@ html, body, #root {
   /* UI chrome */
   --surface: #ffffff;
   --surface-raised: #f0f0f7;
+  /* A faint white does not show on a pale surface: a wash of the accent does. */
+  --surface-hover: color-mix(in srgb, var(--accent) 16%, transparent);
   --text-primary: #1a1a2e;
   --text-secondary: #6b6b7a;
   --accent: #5546d8;

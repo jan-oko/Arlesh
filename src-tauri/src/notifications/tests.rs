@@ -55,10 +55,18 @@ fn question_event(seq: u64, task: i64) -> BoardChange {
 }
 
 fn question_event_by(seq: u64, task: i64, origin: &str) -> BoardChange {
+    questions_event(seq, task, &[99], origin)
+}
+
+/// The event of a Task whose open questions are now `waits`, in position order.
+fn questions_event(seq: u64, task: i64, waits: &[i64], origin: &str) -> BoardChange {
     let key = tkey("task", task);
-    let wait = tid(99);
-    let changes =
-        format!(r#"{{"facts":{{"set":[["{key}",{{"open_question":"{wait}"}}]],"del":[]}}}}"#);
+    let first = tid(waits[0]);
+    let all: Vec<String> = waits.iter().map(|wait| tid(*wait).to_string()).collect();
+    let all = serde_json::to_string(&all).unwrap();
+    let changes = format!(
+        r#"{{"facts":{{"set":[["{key}",{{"open_question":"{first}","open_questions":{all}}}]],"del":[]}}}}"#
+    );
     BoardChange::parse(&format!(
         r#"{{"epoch":"run","seq":{seq},"revision":{seq},"origin":"{origin}","changes":{changes}}}"#
     ))
@@ -82,6 +90,21 @@ fn an_agents_question_shows_one_notification_with_the_phones_words() {
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].text, "An agent is waiting for your answer: Fix it");
     assert_eq!(shown[0].task.as_deref(), Some(tkey("task", 1).as_str()));
+}
+
+#[test]
+fn a_second_question_on_a_task_already_asking_shows_its_own_notification() {
+    let (service, recorder) = service("second");
+    service.on_change(&question_event(2, 1));
+
+    service.on_change(&questions_event(3, 1, &[99, 100], "agent"));
+
+    let shown = lock(&recorder.shown);
+    let waits: Vec<_> = shown.iter().map(|notice| notice.wait.clone()).collect();
+    assert_eq!(
+        waits,
+        [Some(tid(99).to_string()), Some(tid(100).to_string())]
+    );
 }
 
 #[test]
@@ -123,9 +146,9 @@ fn a_board_already_asking_at_startup_tells_nothing() {
     service.load(&board(
         &format!("[{}]", task_json(1, "Fix it")),
         &format!(
-            r#"{{"{}":{{"open_question":"{}"}}}}"#,
+            r#"{{"{}":{{"open_question":"{wait}","open_questions":["{wait}"]}}}}"#,
             tkey("task", 1),
-            tid(5)
+            wait = tid(5)
         ),
     ));
 

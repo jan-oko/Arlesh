@@ -2,7 +2,7 @@
 //!
 //! A [`BoardView`] keeps only the few fields of the board the push rules read: each Task's title,
 //! whether it is generated and whether it is done; each Task's Overdue and archival state; the
-//! open question under each Task; and which nodes the agent capacity lock blocks. It is built from
+//! open questions under each Task; and which nodes the agent capacity lock blocks. It is built from
 //! a whole board ([`BoardView::from_load`], or [`BoardView::from_json`] for a board as a host
 //! published it) and kept true by the change events that follow ([`BoardView::apply`], ADR 0020).
 //! Either way [`BoardView::observed`] reads the same facts, so a device that follows change events
@@ -70,7 +70,7 @@ struct LifecycleRow {
 pub struct BoardView {
     tasks: HashMap<String, TaskRow>,
     lifecycles: HashMap<String, LifecycleRow>,
-    questions: HashMap<String, String>,
+    questions: HashMap<String, Vec<String>>,
     capacity_blocked: HashSet<String>,
 }
 
@@ -118,9 +118,7 @@ impl BoardView {
             }
         }
         for (key, facts) in &load.facts {
-            if let Some(question) = &facts.open_question {
-                view.questions.insert(key.clone(), question.to_string());
-            }
+            view.ask(key, facts);
         }
         for reason in &load.block_reasons {
             if reason.derived == Some(DerivedBlock::AgentCapacity) {
@@ -189,10 +187,7 @@ impl BoardView {
             }
             "facts" => {
                 let facts: NodeFacts = entry("facts", key, value)?;
-                match facts.open_question {
-                    Some(question) => self.questions.insert(key.to_owned(), question.to_string()),
-                    None => self.questions.remove(key),
-                };
+                self.ask(key, &facts);
             }
             "block_reasons" => {
                 let reasons: Vec<BlockReason> = entry("block_reasons", key, value)?;
@@ -205,6 +200,16 @@ impl BoardView {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Holds the open questions under `key`'s node as its facts now say them.
+    fn ask(&mut self, key: &str, facts: &NodeFacts) {
+        if facts.open_questions.is_empty() {
+            self.questions.remove(key);
+            return;
+        }
+        let questions = facts.open_questions.iter().map(ToString::to_string);
+        self.questions.insert(key.to_owned(), questions.collect());
     }
 
     /// Whether any node is blocked by the agent capacity lock: how a device with no agents of its
@@ -224,10 +229,13 @@ impl BoardView {
             title: Some(task.title.clone()),
         };
         let mut facts = Vec::new();
-        for (key, question) in &self.questions {
+        for (key, questions) in &self.questions {
             // An archived Task's question is put away with it: nobody is told of it.
             let archived = self.lifecycles.get(key).is_some_and(|row| row.archived);
-            if let Some(task) = self.tasks.get(key).filter(|_| !archived) {
+            let Some(task) = self.tasks.get(key).filter(|_| !archived) else {
+                continue;
+            };
+            for question in questions {
                 facts.push(about(
                     key,
                     task,
