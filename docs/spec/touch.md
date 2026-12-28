@@ -431,6 +431,33 @@ button, a tag pill, a collapse dot), is left to that control.
 - **The Mindmap's collapse dot** is drawn on every node with children on a touchscreen — filled
   while folded, hollow while open — with a fingertip-sized hit area.
 
+### The node search
+
+In the touch layout the results of the node search (Open; the desktop's `Ctrl+O`) take gestures, the
+touch forms of its [three keys](mindmap-view.md#search-result-actions). Decided with the user on a
+mock, 2026-12-28. The desktop's search is unchanged, and so is the Agents page's root picker.
+
+- **Tap** goes to the result.
+- **Hold** it: its editor opens over the search **when the finger lifts**, with a short vibration
+  when the hold registers. Closing the editor returns to the search, the query kept. A kind with no
+  editor says so in a toast.
+- **Swipe left** shows its live card over the search, as `Alt+S` does.
+- **Swipe right** steps its status, as `Alt+Enter` does; the search stays open and the card toast
+  shows. While swiping, what shows under the row is **the next status's glyph and name**, nothing
+  else. A blocked item shows **Blocked**, then the usual refusal toast with the reason. A node with
+  no step to take shows nothing under the row and is refused in the usual toast: a kind with no
+  status, a Compound Task, a Task that may not be Done over open sub-items, a delegated Task's wait.
+- A swipe acts **past 60 px**, at any speed; short of that the row slides back. The first move picks
+  the axis for the whole touch: up or down scrolls the list and is never a swipe or a hold. A swipe
+  or a hold is never also a tap.
+- The next status is not worked out in the frontend: `rule_tables` serves the backend's step
+  (`tasks::rules::gestures`) as tables, held to them by `conformance/status-cycle.json`.
+- Rows are **40 px high**.
+- **Toasts sit on the page's bottom edge** while the search is open (the keyboard shrinks the page),
+  and where they always are otherwise.
+- The card is **as wide as the screen allows**, and shows a long title whole; the row and the card
+  toast cut it with an ellipsis.
+
 ### Per view
 
 - **Mindmap**: one finger on empty canvas pans. **Hold a node and drag it** to move it under another
@@ -490,6 +517,9 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Long-press Child on the action bar | Picks the kind of the new child: Task, Goal, Commitment, Info and so on |
 | Everywhere | Tap the hot square | Opens Open, the node search |
 | Everywhere | Long-press the hot square | Opens the command palette |
+| Everywhere | Long-press a search result | Opens its editor over the search, once the finger lifts |
+| Everywhere | Swipe a search result right | Steps its status, as Alt+Enter does; the search stays open |
+| Everywhere | Swipe a search result left | Shows its card over the search, as Alt+S does |
 | Mindmap | Double-tap a node | Enters its subtree |
 | Mindmap | Drag the canvas | Pans the map |
 | Mindmap | Hold a node, then drag | Moves it under another parent or reorders it |

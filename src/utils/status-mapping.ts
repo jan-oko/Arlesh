@@ -74,6 +74,11 @@ export const GOAL_STATUS = {
   ARCHIVED: "archived",
 } as const;
 
+/** What a click on a Goal's glyph makes of its status: Achieved, or back to Active. */
+export function toggledGoalStatus(status: string | undefined): "active" | "achieved" {
+  return status === GOAL_STATUS.ACHIEVED ? GOAL_STATUS.ACTIVE : GOAL_STATUS.ACHIEVED;
+}
+
 /** Project lifecycle status (SPEC: Active / Achieved / Frozen / Archived) — the same vocabulary as a
  * Goal's, and the only one the `domains.status` CHECK constraint and Rust's `ProjectStatus` accept. */
 export const PROJECT_STATUS = {
