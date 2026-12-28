@@ -97,12 +97,20 @@ fn parse_time(text: &str) -> Result<NaiveDateTime, AgentError> {
         .map_err(|_| AgentError::Corrupt(format!("stored time {text:?}")))
 }
 
-/// `text` — an ISO 8601 instant, with or without an offset — as the local time the tables keep.
+/// `text` — an ISO 8601 instant, with or without an offset — as the local time the tables keep:
+/// the wall clock of the zone the server was told ([`crate::clock`]), which is the one `now` is
+/// read in, so a usage window resets when its report said.
 pub fn normalise_time(text: &str) -> Result<String, AgentError> {
+    normalise_time_in(text, crate::clock::time_zone())
+}
+
+/// [`normalise_time`] into `zone`, or the machine's local zone when there is none.
+fn normalise_time_in(text: &str, zone: Option<chrono_tz::Tz>) -> Result<String, AgentError> {
     if let Ok(zoned) = chrono::DateTime::parse_from_rfc3339(text) {
-        return Ok(format_time(
-            zoned.with_timezone(&chrono::Local).naive_local(),
-        ));
+        return Ok(format_time(crate::clock::wall_clock_at(
+            zoned.with_timezone(&chrono::Utc),
+            zone,
+        )));
     }
     NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f")
         .map(format_time)

@@ -828,6 +828,7 @@ async fn advance_source(inner: &Inner, factory: &SessionFactory) -> Option<Sourc
             let mut tracker =
                 previous.unwrap_or_else(|| SourceTracker::seed(&drained.rows, drained.position));
             let mut delta = tracker.advance(drained.entries.clone());
+            delta.full_windows = Some(drained.full_windows);
             let resynced = delta.hash != drained.hash;
             if resynced {
                 tracing::error!(
@@ -842,6 +843,7 @@ async fn advance_source(inner: &Inner, factory: &SessionFactory) -> Option<Sourc
                     hash: tracker.head().hash,
                     rows: Vec::new(),
                     resynced: true,
+                    full_windows: None,
                 };
             }
             lock(&inner.state).source = Some(tracker);

@@ -10,6 +10,8 @@
 //! backend's publisher, which derives the board on the device.
 
 pub mod cache;
+#[cfg(test)]
+mod capacity_tests;
 mod forward;
 mod http_source;
 #[cfg(test)]
