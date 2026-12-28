@@ -23,7 +23,7 @@ import { lastDayOfWindow, seasonOf, weekStart } from "@/utils/scope-calendar";
 import type { CanonicalKind } from "@/utils/scope-ref";
 import type { HabitGroupLevel, HabitIterationMeta, MindmapNode } from "@/utils/tree-layout";
 
-/** How many consecutive passed iterations it takes to fold, before the user says otherwise. */
+/** How many passed iterations of one Habit it takes to fold, before the user says otherwise. */
 export const DEFAULT_HABIT_COLLAPSE_THRESHOLD = 3;
 
 /** The lowest threshold the setting offers: one iteration is not a run. */
@@ -117,9 +117,9 @@ function tallyOf(iterations: readonly HabitIterationMeta[]): HabitTally {
  * node out of every DB-backed mutation is that it carries no `rowId`, exactly as the iteration
  * nodes it stands for carry none.
  *
- * The run node is keyed by its flow alone: passed iterations are a *prefix* of a Habit's generated
- * ones — a window cannot pass before an earlier window has — so one flow under one host has one
- * run, and an id that survives the run growing is what keeps an expansion expanded.
+ * The run node is keyed by its flow alone: the fold gathers all of a Habit's passed iterations
+ * under one host, so one flow under one host has one run, and an id that survives the run growing
+ * is what keeps an expansion expanded.
  */
 export function habitRunId(flowId: string): string {
   return `habitrun-${flowId}-virtual`;
@@ -275,45 +275,52 @@ function runNode(entries: readonly RunEntry[], labels: HabitCollapseLabels): Min
   );
 }
 
+/** Each Habit's iterations among one node's children, in the order the children hold them. */
+function iterationsByHabit(children: readonly MindmapNode[]): ReadonlyMap<string, readonly RunEntry[]> {
+  const habits = new Map<string, RunEntry[]>();
+  for (const node of children) {
+    const meta = node.habitIteration;
+    if (meta === undefined) continue;
+    const entries = habits.get(meta.flowId) ?? [];
+    entries.push({ node, meta });
+    habits.set(meta.flowId, entries);
+  }
+  return habits;
+}
+
+/** How one Habit's iterations are drawn: the run node, then whatever it does not stand for. */
+function foldHabit(entries: readonly RunEntry[], threshold: number, labels: HabitCollapseLabels): MindmapNode[] {
+  // Owed work counts among the iterations that stand on their own: it is never folded.
+  const folding = entries.filter((entry) => entry.meta.passed && entry.meta.owed !== true);
+  // Below the threshold the iterations stand on their own: a short run is not a pile-up, and
+  // folding two nodes into one node saves nothing and hides two.
+  if (folding.length < threshold) return entries.map((entry) => entry.node);
+  const beside = entries.filter((entry) => !folding.includes(entry));
+  return [runNode(folding, labels), ...beside.map((entry) => entry.node)];
+}
+
+/**
+ * One node's children as drawn. A Habit's iterations are gathered **across** the children, not read
+ * as a consecutive run: each Habit numbers its iterations from 0 and that number is its sibling
+ * position, so Habits sharing a parent are interleaved in the loaded tree. Each Habit is drawn
+ * where its first iteration stands; every other child keeps its order. Only the drawing moves.
+ */
 function foldChildren(
   children: readonly MindmapNode[],
   threshold: number,
   labels: HabitCollapseLabels,
 ): MindmapNode[] {
-  const folded: MindmapNode[] = [];
-  let run: RunEntry[] = [];
-
-  function flush(): void {
-    if (run.length === 0) return;
-    // Owed work rides along with the run it sits in, so the iterations around it still fold
-    // together, but it is never folded: it is drawn right after the run node.
-    const folding = run.filter((entry) => entry.meta.owed !== true);
-    // Below the threshold the iterations stand on their own: a short run is not a pile-up, and
-    // folding two nodes into one node saves nothing and hides two.
-    if (folding.length >= threshold) {
-      folded.push(runNode(folding, labels));
-      for (const entry of run) if (entry.meta.owed === true) folded.push(entry.node);
-    } else for (const entry of run) folded.push(entry.node);
-    run = [];
-  }
-
-  for (const child of children) {
-    const meta = child.habitIteration;
-    if (meta === undefined || !meta.passed) {
-      flush();
-      folded.push(child);
-      continue;
-    }
-    if (run[0] !== undefined && run[0].meta.flowId !== meta.flowId) flush();
-    run.push({ node: child, meta });
-  }
-  flush();
-  return folded;
+  const habits = iterationsByHabit(children);
+  return children.flatMap((child) => {
+    if (child.habitIteration === undefined) return [child];
+    const entries = habits.get(child.habitIteration.flowId) ?? [];
+    return entries[0]?.node === child ? foldHabit(entries, threshold, labels) : [];
+  });
 }
 
 /**
- * Replaces every run of `threshold` or more consecutive passed Habit iterations with one group
- * node standing in for them.
+ * Replaces each Habit's passed iterations under a node, when there are `threshold` or more of
+ * them, with one group node standing in for them.
  *
  * Run over the **filtered** tree, never the loaded one: a group node is not a thing the filter can
  * evaluate — it has no status, no scope and no tags of its own — so it is built out of whichever

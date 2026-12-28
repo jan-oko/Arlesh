@@ -327,10 +327,13 @@
       ]
     },
     {
-      "name": "any other node ends a run where it stands",
-      "spec": "habits.md \u2014 Only consecutive iterations fold.",
+      "name": "another node does not split a Habit's run, and keeps its order among the rest",
+      "spec": "habits.md \u2014 Each Habit's iterations fold together, whatever sits between them.",
       "threshold": 2,
       "children": [
+        {
+          "id": "before"
+        },
         {
           "id": "i1",
           "flow": 1,
@@ -363,8 +366,95 @@
         }
       ],
       "folded": [
-        "i1",
-        "note",
+        "before",
+        {
+          "id": "habitrun-1-virtual",
+          "level": "run",
+          "tally": {
+            "passed": 3,
+            "done": 3,
+            "missed": 0
+          },
+          "children": [
+            "i1",
+            "i2",
+            "i3"
+          ]
+        },
+        "note"
+      ]
+    },
+    {
+      "name": "interleaved Habits each fold to one run, with what stands on its own beside its Habit",
+      "spec": "habits.md \u2014 Iterations of Habits under one host are ordered by their index, so they interleave.",
+      "threshold": 2,
+      "children": [
+        {
+          "id": "a1",
+          "flow": 1,
+          "kind": "day",
+          "anchor": "2026-09-14",
+          "windowEnd": "2026-09-15T02:00:00",
+          "passed": true,
+          "done": true
+        },
+        {
+          "id": "b1",
+          "flow": 2,
+          "kind": "day",
+          "anchor": "2026-09-14",
+          "windowEnd": "2026-09-15T02:00:00",
+          "passed": true,
+          "done": true
+        },
+        {
+          "id": "c1",
+          "flow": 3,
+          "kind": "day",
+          "anchor": "2026-09-14",
+          "windowEnd": "2026-09-15T02:00:00",
+          "passed": true,
+          "done": true
+        },
+        {
+          "id": "a2",
+          "flow": 1,
+          "kind": "day",
+          "anchor": "2026-09-15",
+          "windowEnd": "2026-09-16T02:00:00",
+          "passed": true,
+          "done": true
+        },
+        {
+          "id": "b2",
+          "flow": 2,
+          "kind": "day",
+          "anchor": "2026-09-15",
+          "windowEnd": "2026-09-16T02:00:00",
+          "passed": true,
+          "done": false,
+          "owed": true
+        },
+        {
+          "id": "a-open",
+          "flow": 1,
+          "kind": "day",
+          "anchor": "2026-09-16",
+          "windowEnd": "2026-09-17T02:00:00",
+          "passed": false,
+          "done": false
+        },
+        {
+          "id": "b3",
+          "flow": 2,
+          "kind": "day",
+          "anchor": "2026-09-16",
+          "windowEnd": "2026-09-17T02:00:00",
+          "passed": true,
+          "done": true
+        }
+      ],
+      "folded": [
         {
           "id": "habitrun-1-virtual",
           "level": "run",
@@ -374,10 +464,26 @@
             "missed": 0
           },
           "children": [
-            "i2",
-            "i3"
+            "a1",
+            "a2"
           ]
-        }
+        },
+        "a-open",
+        {
+          "id": "habitrun-2-virtual",
+          "level": "run",
+          "tally": {
+            "passed": 2,
+            "done": 2,
+            "missed": 0
+          },
+          "children": [
+            "b1",
+            "b3"
+          ]
+        },
+        "b2",
+        "c1"
       ]
     },
     {
