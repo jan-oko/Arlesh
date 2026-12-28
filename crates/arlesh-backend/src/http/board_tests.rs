@@ -4,6 +4,7 @@
 //! what each test says.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -223,6 +224,98 @@ async fn the_last_event_id_survives_a_suspend_and_a_resume() {
         second.headers.get("last-event-id").map(String::as_str),
         Some("run1:3")
     );
+}
+
+/// The requests for the change stream the server has heard.
+fn streams(server: &Server) -> Vec<Heard> {
+    server
+        .heard
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|heard| heard.line.contains("/events/changes"))
+        .cloned()
+        .collect()
+}
+
+/// A follower whose task panics on the first change it relays, and what it relayed after that.
+fn panicking_follower(server: &Server) -> (Follower, Arc<Mutex<Vec<BoardChange>>>) {
+    let relayed: Arc<Mutex<Vec<BoardChange>>> = Arc::default();
+    let sink = Arc::clone(&relayed);
+    let panicked = AtomicBool::new(false);
+    let follower = Follower::new(
+        backend(server),
+        Arc::new(move |change| {
+            assert!(
+                panicked.swap(true, Ordering::SeqCst),
+                "the first change panics the follower"
+            );
+            sink.lock().unwrap().push(change);
+        }),
+        tokio::runtime::Handle::current(),
+    );
+    (follower, relayed)
+}
+
+#[tokio::test]
+async fn a_follower_that_panics_is_restarted_and_catches_up() {
+    let server = serve(stream_reply).await;
+    let (follower, relayed) = panicking_follower(&server);
+
+    follower.resume();
+    // The reload that makes up for what was lost, then the changes of the new stream.
+    let relayed = until(|| {
+        let relayed = relayed.lock().unwrap();
+        (relayed.len() >= 2).then(|| relayed.clone())
+    })
+    .await;
+    follower.suspend();
+
+    assert!(relayed[0].reload);
+    assert_eq!(relayed[1].seq, Some(3));
+    assert_eq!(
+        streams(&server)[1]
+            .headers
+            .get("last-event-id")
+            .map(String::as_str),
+        Some("run1:3")
+    );
+}
+
+#[tokio::test]
+async fn a_follower_stopped_while_it_waits_to_restart_stays_stopped() {
+    let server = serve(stream_reply).await;
+    let (follower, relayed) = panicking_follower(&server);
+
+    follower.resume();
+    until(|| (!streams(&server).is_empty()).then_some(())).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    follower.suspend();
+    let heard = streams(&server).len();
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    assert!(!follower.is_following());
+    assert_eq!(streams(&server).len(), heard);
+    assert!(relayed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_follower_stopped_while_following_asks_for_the_stream_no_more() {
+    let server = serve(stream_reply).await;
+    let follower = Follower::new(
+        backend(&server),
+        Arc::new(|_| {}),
+        tokio::runtime::Handle::current(),
+    );
+
+    follower.resume();
+    until(|| (!streams(&server).is_empty()).then_some(())).await;
+    follower.suspend();
+    let heard = streams(&server).len();
+    // The stream ends at once here, so a task left running would ask again a second later.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    assert_eq!(streams(&server).len(), heard);
 }
 
 #[tokio::test]

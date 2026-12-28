@@ -44,6 +44,11 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 - **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
 
 ### Fixed
+- **A desktop notification no longer stops live updates (Linux).** When connected to a server,
+  showing a notification could cut the live connection, so changes made elsewhere arrived only once
+  a minute until Arlesh was restarted. The live connection now also comes back by itself if it
+  fails for any other reason.
+
 - **Habit history folds when Habits share a parent.** Several Habits under one item no longer
   spread their past iterations out side by side: each folds into its own collapsed node, and its
   open and owed iterations sit next to it.

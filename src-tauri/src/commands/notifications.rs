@@ -10,7 +10,7 @@ use tauri::{Emitter, Manager, Runtime, State};
 use crate::{
     backend::{revision::BoardChange, AppBackend},
     error::WireError,
-    notifications::{Deliver, Followed, Notice, Notifications, Switch},
+    notifications::{Deliver, Followed, Notice, Notifications, OwnThread, Switch},
 };
 
 /// How long to wait before asking again for a board that could not be had.
@@ -129,10 +129,14 @@ impl<R: Runtime> Deliver for SystemNotices<R> {
 /// FCM.
 #[cfg(desktop)]
 pub fn install<R: Runtime>(app: &tauri::AppHandle<R>, app_dir: &Path) {
-    let service = Arc::new(Notifications::new(
-        app_dir,
-        Arc::new(SystemNotices(app.clone())),
-    ));
+    let deliver = match OwnThread::spawn(SystemNotices(app.clone())) {
+        Ok(deliver) => deliver,
+        Err(error) => {
+            tracing::warn!(error = %error, "no thread for notifications; none will be shown");
+            return;
+        }
+    };
+    let service = Arc::new(Notifications::new(app_dir, Arc::new(deliver)));
     app.manage(service);
     load_board(app.clone(), true);
 }

@@ -12,10 +12,11 @@
 //! follow the board to another machine.
 
 use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, MutexGuard,
+        mpsc, Arc, Mutex, MutexGuard,
     },
 };
 
@@ -104,6 +105,46 @@ pub fn notice_for(event: &PushEvent) -> Notice {
 pub trait Deliver: Send + Sync {
     /// Shows `notice`. A failure is the deliverer's to log: it is never the board's.
     fn show(&self, notice: &Notice);
+}
+
+/// A deliverer whose notices are shown on a thread of their own, one at a time and in order.
+///
+/// Events are followed on the async runtime, and showing a notification must not happen there: on
+/// Linux it blocks on a tokio runtime of its own, which panics the task that asked. One that
+/// cannot be shown, by a panic included, is logged and the next is shown.
+pub struct OwnThread {
+    notices: mpsc::Sender<Notice>,
+}
+
+impl OwnThread {
+    /// Starts the thread that shows `deliver`'s notices. It ends when this is dropped.
+    pub fn spawn(deliver: impl Deliver + 'static) -> std::io::Result<Self> {
+        let (notices, queue) = mpsc::channel::<Notice>();
+        std::thread::Builder::new()
+            .name("notifications".to_owned())
+            .spawn(move || {
+                for notice in queue {
+                    if catch_unwind(AssertUnwindSafe(|| deliver.show(&notice))).is_err() {
+                        tracing::error!(
+                            channel = notice.channel.as_str(),
+                            "showing a notification panicked"
+                        );
+                    }
+                }
+            })?;
+        Ok(Self { notices })
+    }
+}
+
+impl Deliver for OwnThread {
+    fn show(&self, notice: &Notice) {
+        if self.notices.send(notice.clone()).is_err() {
+            tracing::warn!(
+                channel = notice.channel.as_str(),
+                "no thread to show a notification on"
+            );
+        }
+    }
 }
 
 /// One switch as the settings page shows it.

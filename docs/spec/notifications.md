@@ -167,6 +167,9 @@ with the same defaults, generated Tasks included.
   board.
 - **Words.** The phone's (`push_strings.xml`), in English, titled *Arlesh*. Delivery is Tauri's
   notification plugin, desktop builds only.
+- **Showing.** Notifications are shown on a thread of their own, one at a time and in the order
+  they were raised, never on the async runtime that follows the changes (on Linux, showing one
+  there panics the task that asked). One that cannot be shown is logged and changes nothing else.
 - **Click.** Only a notification of an agent's question reacts to a click, and only on Linux: the
   plugin reports no click on the desktop (its action callbacks are mobile only), so there the app
   speaks to the freedesktop notification service directly (`notify-rust`, which the plugin wraps).
