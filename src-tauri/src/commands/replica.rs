@@ -85,3 +85,11 @@ pub fn board_pending<R: Runtime>(app: tauri::AppHandle<R>) -> Option<PendingNode
 pub fn report_press_timing(seq: u64, ipc_apply_ms: u64) {
     tracing::info!(target: "arlesh::press", seq, ipc_apply_ms, "press applied in the window");
 }
+
+/// What a window reports of the node a press painted ahead of the board: how long from the
+/// `board-item` event reaching it to the frame that holds it having been drawn. `revision` joins it
+/// to the "press item shown" line.
+#[tauri::command]
+pub fn report_item_drawn(revision: u64, draw_ms: u64) {
+    tracing::info!(target: "arlesh::press", revision, draw_ms, "press item drawn in the window");
+}

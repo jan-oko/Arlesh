@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { BoardItem } from "@/api/board";
 import type { Commitment } from "@/api/commitments";
@@ -138,5 +139,15 @@ describe("a press as the views draw it, before any board event", () => {
     press(rowId, fields);
 
     expect(drawn(id)).toMatchObject(expected);
+  });
+
+  it("is reported once the frame holding it has been drawn", async () => {
+    await holding("unresolved");
+
+    press(PROMISE, { verdict: "kept" });
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith(
+      "report_item_drawn", { revision: 2, drawMs: expect.any(Number) },
+    ));
   });
 });

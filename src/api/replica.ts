@@ -59,3 +59,16 @@ export function reportPressTiming(seq: number, ipcApplyMs: number): void {
     // Timing is best-effort.
   }
 }
+
+/**
+ * Tells the backend that the node a `board-item` of `revision` painted is on screen, `drawMs` after
+ * the event reached this window: the backend's "press item shown" is only when it was sent.
+ * Fire and forget, as {@link reportPressTiming}.
+ */
+export function reportItemDrawn(revision: number, drawMs: number): void {
+  try {
+    invokeOutsideGesture("report_item_drawn", { revision, drawMs: Math.round(drawMs) }).catch(() => undefined);
+  } catch {
+    // Timing is best-effort.
+  }
+}

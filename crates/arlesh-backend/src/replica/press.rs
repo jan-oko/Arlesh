@@ -47,6 +47,8 @@ pub(super) fn announce(
         tracing::info!(
             target: "arlesh::press",
             item_ms = item.as_millis() as u64,
+            // The revision the item was painted at: what the window's "drawn" line names.
+            revision = publisher.fence().revision,
             "press item shown"
         );
     }
