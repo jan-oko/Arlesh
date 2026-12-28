@@ -59,6 +59,7 @@ import { formatScopeCore } from "@/utils/scope-format";
 import type { ScopeLabelFns } from "@/hooks/use-scope-labels";
 import { useScopeLabels } from "@/hooks/use-scope-labels";
 import type { CanonicalKind } from "@/utils/scope-ref";
+import { reorderPartner } from "@/utils/reorder-partner";
 import type { DurationSpec, TimeScope } from "@/api/time-scope";
 import { checkOrigin, habitOrigin, storedId } from "@/api/node-id";
 import type { RowId } from "@/api/node-id";
@@ -1357,15 +1358,11 @@ export function useMindmapData(): MindmapData {
       const parent = findParentInTree(tree, id);
       if (parent === undefined) return;
 
-      const siblings = parent.children;
-      const idx = siblings.findIndex((s) => s.id === id);
-      if (idx === -1) return;
+      const node = parent.children.find((s) => s.id === id);
+      if (node === undefined) return;
+      const neighbor = reorderPartner(parent.children, node, direction);
+      if (neighbor === undefined) return;
 
-      const neighborIdx = idx + direction;
-      if (neighborIdx < 0 || neighborIdx >= siblings.length) return;
-
-      const node = siblings[idx]!;
-      const neighbor = siblings[neighborIdx]!;
       const nodeDbId = rowIdOf(node);
       const neighborDbId = rowIdOf(neighbor);
       const nodePos = node.position;
