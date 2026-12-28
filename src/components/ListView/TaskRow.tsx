@@ -131,8 +131,9 @@ export default function TaskRow({
               {node.title}
             </button>
           )}
-          <PendingMark rowId={node.rowId} />
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
 
         {answers !== undefined && isReview(node.taskStatus) && <OpenWaits task={node} actions={answers} compact />}

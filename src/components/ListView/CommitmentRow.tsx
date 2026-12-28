@@ -83,8 +83,9 @@ export default function CommitmentRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
-          <PendingMark rowId={node.rowId} />
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
 
         {node.tagIds.length > 0 && (

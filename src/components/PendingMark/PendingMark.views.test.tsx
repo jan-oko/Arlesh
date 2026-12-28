@@ -112,3 +112,46 @@ describe("the ring on a card", () => {
     expect(screen.getByRole("img", { name: "pendingChange" }).className).toMatch(/corner/);
   });
 });
+
+/** Whether `after` comes later than `before` in the document. */
+const follows = (before: Element, after: Element): boolean =>
+  (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+/** The List rows that draw badges, each with a node that has two of them. */
+const badged = { ...node("task"), asynchronous: true, backlogged: true };
+const badgedRows: [string, () => ReactElement][] = [
+  ["a List task row", () => (
+    <TaskRow {...rowProps} row={{ ...listRow("task"), node: badged }} isEditingTitle={false} showOverdueBorder
+      onCycleStatus={noop} onCommitTitle={noop} onCancelTitleEdit={noop} />
+  )],
+  ["a List commitment row", () => (
+    <CommitmentRow {...rowProps} row={{ ...listRow("commitment"), node: badged }} onCycleVerdict={noop} />
+  )],
+  ["a List wait row", () => (
+    <ExpectationRow {...rowProps} row={{ ...listRow("expectation"), node: badged }} onToggleRelease={noop} />
+  )],
+];
+
+describe("the ring in a List row", () => {
+  beforeEach(() => useBoardStore.setState({ unfinished: new Set([MINE]) }));
+
+  it.each(badgedRows)("comes after the title and the badges, in line with them, on %s", (_, draw) => {
+    render(draw());
+    const title = screen.getByRole("button", { name: badged.title });
+    const badges = screen.getByRole("group", { name: "row" });
+    const ring = screen.getByRole("img", { name: "pendingChange" });
+
+    expect(follows(title, badges)).toBe(true);
+    expect(ring.parentElement).toBe(badges);
+    expect(badges.lastElementChild).toBe(ring);
+  });
+
+  it.each(drawings.filter(([name]) => badgedRows.some(([row]) => row === name)))(
+    "comes straight after the title where there are no badges, on %s", (_, draw) => {
+      render(draw());
+      const ring = screen.getByRole("img", { name: "pendingChange" });
+
+      expect(screen.queryByRole("group", { name: "row" })).toBeNull();
+      expect(follows(screen.getByRole("button", { name: /^(task|commitment|expectation)$/ }), ring)).toBe(true);
+    });
+});

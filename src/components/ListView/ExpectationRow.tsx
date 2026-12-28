@@ -70,8 +70,9 @@ export default function ExpectationRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
-          <PendingMark rowId={node.rowId} />
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
       </div>
     </div>

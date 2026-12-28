@@ -552,7 +552,7 @@ of one connection that never closes), and every command is served from it. The s
   node is taken at once; a publication that changes nothing is not taken at all. A step (`Enter`
   again) steps from what is on screen.
 - **A change that is not finished is marked.** A small turning ring sits beside each node the user
-  changed (on a card, in the card's top corner), from when the change shows until all three stages are done: the server's answer is taken
+  changed (on a card, in the card's top corner; in a List row, after its badges and in line with them), from when the change shows until all three stages are done: the server's answer is taken
   in and, if it differs, shown. It is drawn wherever a node is (the five views and their path
   headers, the `Ctrl+O` card and its toast, and the box that answers an agent's wait), by one
   component, takes no room, and stands still where motion is reduced.
