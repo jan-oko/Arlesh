@@ -16,8 +16,8 @@ use super::{
     tests::{first_project, session, task, Rig},
 };
 use crate::{
-    expectations::WaitsPort, gestures::GesturesPort, http::ReadOnlyReason, tasks::TasksPort,
-    undo::UndoPort, Backend,
+    expectations::WaitsPort, gestures::GesturesPort, http::ReadOnlyReason, mindmap::BoardPort,
+    tasks::TasksPort, undo::UndoPort, Backend,
 };
 
 async fn tasks(rig: &Rig) -> Vec<Task> {
@@ -640,4 +640,77 @@ async fn redo_after_a_local_cancel_does_not_go_to_the_server_and_undo_status_cou
         1,
         "neither press was sent"
     );
+}
+
+/// The parent's status on the board the window is served, which derives it from the sub-items.
+async fn shown_status(rig: &Rig, id: &NodeId) -> serde_json::Value {
+    let board = rig
+        .replica
+        .current_board()
+        .await
+        .expect("the Replica's board");
+    let load: serde_json::Value = serde_json::from_str(board.load.get()).expect("json");
+    let id = serde_json::to_value(id).expect("json");
+    load["tasks"]
+        .as_array()
+        .and_then(|tasks| tasks.iter().find(|task| task["id"] == id))
+        .expect("on the board")["status"]
+        .clone()
+}
+
+#[tokio::test]
+async fn a_derived_value_shows_before_the_server_answers() {
+    let rig = settled().await;
+    let parent = rig
+        .replica
+        .create_task(task("Parent", "project", project(&rig).await))
+        .await
+        .expect("shown at once");
+    let child = rig
+        .replica
+        .create_task(task("Child", "task", parent.id.clone()))
+        .await
+        .expect("shown at once");
+    rig.replica
+        .update_task(
+            parent.id.clone(),
+            UpdateTaskRequest {
+                compound: Some(true),
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .expect("compound");
+    rig.converge().await;
+    let before = shown_status(&rig, &parent.id).await;
+    let done: UpdateTaskRequest = serde_json::from_value(serde_json::json!({
+        "status": {"kind": "ordinary", "status": "done"}
+    }))
+    .expect("a status");
+    rig.gate.hold();
+
+    rig.replica
+        .update_task(child.id, done, None)
+        .await
+        .expect("shown at once");
+
+    // The publication follows the write; the server, still held, has no part in it.
+    let start = Instant::now();
+    let mut after = shown_status(&rig, &parent.id).await;
+    while after == before {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the parent's reading did not follow its child"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        after = shown_status(&rig, &parent.id).await;
+    }
+    assert!(
+        rig.server.rows().await != rig.replica_rows().await,
+        "the server has not been told"
+    );
+    rig.gate.release();
+    rig.converge().await;
+    assert_eq!(shown_status(&rig, &parent.id).await, after);
 }
