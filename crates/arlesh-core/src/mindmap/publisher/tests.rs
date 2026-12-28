@@ -333,3 +333,5 @@ async fn a_tick_that_changes_something_is_the_work_of_time() {
     assert_eq!(events[0]["origin"], "time");
     assert_eq!(rig.publisher.current().await.origin, ChangeOrigin::Time);
 }
+
+mod capacity_tests;
