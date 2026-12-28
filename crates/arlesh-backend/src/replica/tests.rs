@@ -136,6 +136,26 @@ impl Rig {
         cache: Option<super::cache::SharedCache>,
         down: bool,
     ) -> Self {
+        Self::start_timed(drop, cache, down, fast()).await
+    }
+
+    /// [`Self::start`] for a test that counts snapshots: a settle waits for its event however
+    /// loaded the machine is, rather than giving up and fetching a whole board.
+    pub(super) async fn start_patient() -> Self {
+        let timings = Timings {
+            settle_wait: Duration::from_secs(60),
+            ahead_limit: Duration::from_secs(60),
+            ..fast()
+        };
+        Self::start_timed(|_| Vec::new(), None, false, timings).await
+    }
+
+    async fn start_timed(
+        drop: impl FnOnce(u64) -> Vec<u64>,
+        cache: Option<super::cache::SharedCache>,
+        down: bool,
+        timings: Timings,
+    ) -> Self {
         let server = ServerRig::start().await;
         let source = Arc::new(RigSource::new(&server, Duration::from_millis(100)));
         source.drop_events(drop(server.seq()));
@@ -151,7 +171,7 @@ impl Rig {
             sink: Arc::new(move |event: &ChangeEvent| log.lock().expect("lock").push(event.seq)),
             runtime: tokio::runtime::Handle::current(),
             on_dropped: Arc::new(move |notice| told.lock().expect("lock").push(notice)),
-            timings: fast(),
+            timings,
             cache,
         })
         .await

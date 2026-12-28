@@ -6,6 +6,7 @@ pub mod backend;
 pub mod client_mode;
 pub mod commands;
 pub mod icon;
+mod logging;
 pub mod notifications;
 pub mod tray;
 pub mod windows;
@@ -19,14 +20,11 @@ pub use arlesh_core::{
 };
 
 use tauri::Manager;
-use tracing_subscriber::EnvFilter;
 
 /// Application entry point registered with Tauri.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env())
-        .init();
+    logging::init();
 
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     // The system's notification service, for the board events the phone is told of too.

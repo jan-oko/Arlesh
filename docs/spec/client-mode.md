@@ -574,8 +574,9 @@ press whose awaited write was refused is spent: it answers nothing and sends not
 
 One `tracing` line per press on target `arlesh::press` gives the queue wait, the local write and the
 publisher's read, derive, diff, serialize and emit; the window adds `ipc_apply_ms` through
-`report_press_timing`. On a phone build read them with `adb logcat -s arlesh::press` (or the app
-log). A test reads the last presses from `ReplicaBackend::press_timings()`.
+`report_press_timing`. The line is logged whatever `RUST_LOG` says. On a phone it goes to the
+system log: `adb logcat -s arlesh`, one `press` and one `press applied in the window` per press,
+joined by `seq`; a desktop build prints both to standard output. A test reads the last presses from `ReplicaBackend::press_timings()`.
 
 ## Offline
 

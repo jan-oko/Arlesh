@@ -334,7 +334,9 @@ async fn undo_cancels_an_unsent_action_locally() {
 
 #[tokio::test]
 async fn undo_after_sent_waits_then_goes_to_the_server() {
-    let rig = settled().await;
+    let rig = Rig::start_patient().await;
+    session(&rig.server).await;
+    rig.converge().await;
     let parent = project(&rig).await;
     rig.gate.hold();
     rig.replica
