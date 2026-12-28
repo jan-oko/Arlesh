@@ -31,6 +31,9 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ### Changed
 - **The board loads faster, and a status press on a stored Task is much faster.** Loading the board no longer looks up each Task's, Goal's and wait's tags, or each Habit item's template, one row at a time; on a board of about 400 Tasks that is about 1000 fewer database statements per load, and a load is about a third faster on a phone. A click on the status glyph no longer loads and derives the whole board first, which was most of its cost: a Task with nothing beneath it is read from its own row, and one with sub-items or a wait from those alone.
 
+- **Every change on a client shows at once.** In Client mode the app keeps the whole board in memory and makes each change there first, derived values included, then sends it to the server; a change the server refuses is taken back with one notice saying how many were not made. The board you last saw opens at once, read-only, while the app fetches the server's. The item you pressed changes first, without waiting for the rest of the board to be worked out. A small
+  turning ring stays beside a node you changed until the server has answered.
+
 - **What an archived Project or Domain holds is archived too.** It now reads as archived, as beneath a
   Task archived by hand, so it leaves Do, Review and the Zen View; the Archived pill's Include brings it
   back, and unarchiving restores it. A Task you are working on (In Progress or Doing) stays live, with
