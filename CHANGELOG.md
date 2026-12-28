@@ -10,6 +10,9 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ## [Unreleased]
 
 ### Added
+- **About page.** Settings has a new last page, About, with the Arlesh logo and the version of the app
+  installed on this device.
+
 - **Act on a search result from Ctrl+O.** Alt+Enter does to the highlighted result what Enter does
   in the views and keeps the search open, showing the item's new state in a small card. Alt+E opens
   its editor over the search, and closing it brings you back. Alt+S shows it as a card that takes
