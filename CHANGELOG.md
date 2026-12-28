@@ -25,6 +25,10 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 - **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
 
 ### Fixed
+- **Habit history folds when Habits share a parent.** Several Habits under one item no longer
+  spread their past iterations out side by side: each folds into its own collapsed node, and its
+  open and owed iterations sit next to it.
+
 - **Archived Habits no longer appear.** After **Archive & new**, the old Habit's current occurrence kept showing beside the new one. The old Habit is now archived: it and every occurrence of it that isn't done read Archived, so Plan, Start and Do leave them out; done ones stay in its history, and one undo brings it all back. A Habit's editor also has the **Archived** switch under Advanced: switch it on to put a Habit away, such as one split before this change, and off to bring it back.
   A child added to a Habit occurrence you archived by hand now leaves Plan with it, too.
 
