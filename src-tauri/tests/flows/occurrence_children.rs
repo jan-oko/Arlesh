@@ -583,3 +583,34 @@ async fn an_added_child_holds_children_of_its_own_in_the_ordinary_way() {
         "only the first level is attached; everything under it is an ordinary parent link"
     );
 }
+
+#[tokio::test]
+async fn a_child_archives_with_an_occurrence_archived_by_hand() {
+    let pool = helpers::test_pool().await;
+    let app = helpers::command_host(&pool);
+    let (flow_id, _start) = habit_with_one_day(&pool, &app).await;
+    let child = add_child(&pool, &root_of(flow_id), "task", "buy milk")
+        .await
+        .unwrap();
+
+    let mut db = helpers::session_factory(&pool).begin().await.unwrap();
+    arlesh_lib::flows::occurrence_edit::archive(&mut db, &root_of(flow_id))
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    // Inside the occurrence's own window: only the hand archive can have archived the child.
+    let now =
+        chrono::NaiveDateTime::parse_from_str("2026-01-05T09:00:00", "%Y-%m-%dT%H:%M:%S").unwrap();
+    let board = helpers::load_board_at(&app, now).await.unwrap().into_load();
+    let archival = board
+        .lifecycles
+        .iter()
+        .find(|l| l.node_type == "task" && l.node_id == child.node_id)
+        .map(|l| format!("{:?}", l.archival))
+        .unwrap();
+    assert_eq!(
+        archival, "Archived",
+        "what hangs on an occurrence archived by hand reads archived with it, so Plan drops it"
+    );
+}

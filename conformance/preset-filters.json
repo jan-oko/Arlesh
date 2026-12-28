@@ -615,6 +615,35 @@
       "commitments": []
     },
     {
+      "name": "plan hides an archived habit",
+      "spec": "habits.md — an archived Habit reads Archived and is hidden wherever archived things are.",
+      "filter": {"preset": "plan"},
+      "board": "archived-habit",
+      "mindmap": [
+        "domain-with-archived-habit",
+        "task-beside-habit"
+      ],
+      "list": [
+        "task-beside-habit"
+      ],
+      "commitments": []
+    },
+    {
+      "name": "plan shows an archived habit while the archived pill includes it",
+      "spec": "habits.md — an archived Habit reads Archived and is hidden wherever archived things are.",
+      "filter": {"preset": "plan", "archived": "include"},
+      "board": "archived-habit",
+      "mindmap": [
+        "domain-with-archived-habit",
+        "flow-archived",
+        "task-beside-habit"
+      ],
+      "list": [
+        "task-beside-habit"
+      ],
+      "commitments": []
+    },
+    {
       "name": "plan drops flows once the include-flows subtoggle is off",
       "spec": "mindmap-view.md — both the global Flow toggle and the per-preset subtoggle must be on for flows to show.",
       "filter": {
@@ -3575,6 +3604,30 @@
             },
             {
               "id": "task-beside-flows",
+              "kind": "task",
+              "status": "todo"
+            }
+          ]
+        }
+      ]
+    },
+    "archived-habit": {
+      "id": "root",
+      "kind": "aspect",
+      "children": [
+        {
+          "id": "domain-with-archived-habit",
+          "kind": "domain",
+          "children": [
+            {
+              "id": "flow-archived",
+              "kind": "flow",
+              "isHabitFlow": true,
+              "archived": true,
+              "children": []
+            },
+            {
+              "id": "task-beside-habit",
               "kind": "task",
               "status": "todo"
             }

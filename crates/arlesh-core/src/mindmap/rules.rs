@@ -5,7 +5,7 @@
 //! the horizon and the capacity lock (ADR 0010).
 
 use crate::nodes::id::RowId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 
@@ -25,6 +25,7 @@ use crate::{
     tasks::{
         compound::{Board, Rows},
         expectations::EXPECTATION,
+        lifecycle::{Archival, ItemLifecycle},
         model::{Commitment, CommitmentArchival, Expectation, Goal, Task, TaskArchival},
         rules::{
             agentic::{AgenticIndex, AgenticRows},
@@ -102,19 +103,33 @@ fn habit_edges(
 }
 
 /// Every content node of the board as the hand archive's inheritance reads it: a stored Task or
-/// Commitment carries its own archive; nothing else can be archived by hand.
+/// Commitment carries its own archive. A Habit occurrence has none of its own: it is archived by a
+/// tombstone, which only its lifecycle says, so a derived row whose lifecycle reads Archived counts
+/// as archived too — what is hung on it (an added child) reads archived with it.
 fn tree_nodes<'rows>(
     tasks: &'rows [Task],
     goals: &'rows [Goal],
     commitments: &'rows [Commitment],
     expectations: &'rows [Expectation],
+    lifecycles: &[ItemLifecycle],
 ) -> Vec<TreeNode<'rows>> {
-    let node = |node_type, id, parent_type: &'rows String, parent_id, archived_by_hand| TreeNode {
-        node_type,
-        id,
-        parent_type: parent_type.as_str(),
-        parent_id,
-        archived_by_hand,
+    let archived_occurrences: HashSet<(&str, &NodeId)> = lifecycles
+        .iter()
+        .filter(|entry| entry.archival == Archival::Archived && entry.node_id.is_derived())
+        .map(|entry| (entry.node_type.as_str(), &entry.node_id))
+        .collect();
+    let node = |node_type: &'rows str,
+                id: &'rows NodeId,
+                parent_type: &'rows String,
+                parent_id,
+                archived_by_hand| {
+        TreeNode {
+            node_type,
+            id,
+            parent_type: parent_type.as_str(),
+            parent_id,
+            archived_by_hand: archived_by_hand || archived_occurrences.contains(&(node_type, id)),
+        }
     };
     tasks
         .iter()
@@ -266,7 +281,7 @@ pub fn derive_board(
     // Every lifecycle is in, compound ones re-derived: what lies beneath a node archived by hand
     // reads as archived (see `tasks::rules::archival`).
     archival::inherit(
-        &tree_nodes(&tasks, &goals, &commitments, &expectations),
+        &tree_nodes(&tasks, &goals, &commitments, &expectations, &lifecycles),
         &mut lifecycles,
     );
     // Every status is final now, and every wait drawn: an On Agent Task whose agent has a
