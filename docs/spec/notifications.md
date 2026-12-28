@@ -75,7 +75,8 @@ The server **diffs the derived board** against a per-device record of what it al
 the facts and comparing are the core's pure rules (`arlesh_core::push::rules`); the server only
 sends, records and schedules.
 
-- **Facts.** An open agentic question (`question:<wait>`), an Overdue Task (`overdue:<task>`), a
+- **Facts.** Each open agentic question or review (`question:<wait>`, so a second one on a Task
+  already in Review is news of its own), an Overdue Task (`overdue:<task>`), a
   generated Task that is not done or archived (`generated:<task>`), and the lock (`capacity`).
 - **Looks.** A look runs shortly after every committed write (once the board has been quiet for a
   second), at the scope boundaries (each part of day, the 02:00 day start) and every five minutes.
@@ -143,7 +144,7 @@ with the same defaults, generated Tasks included.
   write. In Client mode the relayed events of the server's publisher are the same. No second
   derivation and no extra board load beyond the first one.
 - **Rules.** The core's `arlesh_core::push::rules`. A `BoardView` keeps the few fields the rules
-  read (Task title, generated, done; Overdue and archival; open question; capacity blocks), is
+  read (Task title, generated, done; Overdue and archival; open questions; capacity blocks), is
   built from the first board and kept true by each event's changed nodes, and reads its facts with
   the same function the server's `observe` uses. `rules::desktop::DesktopNotifier` then runs
   `plan` against the device's own told-record. The lock is read off the board: a node carrying the
