@@ -11,6 +11,7 @@ import NodeIcon from "@/components/NodeIcon/NodeIcon";
 import TaskRowBadges from "@/components/ListView/TaskRowBadges";
 import statusToast from "@/components/StatusToast/StatusToast.module.css";
 import styles from "./CardToast.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 /** How long the card stays up. */
 const CARD_TOAST_MS = 2500;
@@ -42,6 +43,7 @@ export default function CardToast({ node, onDismiss }: Props) {
         />
       </svg>
       <span className={styles.title} dir="auto">{node.title}</span>
+      <PendingMark rowId={node.rowId} />
       <span className={styles.status}>{statusLabel(node)}</span>
       <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
     </div>,

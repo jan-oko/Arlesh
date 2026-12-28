@@ -10,6 +10,7 @@ import TaskRowBadges from "@/components/ListView/TaskRowBadges";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import styles from "./PlanTaskCard.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 9;
 const PATH_SEPARATOR = " › ";
@@ -112,6 +113,7 @@ export default function PlanTaskCard({
         )}
         <span className={styles.title} dir={isRtlText(node.title) ? "rtl" : "ltr"}>{node.title}</span>
       </span>
+      <PendingMark rowId={node.rowId} />
       <TaskRowBadges node={node} indicators={indicators} />
       {direction !== null && (
         <button

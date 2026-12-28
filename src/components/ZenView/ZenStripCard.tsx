@@ -3,6 +3,7 @@ import type { MindmapNode } from "@/utils/tree-layout";
 import { aspectWashStyle } from "@/utils/node-visuals";
 import StatusStepButton from "@/components/StatusStepButton/StatusStepButton";
 import styles from "./ZenStrip.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 9;
 
@@ -30,7 +31,6 @@ export default function ZenStripCard({ node, renderGlyph, isSelected, isFocusExe
     <div
       className={`${styles.card}${isSelected ? ` ${styles.cardSelected}` : ""}${isFocusExempt ? ` ${styles.cardFocusExempt}` : ""}`}
       data-row-id={node.id}
-      data-pending={node.pending === true ? "" : undefined}
       data-zen-card={node.kind}
       aria-current={isSelected ? "true" : undefined}
       style={style}
@@ -44,6 +44,7 @@ export default function ZenStripCard({ node, renderGlyph, isSelected, isFocusExe
         </svg>
       </StatusStepButton>
       <span className={styles.title} dir="auto">{node.title}</span>
+      <PendingMark rowId={node.rowId} />
     </div>
   );
 }

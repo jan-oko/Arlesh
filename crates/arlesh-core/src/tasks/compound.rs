@@ -168,16 +168,30 @@ pub async fn serve(
     id: &NodeId,
     now: NaiveDateTime,
 ) -> Result<Option<Served>, AppError> {
+    if let Some(served) = serve_without_the_board(db, id, now).await? {
+        return Ok(Some(served));
+    }
+    serve_from_board(db, id, now).await
+}
+
+/// [`serve`] for a Task that can be read without deriving the whole board: a leaf from its row,
+/// and another stored Task from its own part of the board. `None` for the rest, and for an id that
+/// names no stored Task.
+#[tracing::instrument(skip(db))]
+pub async fn serve_without_the_board(
+    db: &mut Db<Transactional>,
+    id: &NodeId,
+    now: NaiveDateTime,
+) -> Result<Option<Served>, AppError> {
     if let Some(task) = stored_leaf(db, id).await? {
         return Ok(Some(Served {
             status: task.status,
             sub_items: SubItems::default(),
         }));
     }
-    if let Some(load) = own_part(db, id, now).await? {
-        return Ok(served_in(&load, id));
-    }
-    serve_from_board(db, id, now).await
+    Ok(own_part(db, id, now)
+        .await?
+        .and_then(|load| served_in(&load, id)))
 }
 
 /// What `load` says of the Task `id`.

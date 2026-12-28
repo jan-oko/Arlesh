@@ -27,7 +27,6 @@ use crate::{
 };
 
 use super::{
-    current,
     model::MindmapLoad,
     rules::changes::{diff, BoardChanges, BoardDigests, Collection},
 };
@@ -193,7 +192,49 @@ pub struct BoardFence {
     pub revision: u64,
 }
 
+/// Where the time of one publication went: the press timing log's numbers (`arlesh::press`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TurnTimings {
+    /// Reading the tables the board derives from.
+    pub read: Duration,
+    /// Deriving the board from them.
+    pub derive: Duration,
+    /// Finding what changed against the publication before.
+    pub diff: Duration,
+    /// Writing the event's JSON.
+    pub serialize: Duration,
+    /// Handing the event to the sink.
+    pub emit: Duration,
+}
+
+/// How many times running a derive's read gives way to a writer before it is let finish: keys held
+/// down must not keep the board from ever being derived.
+const MAX_YIELDS: u32 = 2;
+
+/// Keeps the publisher off the database while it is held: see [`BoardPublisher::hold_reads`].
+pub struct ReadHold {
+    inner: Arc<Inner>,
+}
+
+impl Drop for ReadHold {
+    fn drop(&mut self) {
+        self.inner.writers.send_modify(|writers| *writers -= 1);
+    }
+}
+
+/// Where a test can hold a turn: while the read's transaction is open, or once it is closed and
+/// before the derive.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stall {
+    /// Hold the turn with its read transaction open.
+    pub read: bool,
+    /// Hold the turn after the read, before the derive.
+    pub derive: bool,
+}
+
 struct State {
+    /// The newest publication's timings, by its `seq`.
+    timings: Option<(u64, TurnTimings)>,
     latest: Option<Arc<Publication>>,
     digests: BoardDigests,
     /// The replicated rows' hash and position, when this publisher publishes them.
@@ -213,6 +254,9 @@ struct Inner {
     stopped: std::sync::atomic::AtomicBool,
     state: Mutex<State>,
     seq: watch::Sender<u64>,
+    /// How many [`ReadHold`]s are out.
+    writers: watch::Sender<usize>,
+    stall: watch::Sender<Stall>,
 }
 
 /// Publishes the board's changes. Cheap to clone: every clone is the same publisher.
@@ -276,6 +320,7 @@ impl BoardPublisher {
             owner: uuid::Uuid::now_v7().to_string(),
             stopped: std::sync::atomic::AtomicBool::new(false),
             state: Mutex::new(State {
+                timings: None,
                 latest: None,
                 digests: BoardDigests::default(),
                 source: None,
@@ -284,9 +329,27 @@ impl BoardPublisher {
                 source_bytes: 0,
             }),
             seq: watch::Sender::new(0),
+            writers: watch::Sender::new(0),
+            stall: watch::Sender::new(Stall::default()),
         });
         runtime.spawn(run(Arc::downgrade(&inner), factory, feed, clock, sink));
         Self { inner }
+    }
+
+    /// Keeps the publisher's reads off the database until the answer is dropped: a read under way
+    /// is given up (its transaction rolled back) and begun again afterwards. For a host whose
+    /// database has one connection and a writer that must not wait for a derive.
+    pub fn hold_reads(&self) -> ReadHold {
+        self.inner.writers.send_modify(|writers| *writers += 1);
+        ReadHold {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+
+    /// Holds every later turn where `stall` says until it is changed again. For tests.
+    #[doc(hidden)]
+    pub fn stall(&self, stall: Stall) {
+        self.inner.stall.send_replace(stall);
     }
 
     /// Counts a committed write by `origin`, which the publisher will derive and publish.
@@ -321,6 +384,14 @@ impl BoardPublisher {
         }
     }
 
+    /// Where the time of the publication `seq` went, while it is the newest.
+    pub fn timings_of(&self, seq: u64) -> Option<TurnTimings> {
+        lock(&self.inner.state)
+            .timings
+            .filter(|(held, _)| *held == seq)
+            .map(|(_, timings)| timings)
+    }
+
     /// The latest publication's identity, if there is one yet.
     pub fn head(&self) -> Option<BoardHead> {
         self.latest().map(|publication| publication.head())
@@ -347,7 +418,8 @@ impl BoardPublisher {
         }
     }
 
-    fn latest(&self) -> Option<Arc<Publication>> {
+    /// The latest publication, if there is one yet.
+    pub fn latest(&self) -> Option<Arc<Publication>> {
         lock(&self.inner.state).latest.clone()
     }
 
@@ -410,11 +482,48 @@ fn reload_event(publication: &Publication) -> ChangeEvent {
     }
 }
 
-async fn derive(factory: &SessionFactory, now: NaiveDateTime) -> Result<MindmapLoad, AppError> {
+/// Reads what a derive needs and gives the session back. `None` when a writer asked for the
+/// database meanwhile and `yields` allows giving way: the read is rolled back.
+async fn read(
+    inner: &Inner,
+    factory: &SessionFactory,
+    now: NaiveDateTime,
+    yields: u32,
+) -> Result<Option<super::BoardInputs>, AppError> {
+    let mut writers = inner.writers.subscribe();
+    // A closed channel cannot happen: `inner` holds the sender.
+    let _ = writers.wait_for(|writers| *writers == 0).await;
+    // The session begins before anything can give the read up: a `BEGIN` dropped half way could
+    // leave the connection inside it.
     let mut db = factory.begin_read().await?;
-    let load = current(&mut db, now).await?;
+    let reading = async {
+        let blocking = crate::agents::service::blocking(&mut db, now).await?;
+        let inputs = super::BoardInputs::read(&mut db, blocking).await?;
+        let mut stall = inner.stall.subscribe();
+        let _ = stall.wait_for(|stall| !stall.read).await;
+        Ok::<_, AppError>(inputs)
+    };
+    let inputs = tokio::select! {
+        biased;
+        _ = writers.wait_for(|writers| *writers > 0), if yields < MAX_YIELDS => return Ok(None),
+        inputs = reading => inputs?,
+    };
     db.commit().await?;
-    Ok(load)
+    Ok(Some(inputs))
+}
+
+/// Derives the board from `inputs` away from the runtime's workers: it is CPU for a long while on a
+/// phone, and a task queued behind it on the same worker would wait it out.
+async fn derive(
+    inner: &Inner,
+    inputs: super::BoardInputs,
+    now: NaiveDateTime,
+) -> Result<MindmapLoad, AppError> {
+    let mut stall = inner.stall.subscribe();
+    let _ = stall.wait_for(|stall| !stall.derive).await;
+    tokio::task::spawn_blocking(move || inputs.derive(now))
+        .await
+        .map_err(|error| sqlx::Error::Protocol(error.to_string()))?
 }
 
 async fn run(
@@ -456,17 +565,34 @@ async fn turn(
     sink: &Sink,
     trigger: &Trigger,
 ) -> Option<u64> {
-    // Read before the derive begins: the feed is bumped only after a write commits, so the board
-    // holds at least the writes this revision counts.
-    let revision = inner.feed.revision();
-    let now = clock.now();
-    tracing::debug!(revision, "deriving the board");
-    let load = match derive(factory, now).await {
+    let mut yields = 0;
+    let (inputs, revision, now, read_time) = loop {
+        // Read before the derive begins: the feed is bumped only after a write commits, so the
+        // board holds at least the writes this revision counts.
+        let revision = inner.feed.revision();
+        let now = clock.now();
+        tracing::debug!(revision, "deriving the board");
+        let started = std::time::Instant::now();
+        match read(inner, factory, now, yields).await {
+            Ok(Some(inputs)) => break (inputs, revision, now, started.elapsed()),
+            Ok(None) => yields += 1,
+            Err(error) => {
+                tracing::error!(error = %error, "the board could not be read; keeping the last publication");
+                return None;
+            }
+        }
+    };
+    let started = std::time::Instant::now();
+    let load = match derive(inner, inputs, now).await {
         Ok(load) => load,
         Err(error) => {
             tracing::error!(error = %error, "the board could not be derived; keeping the last publication");
             return None;
         }
+    };
+    let split = super::DeriveSplit {
+        read: read_time,
+        derive: started.elapsed(),
     };
     // The log is read after the revision, for the same reason: every write the revision counts has
     // committed its rows, so they are in what this takes (and perhaps those of a write the next
@@ -483,6 +609,7 @@ async fn turn(
                 load,
                 revision,
                 now,
+                split,
             },
             delta.as_ref(),
             trigger,
@@ -503,6 +630,7 @@ struct Derived {
     load: MindmapLoad,
     revision: u64,
     now: NaiveDateTime,
+    split: super::DeriveSplit,
 }
 
 fn source_head(inner: &Inner) -> Option<SourceHead> {
@@ -549,14 +677,20 @@ fn publish(
         load,
         revision,
         now,
+        split,
     } = derived;
+    let diffed = std::time::Instant::now();
     let changes = diff(&previous.load, &load)?;
+    let diff_time = diffed.elapsed();
+    let serialized = std::time::Instant::now();
     let quiet_tick = matches!(trigger, Trigger::Tick) && revision == previous.revision;
     let no_rows = delta.is_none_or(|delta| delta.is_empty() && !delta.resynced);
     if quiet_tick && changes.is_empty() && no_rows {
         return Ok(());
     }
-    let mut digests = lock(&inner.state).digests.clone();
+    // The digests are changed in place, not copied: a failure below rebuilds them from the
+    // publication before, which still stands.
+    let mut digests = std::mem::take(&mut lock(&inner.state).digests);
     digests.apply(&changes);
     let publication = Arc::new(Publication {
         epoch: Arc::clone(&previous.epoch),
@@ -574,15 +708,25 @@ fn publish(
     // that are too large drop `source` from this event alone, which a Replica answers with a
     // snapshot.
     let too_large = changes.wire_len() > MAX_CHANGES_BYTES;
-    let data = event_json(&publication, (!too_large).then_some(&changes))?;
-    let source = match delta {
-        Some(delta)
-            if !too_large && !delta.resynced && wire::event_len(delta) <= MAX_CHANGES_BYTES =>
-        {
-            Some(Arc::<str>::from(wire::event_source(delta)?))
+    let written = event_json(&publication, (!too_large).then_some(&changes)).and_then(|data| {
+        let source = match delta {
+            Some(delta)
+                if !too_large && !delta.resynced && wire::event_len(delta) <= MAX_CHANGES_BYTES =>
+            {
+                Some(Arc::<str>::from(wire::event_source(delta)?))
+            }
+            _ => None,
+        };
+        Ok((data, source))
+    });
+    let (data, source) = match written {
+        Ok(written) => written,
+        Err(error) => {
+            lock(&inner.state).digests = BoardDigests::seed(&previous.load).unwrap_or_default();
+            return Err(error);
         }
-        _ => None,
     };
+    let serialize_time = serialized.elapsed();
     let event = ChangeEvent {
         seq: publication.seq,
         data: data.into(),
@@ -620,7 +764,26 @@ fn publish(
         bytes = event.data.len(),
         "published board changes"
     );
+    let emitted = std::time::Instant::now();
     sink(&event);
+    let timings = TurnTimings {
+        read: split.read,
+        derive: split.derive,
+        diff: diff_time,
+        serialize: serialize_time,
+        emit: emitted.elapsed(),
+    };
+    lock(&inner.state).timings = Some((publication.seq, timings));
+    tracing::info!(
+        target: "arlesh::press",
+        seq = publication.seq,
+        read_ms = timings.read.as_millis() as u64,
+        derive_ms = timings.derive.as_millis() as u64,
+        diff_ms = timings.diff.as_millis() as u64,
+        serialize_ms = timings.serialize.as_millis() as u64,
+        emit_ms = timings.emit.as_millis() as u64,
+        "publication timings"
+    );
     inner.seq.send_replace(publication.seq);
     Ok(())
 }
