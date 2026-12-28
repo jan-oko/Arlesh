@@ -29,6 +29,8 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Escape goes back to the search. Alt+S no longer starts the highlighted task: use Alt+Enter.
 
 ### Changed
+- **The board loads faster, and a status press on a stored Task is much faster.** Loading the board no longer looks up each Task's, Goal's and wait's tags, or each Habit item's template, one row at a time; on a board of about 400 Tasks that is about 1000 fewer database statements per load, and a load is about a third faster on a phone. A click on the status glyph no longer loads and derives the whole board first, which was most of its cost: a Task with nothing beneath it is read from its own row, and one with sub-items or a wait from those alone.
+
 - **What an archived Project or Domain holds is archived too.** It now reads as archived, as beneath a
   Task archived by hand, so it leaves Do, Review and the Zen View; the Archived pill's Include brings it
   back, and unarchiving restores it. A Task you are working on (In Progress or Doing) stays live, with
