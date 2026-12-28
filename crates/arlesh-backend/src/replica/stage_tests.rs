@@ -19,8 +19,8 @@ use super::{
     tests::{first_project, session, task, Rig},
 };
 use crate::{
-    expectations::WaitsPort, flows::FlowsPort, gestures::GesturesPort, tasks::TasksPort,
-    undo::UndoPort,
+    commitments::CommitmentsPort, expectations::WaitsPort, flows::FlowsPort,
+    gestures::GesturesPort, tasks::TasksPort, undo::UndoPort,
 };
 use arlesh_core::tasks::rules::gestures::StatusStep;
 
@@ -473,5 +473,105 @@ async fn undoing_an_unsent_clear_shows_the_verdict_again_and_paints_nothing() {
 
     assert_eq!(items(&rig).len(), before);
     assert_eq!(served(&rig, &commitment).await["verdict"], json!("broken"));
+    rig.gate.release();
+}
+
+/// The value painted over `id` in the field `name` by an item after the first `before`.
+fn painted_over(rig: &Rig, id: &str, name: &str, before: usize) -> Option<Value> {
+    items(rig)[before..]
+        .iter()
+        .flat_map(|item| &item.items)
+        .rfind(|node| node.id == id)
+        .and_then(|node| node.fields.get(name).cloned())
+}
+
+/// The presses that change a stored node's own status or archive, each of which the window draws
+/// from the painted row.
+#[tokio::test]
+async fn a_release_an_archive_and_a_goal_status_show_at_once() {
+    let (rig, made) = rig_with_task().await;
+    let project = NodeId::from(first_project(&rig).await);
+    let under = json!({"parent_type": "project", "parent_id": project, "title": "Under"});
+    let goal = rig
+        .replica
+        .create_goal(serde_json::from_value(under.clone()).expect("a goal"))
+        .await
+        .expect("a goal")
+        .id;
+    let promise = rig
+        .replica
+        .create_commitment(
+            serde_json::from_value(json!({
+                "parent_type": "project", "parent_id": project, "title": "Promise",
+                "time_scope": {
+                    "start_id": {"kind": "day", "date": "2026-12-01"},
+                    "end_id": {"kind": "day", "date": "2026-12-01"}
+                }
+            }))
+            .expect("a request"),
+        )
+        .await
+        .expect("a commitment")
+        .id;
+    let wait = rig
+        .replica
+        .create_expectation(serde_json::from_value(under).expect("a wait"))
+        .await
+        .expect("a wait")
+        .id;
+    rig.converge().await;
+    quiet(&rig).await;
+    rig.gate.hold();
+
+    let request = |value: Value| serde_json::from_value(value).expect("a request");
+    let before = items(&rig).len();
+    rig.replica
+        .update_goal(
+            goal.clone(),
+            serde_json::from_value(json!({"status": "achieved"})).expect("a request"),
+            None,
+        )
+        .await
+        .expect("a goal status");
+    assert_eq!(
+        painted_over(&rig, &goal.to_string(), "status", before),
+        Some(json!("achieved"))
+    );
+    rig.replica
+        .update_task(
+            made.id.clone(),
+            request(json!({"archival": "archived"})),
+            None,
+        )
+        .await
+        .expect("a task archive");
+    assert_eq!(
+        painted_over(&rig, &made.id.to_string(), "archival", before),
+        Some(json!("archived"))
+    );
+    rig.replica
+        .update_commitment(
+            promise.clone(),
+            serde_json::from_value(json!({"archival": "archived"})).expect("a request"),
+        )
+        .await
+        .expect("a commitment archive");
+    assert_eq!(
+        painted_over(&rig, &promise.to_string(), "archival", before),
+        Some(json!("archived"))
+    );
+    for (name, value) in [("status", "released"), ("archival", "archived")] {
+        rig.replica
+            .update_expectation(
+                wait.clone(),
+                serde_json::from_value(json!({ (name): value })).expect("a request"),
+            )
+            .await
+            .expect("a wait's press");
+        assert_eq!(
+            painted_over(&rig, &wait.to_string(), name, before),
+            Some(json!(value))
+        );
+    }
     rig.gate.release();
 }
