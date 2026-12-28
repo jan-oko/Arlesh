@@ -43,8 +43,8 @@
 
 .corner {
   position: absolute;
-  inset-inline-end: max(var(--space-1), var(--clear-right, 0px));
-  top: max(var(--space-1), var(--clear-top, 0px));
+  inset-inline-end: max(var(--pending-inset-end, var(--space-1)), var(--clear-right, 0px));
+  top: max(var(--pending-inset-top, var(--space-1)), var(--clear-top, 0px));
   width: var(--space-2);
   height: var(--space-2);
 }

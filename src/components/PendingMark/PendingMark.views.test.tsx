@@ -99,3 +99,16 @@ describe("a node with a change that is not finished", () => {
     expect(screen.queryByRole("img", { name: "pendingChange" })).toBeNull();
   });
 });
+
+/** The drawings that are cards: the ring goes in the card's corner, not after its title. */
+const cards = drawings.filter(([name]) =>
+  ["a Steps card", "a Plan card", "a Zen card", "a Zen strip card", "a judged card", "the card toast"].includes(name));
+
+describe("the ring on a card", () => {
+  it.each(cards)("sits in the corner of %s", (_, draw) => {
+    useBoardStore.setState({ unfinished: new Set([MINE]) });
+    render(draw());
+
+    expect(screen.getByRole("img", { name: "pendingChange" }).className).toMatch(/corner/);
+  });
+});

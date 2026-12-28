@@ -180,7 +180,7 @@ export default function StepCard({
         ) : (
           <span className={styles.title} dir={isRtlText(node.title) ? "rtl" : "ltr"}>{node.title}</span>
         )}
-        <PendingMark rowId={node.rowId} />
+        <PendingMark rowId={node.rowId} placement="corner" />
       </span>
 
       <NodePath titles={path} className={styles.path} />

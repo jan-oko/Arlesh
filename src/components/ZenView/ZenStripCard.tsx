@@ -44,7 +44,7 @@ export default function ZenStripCard({ node, renderGlyph, isSelected, isFocusExe
         </svg>
       </StatusStepButton>
       <span className={styles.title} dir="auto">{node.title}</span>
-      <PendingMark rowId={node.rowId} />
+      <PendingMark rowId={node.rowId} placement="corner" />
     </div>
   );
 }

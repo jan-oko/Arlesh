@@ -113,7 +113,7 @@ export default function PlanTaskCard({
         )}
         <span className={styles.title} dir={isRtlText(node.title) ? "rtl" : "ltr"}>{node.title}</span>
       </span>
-      <PendingMark rowId={node.rowId} />
+      <PendingMark rowId={node.rowId} placement="corner" />
       <TaskRowBadges node={node} indicators={indicators} />
       {direction !== null && (
         <button

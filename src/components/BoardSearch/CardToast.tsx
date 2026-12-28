@@ -43,7 +43,7 @@ export default function CardToast({ node, onDismiss }: Props) {
         />
       </svg>
       <span className={styles.title} dir="auto">{node.title}</span>
-      <PendingMark rowId={node.rowId} />
+      <PendingMark rowId={node.rowId} placement="corner" />
       <span className={styles.status}>{statusLabel(node)}</span>
       <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
     </div>,

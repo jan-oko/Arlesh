@@ -94,7 +94,8 @@ windows with the snapshot and each event's `source` instead
     - **The item.** As soon as the write commits on the Replica, and before any derive, Rust sends
       the window the touched node's own changed fields (`board-item`), which it paints over its
       board. Nothing is written per command: the values come from the write's answer, and which
-      fields to send from the columns its journal range changed. A Task's status is sent as the
+      fields to send from the columns its journal range changed (a deleted overlay row changes the
+      columns it said something in). A Task's status is sent as the
       board will serve it, read as a press reads it: from the row for a leaf, and otherwise by
       running the board's own derivation over the Task and what is beneath it. Where that cannot
       speak for a Task (a Habit beneath it, a node hung on an occurrence, something put away above

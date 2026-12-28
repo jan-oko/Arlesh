@@ -12,7 +12,8 @@ interface Props {
   /**
    * Where the ring sits, none of which takes any room: `after` a title in a row of a flex layout
    * (in the gap, `--pending-gap`), `inline` at the end of wrapping text, `bullet` over a list
-   * item's bullet, or `corner` of a card. The last two need a positioned parent.
+   * item's bullet, or `corner` of a card (every card; `--pending-inset-end` and `--pending-inset-top`
+   * move it in on a rounded one). The last two need a positioned parent.
    */
   placement?: "after" | "inline" | "bullet" | "corner";
   /** Drawn inside an SVG node (the Mindmap), centred here. */

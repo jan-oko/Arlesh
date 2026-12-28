@@ -522,17 +522,23 @@ of one connection that never closes), and every command is served from it. The s
 - **A press shows in three stages.** The node it touched is painted first, before the board is
   derived: the shell emits `board-item {epoch, revision, items: [{id, fields}]}` with the fields of
   each node the command named that are held in a column the write changed, as the command answered
-  them. A Task's status among them is the one the board will serve, read from the Task's row or from
+  them. Deleting a Habit occurrence's overlay row (a verdict cleared, a status put back to To Do)
+  changes each column the row said something in; its key columns never count, and no other deleted
+  row does. A Task's status among them is the one the board will serve, read from the Task's row or from
   the Task and what is beneath it; it is left out for a Task with a Habit beneath, one hung on a
   Habit occurrence, one with something put away above it, and an occurrence with anything beneath
   it. Derived values, a created node and a write whose answer carries no
   node wait for the board. A window paints the fields over its copy without changing that copy, its
   digests or its stamp, and drops them on the first publication of that epoch at or past `revision`.
+  What a node is drawn with is its row where both the row and its lifecycle say it: a Commitment's
+  verdict is the row's, and a row that says it is archived is drawn archived, whatever the
+  not-yet-derived lifecycle holds. What only the derivation says (Timing, Resolution, Overdue,
+  coming back from the archive) waits for the board.
   The derived board follows, and then the server's answer, which is derived again only when a row
   ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
   confirmation.
 - **A change that is not finished is marked.** A small turning ring sits beside each node the user
-  changed, from when the change shows until all three stages are done: the server's answer is taken
+  changed (on a card, in the card's top corner), from when the change shows until all three stages are done: the server's answer is taken
   in and, if it differs, shown. It is drawn wherever a node is (the five views and their path
   headers, the `Ctrl+O` card and its toast, and the box that answers an agent's wait), by one
   component, takes no room, and stands still where motion is reduced.
@@ -618,7 +624,9 @@ publisher's read, derive, diff, serialize and emit; the window adds `ipc_apply_m
 `report_press_timing`. The line is logged whatever `RUST_LOG` says. On a phone it goes to the
 system log: `adb logcat -s arlesh`, one `press` and one `press applied in the window` per press,
 joined by `seq`; a desktop build prints both to standard output. A press that painted its node
-first also logs `press item shown` with `item_ms`, the time from the ask to the `board-item` event. A test reads the last presses from `ReplicaBackend::press_timings()`.
+first also logs `press item shown` with `item_ms`, the time from the ask to the `board-item` event
+being sent, and the window logs `press item drawn in the window` with `draw_ms`, the time from
+receiving it to the frame holding it having been drawn; the two are joined by `revision`. A test reads the last presses from `ReplicaBackend::press_timings()`.
 
 ## Offline
 
