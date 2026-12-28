@@ -902,11 +902,15 @@ name spell out each line with its count — *2 agents at capacity. 1 agentic tas
 review. 2 agent waits. 3 agentic tasks on an agent. Click for details.* A click opens a small menu
 with one line per thing that applies: the capacity line has **Open**, which opens Settings on the
 Agents section, scrolled to the agent's row when exactly one agent is held back (the row is
-briefly highlighted); **Show** on the others opens the List View on one of its own options —
-[Review](list-view.md#review-option), Expectations for the waits, and
-[On Agent](list-view.md#on-agent-option) — and changes nothing else: not the shared preset, not a
-pill, the On Agent one included (ruled by the user, 2026-12-28). Filters you have set still apply,
-so the list can hold fewer Tasks than the line counts. `Escape` or a click outside
+briefly highlighted); **Show** on the others opens a **new tab** after the active one: the whole board's List View on one
+of its own options — [Review](list-view.md#review-option), Expectations for the waits, and
+[On Agent](list-view.md#on-agent-option) (ruled by the user, 2026-12-28). The tab it is pressed in
+stays as it was: view, subtree, presets and pills. The new tab is an ordinary new tab, with no
+pills or tags and Private Mode off, so private Tasks are not listed in it. A List View tab already
+on that option over the whole board is switched to instead, with whatever filters it now holds, as
+a [question's notification](notifications.md#opening-the-review-list) does. The **touch layout** has
+no tab strip: there the one view becomes that List View over the whole board (leaving a subtree),
+and its filters stay as they were. `Escape` or a click outside
 closes it. Each glyph is its own component, so the Review and the other waits can be merged into
 one icon by swapping two files for one.
 

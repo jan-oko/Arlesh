@@ -2,5 +2,7 @@
   task an agent holds, including blocked and backlogged ones, and nothing else. It is in the preset
   dropdown and the phone's preset sheet, and `Alt+G` selects it (again to go back).
 
-  **Show** on the agent status now opens the matching option, On Agent or Review, and changes nothing
-  else: it no longer switches your preset to Do, turns on the On Agent filter or adds an Agentic one.
+  **Show** on the agent status now opens a new tab: the whole board's List View on On Agent, Review
+  or Expectations, as the line says. The tab you pressed it in stays as it was, and your On Agent
+  filter and preset are no longer changed. If such a tab is already open you are taken to it. On a
+  touch device, which has no tabs, the current view switches to that list instead.

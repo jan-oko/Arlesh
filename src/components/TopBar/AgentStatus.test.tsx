@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
 import AgentStatus from "./AgentStatus";
+import { reloadTabs, useTabsStore } from "@/stores/use-tabs-store";
+import { DEFAULT_TAB_STATE, readTabState } from "@/stores/tab-stores";
+import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import { useBoardStore } from "@/stores/use-board-store";
 import { sendAnswerDrafts } from "@/api/answer-drafts";
 import { storedRowId } from "@/test/stored-id";
@@ -9,9 +12,6 @@ import type { AgentSummary } from "@/api/agents";
 import { useAgentActivityStore } from "@/stores/use-agent-activity-store";
 import { NO_AGENT_ACTIVITY } from "@/utils/agent-activity";
 import type { AgentActivity } from "@/utils/agent-activity";
-import { useViewStore } from "@/stores/use-view-store";
-import { useListFilterStore } from "@/stores/use-list-filter-store";
-import { useFilterStore } from "@/stores/use-filter-store";
 import { useDisplayStore } from "@/stores/use-display-store";
 import { useSettingsStore } from "@/stores/use-settings-store";
 
@@ -73,7 +73,16 @@ function glyphs(): string[] {
   return Array.from(document.querySelectorAll("[data-glyph]")).map((svg) => svg.getAttribute("data-glyph") ?? "");
 }
 
+function activeTab() {
+  const { tabs, activeTabId } = useTabsStore.getState();
+  const tab = tabs.find((candidate) => candidate.id === activeTabId);
+  if (tab === undefined) throw new Error("no active tab");
+  return tab;
+}
+
 beforeEach(() => {
+  localStorage.clear();
+  reloadTabs();
   vi.clearAllMocks();
   useDisplayStore.setState({ showAgentStatus: true });
   useAgentActivityStore.setState({ stagedWaitIds: [] });
@@ -152,38 +161,62 @@ describe("AgentStatus", () => {
     expect(glyphs()).toEqual(["head", "capacity"]);
   });
 
-  it("shows the waits in the List View's Expectations option", async () => {
-    given(0, { waits: 2 });
-    render(<AgentStatus />);
-    await flush();
-
-    fireEvent.click(screen.getByRole("button"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "agentStatus.show: agentStatus.waits:2" }));
-
-    expect(useViewStore.getState().view).toBe("list");
-    expect(useListFilterStore.getState().filter.preset).toBe("expectations");
-  });
-
-  it.each([
+  describe.each([
     ["review", "review"],
     ["onAgent", "on_agent"],
-  ] as const)("opens the %s line's option in the List View, touching no shared filter and no pill", async (line, preset) => {
-    useFilterStore.setState((s) => ({ filter: { ...s.filter, statusMode: "start", showOnAgent: false } }));
-    useListFilterStore.getState().reset();
-    useListFilterStore.getState().addPill("blocked", "not_blocked", "all");
-    const shared = useFilterStore.getState().filter;
-    const { pills } = useListFilterStore.getState().filter;
-    given(0, { [line]: 1 });
-    render(<AgentStatus />);
-    await flush();
+    ["waits", "expectations"],
+  ] as const)("the %s line's Show", (line, preset) => {
+    async function show(): Promise<void> {
+      given(0, { [line]: 1 });
+      render(<AgentStatus />);
+      await flush();
+      fireEvent.click(screen.getByRole("button"));
+      fireEvent.click(screen.getByRole("menuitem", { name: `agentStatus.show: agentStatus.${line}:1` }));
+    }
 
-    fireEvent.click(screen.getByRole("button"));
-    fireEvent.click(screen.getByRole("menuitem", { name: `agentStatus.show: agentStatus.${line}:1` }));
+    /** The tab the Show is pressed in: stepped into a subtree, with presets, a tag and a pill. */
+    function narrowedTab() {
+      const tab = activeTab();
+      tab.stores.mindmap.getState().enterSubtree("project-3");
+      tab.stores.filter.setState((s) => ({
+        filter: {
+          ...s.filter, statusMode: "start", privateMode: true, showOnAgent: false,
+          tagFilters: [{ tagId: storedRowId(4), mode: "all" }],
+        },
+      }));
+      tab.stores.listFilter.getState().setPreset("do");
+      tab.stores.listFilter.getState().addPill("blocked", "not_blocked", "all");
+      return tab;
+    }
 
-    expect(useViewStore.getState().view).toBe("list");
-    expect(useListFilterStore.getState().filter.preset).toBe(preset);
-    expect(useListFilterStore.getState().filter.pills).toEqual(pills);
-    expect(useFilterStore.getState().filter).toBe(shared);
+    it("opens a new tab at the board's root on its option, leaving this tab as it was", async () => {
+      const original = narrowedTab();
+      const before = readTabState(original.stores);
+
+      await show();
+
+      const opened = activeTab();
+      expect(useTabsStore.getState().tabs.map((tab) => tab.id)).toEqual([original.id, opened.id]);
+      expect(readTabState(original.stores)).toEqual(before);
+      expect(readTabState(opened.stores)).toEqual({
+        ...DEFAULT_TAB_STATE,
+        view: { ...DEFAULT_TAB_STATE.view, view: "list" },
+        listFilter: { ...DEFAULT_LIST_FILTER, preset },
+      });
+    });
+
+    it("switches to the tab already on that option instead of opening another", async () => {
+      await show();
+      const opened = activeTab().id;
+      useTabsStore.getState().openTab();
+      const count = useTabsStore.getState().tabs.length;
+      cleanup();
+
+      await show();
+
+      expect(useTabsStore.getState().tabs).toHaveLength(count);
+      expect(activeTab().id).toBe(opened);
+    });
   });
 
   it("closes the menu on Escape", async () => {
