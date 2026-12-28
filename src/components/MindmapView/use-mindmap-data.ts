@@ -59,8 +59,21 @@ import { checkOrigin, habitOrigin, storedId } from "@/api/node-id";
 import type { RowId } from "@/api/node-id";
 
 
-/** Stamps each Task/Goal/Commitment node with its derived lifecycle (Timing, then Resolution or
- * Verdict, then effective Archival). */
+/**
+ * Whether the node's own row says it is archived. A board's lifecycle says so too, but a press paints
+ * the row before the board is derived (ADR 0017, *Three stages*), so the row is not to be overruled.
+ */
+function archivedOnItsRow(node: MindmapNode): boolean {
+  if (node.kind === "goal") return node.status === GOAL_STATUS.ARCHIVED;
+  if (node.kind === "expectation") return node.archived === true;
+  return node.archivedByHand === true;
+}
+
+/**
+ * Stamps each Task/Goal/Commitment node with what only its derived lifecycle says: Timing, then
+ * Resolution, then effective Archival. A Commitment's verdict is not taken from it: the node has it
+ * from its row, which is what a press paints.
+ */
 export function applyLifecycles(node: MindmapNode, byId: Map<string, ItemLifecycle>): void {
   const entry = byId.get(node.id);
   if (entry !== undefined) {
@@ -68,11 +81,7 @@ export function applyLifecycles(node: MindmapNode, byId: Map<string, ItemLifecyc
     if (entry.plan_timing !== undefined) node.planTiming = entry.plan_timing;
     if (entry.resolution !== undefined) node.resolution = entry.resolution;
     if (entry.overdue === true) node.overdue = true;
-    // A Commitment's verdict comes back on the same envelope, in place of a Resolution. It is
-    // already on the node from its own row; re-stamping it keeps the two from disagreeing when
-    // a derivation and a row read land out of order.
-    if (entry.verdict !== undefined) node.verdict = entry.verdict;
-    node.archived = entry.archival === "archived";
+    node.archived = entry.archival === "archived" || archivedOnItsRow(node);
     node.archivalConflict = entry.archival_conflict;
   }
   for (const child of node.children) applyLifecycles(child, byId);
