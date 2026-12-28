@@ -49,6 +49,11 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 - **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
 
 ### Fixed
+- **A backup no longer puts the server's recent changes at risk.** After serving a backup, the
+  server lost the lock on its database: another program opening the database directly could then
+  delete the file the server was still writing to, and a restart lost those changes. Upgrade the
+  server to be protected.
+
 - **Last synced is the last time the board was known current.** In Client mode it now moves as
   changes arrive and while a quiet server confirms there is nothing new, not only when the whole board
   is loaded.
