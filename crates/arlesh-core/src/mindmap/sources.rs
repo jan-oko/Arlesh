@@ -56,6 +56,28 @@ pub struct BoardSources {
 }
 
 impl BoardSources {
+    /// The sources of stored rows alone: no Flow, no Habit, and nothing recorded against a derived
+    /// node. What a Task's own part of the board is derived from
+    /// ([`crate::tasks::rules::subtree`]).
+    pub fn of_stored(domains: Vec<Domain>, stored: StoredBoard) -> Self {
+        Self {
+            domains,
+            stored,
+            flows: Vec::new(),
+            flow_goals: Vec::new(),
+            flow_tasks: Vec::new(),
+            flow_commitments: Vec::new(),
+            flow_expectations: Vec::new(),
+            flow_cycles: Vec::new(),
+            flow_dependencies: Vec::new(),
+            block_reasons: Vec::new(),
+            task_dependencies: Vec::new(),
+            flow_instance_nodes: Vec::new(),
+            habits: HashMap::new(),
+            derived_edges: Vec::new(),
+        }
+    }
+
     /// Reads everything a board load is derived from, in one transaction so that every read sees
     /// one consistent board. A Habit whose sources cannot be read is recorded as failed rather than
     /// failing the read.

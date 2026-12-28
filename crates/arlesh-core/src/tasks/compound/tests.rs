@@ -1,6 +1,7 @@
 use super::*;
 use crate::database::session::SessionFactory;
 use crate::database::DatabasePool;
+use crate::nodes::board::StoredBoard;
 use crate::nodes::id::{tid, RowId};
 use crate::tasks::model::{AgenticStatus, Status};
 use sqlx::sqlite::SqlitePoolOptions;
@@ -238,7 +239,7 @@ const BENEATH: [&str; 5] = [
     "INSERT INTO tasks (id, title, parent_type, parent_id, status)
      VALUES (?1, 'child', 'task', ?2, 'in_progress')",
     "INSERT INTO commitments (id, title, parent_type, parent_id) VALUES (?1, 'c', 'task', ?2)",
-    // A Habit since archived: its occurrences read Archived, and the Flow still aims here.
+    // A Flow aimed here that does not recur, archived or not: it derives nothing.
     "INSERT INTO flows (id, title, instance_type, parent_type, parent_id, target_type, target_id,
                         flow_duration_n, flow_duration_kind, archived_at)
      VALUES (?1, 'h', 'task', 'domain', '00000000-0000-7000-8000-000000000090', 'task', ?2, 1, 'week',
@@ -317,4 +318,285 @@ async fn what_reads_as_stored_is_served_so_by_the_derived_board() {
             );
         }
     }
+}
+
+/// Why [`own_part`] leaves the Task `row` to the whole board, or `None` when it reads it.
+async fn unreadable(
+    db: &mut Db<Transactional>,
+    row: RowId,
+) -> Option<crate::tasks::rules::subtree::Unreadable> {
+    let domains = db.domains().list(None).await.expect("domains");
+    let flows = db.flows().list().await.expect("flows");
+    let stored = StoredBoard::read(db).await.expect("rows");
+    crate::tasks::rules::subtree::cut(stored, &domains, &flows, row).err()
+}
+
+/// Asserts the Task `row` reads from its own part of the board exactly as from `board`, and is
+/// refused Done alike. `false` when that part cannot speak for it.
+async fn reads_alike(
+    db: &mut Db<Transactional>,
+    board: &MindmapLoad,
+    row: RowId,
+    case: &str,
+) -> bool {
+    let id = NodeId::Stored(row);
+    let Some(own) = own_part(db, &id, now()).await.expect("own part") else {
+        return false;
+    };
+    assert_eq!(
+        served_in(&own, &id),
+        served_in(board, &id),
+        "{case}: served"
+    );
+    let closing = |load: &MindmapLoad| require_closed_in(load, &id).map_err(|e| e.to_string());
+    assert_eq!(closing(&own), closing(board), "{case}: closing");
+    true
+}
+
+/// Rows of a shape: `?1` and `?2` are two fresh ids, `?3` the Task the shape is about.
+type Shape = &'static [&'static str];
+
+/// What can hang beneath a Task, beyond [`BENEATH`].
+const DEEPER: [Shape; 8] = [
+    // A finished child over an open grandchild.
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+         VALUES (?1, 'c', 'task', ?3, 'done')",
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+         VALUES (?2, 'gc', 'task', ?1, 'started')",
+    ],
+    // An archived child with an open grandchild: neither counts.
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status, archival)
+         VALUES (?1, 'c', 'task', ?3, 'todo', 'archived')",
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+         VALUES (?2, 'gc', 'task', ?1, 'in_progress')",
+    ],
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status, compound)
+         VALUES (?1, 'c', 'task', ?3, 'todo', 1)",
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+         VALUES (?2, 'gc', 'task', ?1, 'done')",
+    ],
+    // A finished Asynchronous child, which has spawned its wait.
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status, asynchronous, done_at)
+         VALUES (?1, 'c', 'task', ?3, 'done', 1, '2026-11-20T10:00:00')",
+    ],
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status, delegate_kind, delegate_id)
+       VALUES (?1, 'c', 'task', ?3, 'todo', 'person', '00000000-0000-7000-8000-000000000080')",
+    ],
+    // Children whose windows closed: one archived by it, one kept and overdue.
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status, time_scope_start_id,
+                            time_scope_end_id, on_scope_exit)
+         VALUES (?1, 'c', 'task', ?3, 'started', '{\"kind\":\"week\",\"date\":\"2026-11-01\"}',
+                 '{\"kind\":\"week\",\"date\":\"2026-11-01\"}', 'archive')",
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status, time_scope_start_id,
+                            time_scope_end_id, on_scope_exit)
+         VALUES (?2, 'd', 'task', ?3, 'todo', '{\"kind\":\"week\",\"date\":\"2026-11-01\"}',
+                 '{\"kind\":\"week\",\"date\":\"2026-11-01\"}', 'keep')",
+    ],
+    &[
+        "INSERT INTO expectations (id, title, parent_type, parent_id, status)
+       VALUES (?1, 'w', 'task', ?3, 'released')",
+    ],
+    // A question under a child, not directly beneath.
+    &[
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+         VALUES (?1, 'c', 'task', ?3, 'on_agent')",
+        "INSERT INTO expectations (id, title, parent_type, parent_id, agentic, agentic_question,
+                                   status)
+         VALUES (?2, 'q', 'task', ?1, 1, 1, 'pending')",
+    ],
+];
+
+/// What can be over a Task: `?1` becomes its parent (`task` or `domain`), and whether that puts
+/// the Task out of its own part's reach.
+const OVER: [(&str, Shape, bool); 8] = [
+    ("domain", &[], false),
+    ("task", &["INSERT INTO tasks (id, title, parent_type, parent_id, status)
+               VALUES (?1, 'p', 'domain', '00000000-0000-7000-8000-000000000090', 'todo')"], false),
+    ("task", &["INSERT INTO tasks (id, title, parent_type, parent_id, status, compound)
+               VALUES (?1, 'p', 'domain', '00000000-0000-7000-8000-000000000090', 'todo', 1)"], false),
+    ("task", &["INSERT INTO tasks (id, title, parent_type, parent_id, status, time_scope_start_id,
+                                  time_scope_end_id, on_scope_exit)
+               VALUES (?1, 'p', 'domain', '00000000-0000-7000-8000-000000000090', 'todo',
+                       '{\"kind\":\"week\",\"date\":\"2026-11-01\"}',
+                       '{\"kind\":\"week\",\"date\":\"2026-11-01\"}', 'archive')"], false),
+    ("task", &["INSERT INTO tasks (id, title, parent_type, parent_id, status, archival)
+               VALUES (?1, 'p', 'domain', '00000000-0000-7000-8000-000000000090', 'todo',
+                       'backlog')"], false),
+    ("task", &["INSERT INTO tasks (id, title, parent_type, parent_id, status, archival)
+               VALUES (?1, 'p', 'domain', '00000000-0000-7000-8000-000000000090', 'todo',
+                       'archived')"], true),
+    // An archived Project over a parent that a sibling keeps in progress.
+    ("task", &[
+        "INSERT INTO domains (id, title, subtype, status) VALUES (?2, 'x', 'project', 'archived')",
+        "INSERT INTO tasks (id, title, parent_type, parent_id, status)
+         VALUES (?1, 'p', 'domain', ?2, 'todo')",
+    ], true),
+    ("domain", &[
+        "INSERT INTO domains (id, title, subtype, status) VALUES (?1, 'x', 'project', 'archived')",
+    ], true),
+];
+
+async fn insert(pool: &DatabasePool, shape: Shape, first: i64, about: i64) {
+    for statement in shape {
+        sqlx::query(statement)
+            .bind(tid(first))
+            .bind(tid(first + 1))
+            .bind(tid(about))
+            .execute(pool)
+            .await
+            .expect("shape");
+    }
+}
+
+/// Every shape of Task read from its own part of the board is read as the board reads it, and of
+/// these shapes only something put away above sends one to the whole board.
+#[tokio::test]
+async fn a_task_reads_from_its_own_part_as_it_reads_from_the_board() {
+    let pool = scratch_pool().await;
+    let mut cases = Vec::new();
+    let mut next = 1000;
+    let mut fresh = || {
+        next += 10;
+        next
+    };
+    for status in ["todo", "started", "done", "agentic_todo", "on_agent"] {
+        for (own, assignment) in TRAITS.iter().enumerate() {
+            let flat = BENEATH.iter().enumerate().map(|(n, one)| (n, vec![*one]));
+            let deep = DEEPER
+                .iter()
+                .enumerate()
+                .map(|(n, many)| (BENEATH.len() + n, many.to_vec()));
+            for (below, statements) in flat.chain(deep) {
+                // Every trait meets the flat shapes; the deeper ones only need a plain Task and a
+                // Compound one.
+                if below >= BENEATH.len() && own > 1 {
+                    continue;
+                }
+                let id = fresh();
+                task(&pool, id, ("domain", 90), status, "").await;
+                sqlx::query(&format!("UPDATE tasks SET {assignment} WHERE id = ?"))
+                    .bind(tid(id))
+                    .execute(&pool)
+                    .await
+                    .expect("trait");
+                for statement in statements.iter().filter(|one| !one.is_empty()) {
+                    let query = sqlx::query(statement);
+                    let query = if below < BENEATH.len() {
+                        query.bind(tid(id + 1)).bind(tid(id))
+                    } else {
+                        query.bind(tid(id + 1)).bind(tid(id + 2)).bind(tid(id))
+                    };
+                    query.execute(&pool).await.expect("beneath");
+                }
+                cases.push((id, format!("{status}, trait {own}, beneath {below}"), false));
+            }
+        }
+    }
+    for (over, (parent_type, shape, out_of_reach)) in OVER.iter().enumerate() {
+        for status in ["todo", "on_agent"] {
+            let id = fresh();
+            insert(&pool, shape, id + 1, id).await;
+            let parent = if shape.is_empty() { 90 } else { id + 1 };
+            task(&pool, id, (parent_type, parent), status, "").await;
+            // An open child that is not in progress, so that an archive from above reaches it.
+            task(&pool, id + 3, ("task", id), "todo", "").await;
+            cases.push((id, format!("{status}, over {over}"), *out_of_reach));
+        }
+    }
+    let factory = SessionFactory::new(pool);
+    let mut db = factory.begin().await.expect("session");
+    let board = crate::mindmap::load(&mut db, now()).await.expect("board");
+    for (row, case, excluded) in cases {
+        let read = reads_alike(&mut db, &board, tid(row), &case).await;
+        assert_eq!(read, !excluded, "{case}: read from its own part");
+    }
+}
+
+/// The corpus with a Habit and an added child of one: each is left to the whole board for its
+/// stated reason, and the rest are read alike.
+#[tokio::test]
+async fn a_habit_beneath_or_an_occurrence_above_is_left_to_the_board() {
+    use crate::tasks::rules::subtree::Unreadable;
+
+    let (factory, tasks) = seeded().await;
+    let mut db = factory.begin().await.expect("session");
+    let board = crate::mindmap::load(&mut db, now()).await.expect("board");
+    for (row, _) in tasks {
+        reads_alike(&mut db, &board, row, &row.to_string()).await;
+    }
+    assert_eq!(unreadable(&mut db, tid(5)).await, None);
+    assert_eq!(
+        unreadable(&mut db, tid(13)).await,
+        Some(Unreadable::HabitBeneath)
+    );
+    assert_eq!(
+        unreadable(&mut db, tid(18)).await,
+        Some(Unreadable::HungOnOccurrence)
+    );
+    assert_eq!(
+        unreadable(&mut db, tid(777)).await,
+        Some(Unreadable::NotStored)
+    );
+}
+
+/// Every stored Task of a real database, read both ways. Prints counts only.
+///
+/// `ARLESH_BENCH_DB=/path/to/copy.db cargo test -p arlesh-core --lib every_stored_task -- --ignored
+/// --nocapture`
+#[tokio::test]
+#[ignore = "needs ARLESH_BENCH_DB, a copy of a database"]
+async fn every_stored_task_of_a_database_reads_alike() {
+    let path = std::env::var("ARLESH_BENCH_DB").expect("ARLESH_BENCH_DB names a copy");
+    let factory = crate::database::open::open(
+        std::path::Path::new(&path),
+        crate::database::open::OpenMode::Write {
+            client: "agreement".parse().expect("a client name"),
+            force: false,
+        },
+    )
+    .await
+    .expect("the copy opens");
+    let now = chrono::Local::now().naive_local();
+    let mut db = factory.begin().await.expect("session");
+    let board = crate::mindmap::load(&mut db, now).await.expect("board");
+    let tasks = db.tasks().list().await.expect("tasks");
+    let mut counts = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut differing = 0;
+    for task in &tasks {
+        let row = task.id.stored().expect("a stored row");
+        let id = task.id.clone();
+        let open = usize::from(!task.status.is_done() && task.archival.as_str() == "live");
+        let how = if stored_leaf(&mut db, &id).await.expect("leaf").is_some() {
+            "leaf".to_owned()
+        } else if let Some(reason) = unreadable(&mut db, row).await {
+            format!("whole board: {reason:?}")
+        } else {
+            "own part".to_owned()
+        };
+        let entry = counts.entry(how).or_default();
+        entry.0 += 1;
+        entry.1 += open;
+        if let Some(own) = own_part(&mut db, &id, now).await.expect("own part") {
+            let closing =
+                |load: &MindmapLoad| require_closed_in(load, &id).map_err(|e| e.to_string());
+            if served_in(&own, &id) != served_in(&board, &id) || closing(&own) != closing(&board) {
+                differing += 1;
+            }
+        }
+    }
+    println!(
+        "{} stored tasks, (all, open and live) by reading:",
+        tasks.len()
+    );
+    for (how, (all, open)) in counts {
+        println!("  {how}: {all}, {open}");
+    }
+    println!("differing between the two readings: {differing}");
+    assert_eq!(differing, 0);
 }

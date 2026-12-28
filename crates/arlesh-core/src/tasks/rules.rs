@@ -21,5 +21,6 @@ pub mod lifecycle;
 pub mod plan_inheritance;
 pub mod review;
 pub mod scope;
+pub mod subtree;
 pub mod waits;
 pub mod write;

@@ -5,7 +5,8 @@
 //! [`crate::tasks::rules::compound`] (a Compound Task's status, and a parent raised by its
 //! sub-items) and [`crate::tasks::rules::review`] (an open question beneath an Agentic Task reads
 //! Review). A change to either that reads anything else must change [`reads_as_stored`] too; the
-//! corpus in `tasks/compound/tests.rs` fails if they disagree.
+//! corpus in `tasks/compound/tests.rs` fails if they disagree. A Task with something beneath it is
+//! read from that part of the board instead ([`crate::tasks::rules::subtree`]).
 
 use crate::tasks::model::Task;
 
