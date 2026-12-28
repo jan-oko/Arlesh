@@ -271,6 +271,88 @@ pub async fn settle_with_snapshot(
     .await
 }
 
+/// [`settle`], saying whether any row it touched ends otherwise than the prediction had it: a
+/// confirmation that changes nothing needs no second derive.
+pub async fn settle_compared(
+    factory: &SessionFactory,
+    mark: i64,
+    rows: &[RowChange],
+) -> Result<bool, ReplicaError> {
+    unconstrained(factory, async |db| {
+        let entries = db.undo().entries_between(mark, i64::MAX).await?;
+        let mut touched: std::collections::BTreeSet<(String, i64)> = entries
+            .iter()
+            .map(|entry| (entry.table.clone(), entry.row_id))
+            .collect();
+        touched.extend(rows.iter().map(|row| (row.table.clone(), row.rowid)));
+        touched.retain(|(table, _)| super::is_replicated(table));
+        let predicted = images(db, &touched).await?;
+        reverse(db, mark, i64::MAX).await?;
+        put_all(db, rows).await?;
+        Ok(images(db, &touched).await? != predicted)
+    })
+    .await
+}
+
+async fn images(
+    db: &mut Db<Pooled>,
+    rows: &std::collections::BTreeSet<(String, i64)>,
+) -> Result<Vec<Option<String>>, ReplicaError> {
+    let mut found = Vec::with_capacity(rows.len());
+    for (table, rowid) in rows {
+        found.push(db.replication().row_image(table, *rowid).await?);
+    }
+    Ok(found)
+}
+
+/// The columns `range` changed: those an update rewrote, and those an insert filled.
+pub async fn written_columns(
+    factory: &SessionFactory,
+    range: JournalRange,
+) -> Result<std::collections::BTreeSet<String>, ReplicaError> {
+    let mut db = factory.connect().await?;
+    let entries = db
+        .undo()
+        .entries_between(range.after, range.through)
+        .await?;
+    let mut written = std::collections::BTreeSet::new();
+    for entry in &entries {
+        let Some(after) = entry.after.as_ref() else {
+            continue;
+        };
+        let before: std::collections::HashMap<&str, &serde_json::Value> = entry
+            .before
+            .iter()
+            .flat_map(|image| image.columns())
+            .collect();
+        written.extend(
+            after
+                .columns()
+                .filter(|(column, value)| match before.get(column) {
+                    Some(was) => was != value,
+                    None => !value.is_null(),
+                })
+                .map(|(column, _)| column.to_owned()),
+        );
+    }
+    Ok(written)
+}
+
+/// Whether anything hangs directly beneath the Task `row`: the leaf rule's question.
+pub async fn has_beneath(
+    factory: &SessionFactory,
+    row: crate::nodes::id::RowId,
+) -> Result<bool, ReplicaError> {
+    let mut db = factory.begin_read().await?;
+    let found = db
+        .tasks()
+        .has_children(crate::tasks::model::TaskId(row))
+        .await
+        .map_err(|error| ReplicaError::Open(error.to_string()))?;
+    db.commit().await?;
+    Ok(found)
+}
+
 /// Takes back one prediction: the entries in `range`, reversed and deleted. Returns what it
 /// reversed, oldest first, so the caller can say what the cancelled action had done.
 pub async fn cancel(

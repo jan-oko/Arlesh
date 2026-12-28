@@ -512,6 +512,16 @@ of one connection that never closes), and every command is served from it. The s
   asked; the caller is answered from there. The write is then queued and sent to the server, **one at
   a time, in order**. The journal of the Replica (the undo journal's triggers, which already record
   every row a command wrote, cascades and triggers included) is what takes a prediction back.
+- **A press shows in three stages.** The node it touched is painted first, before the board is
+  derived: the shell emits `board-item {epoch, revision, items: [{id, fields}]}` with the fields of
+  each node the command named that are held in a column the write changed, as the command answered
+  them. A Task's status is among them only where the board serves it as stored (no sub-items, not
+  compound, not asynchronous); derived values, a created node and a write whose answer carries no
+  node wait for the board. A window paints the fields over its copy without changing that copy, its
+  digests or its stamp, and drops them on the first publication of that epoch at or past `revision`.
+  The derived board follows, and then the server's answer, which is derived again only when a row
+  ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
+  confirmation.
 - **Settling.** While any write is pending, the rows the server's events carry are held back. When
   every pending write has been answered and the events have reached the highest revision those
   answers carry (the **fence**; 5 s without it, a snapshot is fetched instead), the predictions are
@@ -576,7 +586,8 @@ One `tracing` line per press on target `arlesh::press` gives the queue wait, the
 publisher's read, derive, diff, serialize and emit; the window adds `ipc_apply_ms` through
 `report_press_timing`. The line is logged whatever `RUST_LOG` says. On a phone it goes to the
 system log: `adb logcat -s arlesh`, one `press` and one `press applied in the window` per press,
-joined by `seq`; a desktop build prints both to standard output. A test reads the last presses from `ReplicaBackend::press_timings()`.
+joined by `seq`; a desktop build prints both to standard output. A press that painted its node
+first also logs `press item shown` with `item_ms`, the time from the ask to the `board-item` event. A test reads the last presses from `ReplicaBackend::press_timings()`.
 
 ## Offline
 

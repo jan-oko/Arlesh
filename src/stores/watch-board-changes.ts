@@ -1,6 +1,6 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { onBoardChanged } from "@/api/board";
-import type { BoardChange } from "@/api/board";
+import { onBoardChanged, onBoardItem } from "@/api/board";
+import type { BoardChange, BoardItem } from "@/api/board";
 import { reportPressTiming } from "@/api/replica";
 
 /** How often a mounted, visible window looks at the producer's head. */
@@ -16,6 +16,8 @@ export const RECOMPUTE_MS = 600_000;
 export interface BoardWatch {
   /** An event arrived (`null` for one that could not be read: the board is then loaded whole). */
   applyChange: (change: BoardChange | null) => void;
+  /** A press's node arrived ahead of the board that will hold it. */
+  paintItem: (item: BoardItem) => void;
   /** Compare the board with the producer's head. */
   checkHead: () => Promise<void>;
   /** Work the digests out again from the values held, and compare them. */
@@ -69,6 +71,12 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
     else stop();
   });
 
+  let unpaint: UnlistenFn | null = null;
+  void onBoardItem((item) => watch.paintItem(item)).then((stop) => {
+    if (subscribed) unpaint = stop;
+    else stop();
+  });
+
   const heads = setInterval(check, HEAD_CHECK_MS);
   const recomputes = setInterval(() => {
     if (visible()) void watch.recompute();
@@ -83,6 +91,7 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
   return () => {
     subscribed = false;
     unlisten?.();
+    unpaint?.();
     if (idle !== null) clearTimeout(idle);
     clearInterval(heads);
     clearInterval(recomputes);

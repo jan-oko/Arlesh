@@ -207,6 +207,31 @@ pub struct TurnTimings {
     pub emit: Duration,
 }
 
+/// How many times running a derive's read gives way to a writer before it is let finish: keys held
+/// down must not keep the board from ever being derived.
+const MAX_YIELDS: u32 = 2;
+
+/// Keeps the publisher off the database while it is held: see [`BoardPublisher::hold_reads`].
+pub struct ReadHold {
+    inner: Arc<Inner>,
+}
+
+impl Drop for ReadHold {
+    fn drop(&mut self) {
+        self.inner.writers.send_modify(|writers| *writers -= 1);
+    }
+}
+
+/// Where a test can hold a turn: while the read's transaction is open, or once it is closed and
+/// before the derive.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stall {
+    /// Hold the turn with its read transaction open.
+    pub read: bool,
+    /// Hold the turn after the read, before the derive.
+    pub derive: bool,
+}
+
 struct State {
     /// The newest publication's timings, by its `seq`.
     timings: Option<(u64, TurnTimings)>,
@@ -229,6 +254,9 @@ struct Inner {
     stopped: std::sync::atomic::AtomicBool,
     state: Mutex<State>,
     seq: watch::Sender<u64>,
+    /// How many [`ReadHold`]s are out.
+    writers: watch::Sender<usize>,
+    stall: watch::Sender<Stall>,
 }
 
 /// Publishes the board's changes. Cheap to clone: every clone is the same publisher.
@@ -301,9 +329,27 @@ impl BoardPublisher {
                 source_bytes: 0,
             }),
             seq: watch::Sender::new(0),
+            writers: watch::Sender::new(0),
+            stall: watch::Sender::new(Stall::default()),
         });
         runtime.spawn(run(Arc::downgrade(&inner), factory, feed, clock, sink));
         Self { inner }
+    }
+
+    /// Keeps the publisher's reads off the database until the answer is dropped: a read under way
+    /// is given up (its transaction rolled back) and begun again afterwards. For a host whose
+    /// database has one connection and a writer that must not wait for a derive.
+    pub fn hold_reads(&self) -> ReadHold {
+        self.inner.writers.send_modify(|writers| *writers += 1);
+        ReadHold {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+
+    /// Holds every later turn where `stall` says until it is changed again. For tests.
+    #[doc(hidden)]
+    pub fn stall(&self, stall: Stall) {
+        self.inner.stall.send_replace(stall);
     }
 
     /// Counts a committed write by `origin`, which the publisher will derive and publish.
@@ -372,7 +418,8 @@ impl BoardPublisher {
         }
     }
 
-    fn latest(&self) -> Option<Arc<Publication>> {
+    /// The latest publication, if there is one yet.
+    pub fn latest(&self) -> Option<Arc<Publication>> {
         lock(&self.inner.state).latest.clone()
     }
 
@@ -435,14 +482,48 @@ fn reload_event(publication: &Publication) -> ChangeEvent {
     }
 }
 
-async fn derive(
+/// Reads what a derive needs and gives the session back. `None` when a writer asked for the
+/// database meanwhile and `yields` allows giving way: the read is rolled back.
+async fn read(
+    inner: &Inner,
     factory: &SessionFactory,
     now: NaiveDateTime,
-) -> Result<(MindmapLoad, super::DeriveSplit), AppError> {
+    yields: u32,
+) -> Result<Option<super::BoardInputs>, AppError> {
+    let mut writers = inner.writers.subscribe();
+    // A closed channel cannot happen: `inner` holds the sender.
+    let _ = writers.wait_for(|writers| *writers == 0).await;
+    // The session begins before anything can give the read up: a `BEGIN` dropped half way could
+    // leave the connection inside it.
     let mut db = factory.begin_read().await?;
-    let derived = super::current_timed(&mut db, now).await?;
+    let reading = async {
+        let blocking = crate::agents::service::blocking(&mut db, now).await?;
+        let inputs = super::BoardInputs::read(&mut db, blocking).await?;
+        let mut stall = inner.stall.subscribe();
+        let _ = stall.wait_for(|stall| !stall.read).await;
+        Ok::<_, AppError>(inputs)
+    };
+    let inputs = tokio::select! {
+        biased;
+        _ = writers.wait_for(|writers| *writers > 0), if yields < MAX_YIELDS => return Ok(None),
+        inputs = reading => inputs?,
+    };
     db.commit().await?;
-    Ok(derived)
+    Ok(Some(inputs))
+}
+
+/// Derives the board from `inputs` away from the runtime's workers: it is CPU for a long while on a
+/// phone, and a task queued behind it on the same worker would wait it out.
+async fn derive(
+    inner: &Inner,
+    inputs: super::BoardInputs,
+    now: NaiveDateTime,
+) -> Result<MindmapLoad, AppError> {
+    let mut stall = inner.stall.subscribe();
+    let _ = stall.wait_for(|stall| !stall.derive).await;
+    tokio::task::spawn_blocking(move || inputs.derive(now))
+        .await
+        .map_err(|error| sqlx::Error::Protocol(error.to_string()))?
 }
 
 async fn run(
@@ -484,17 +565,34 @@ async fn turn(
     sink: &Sink,
     trigger: &Trigger,
 ) -> Option<u64> {
-    // Read before the derive begins: the feed is bumped only after a write commits, so the board
-    // holds at least the writes this revision counts.
-    let revision = inner.feed.revision();
-    let now = clock.now();
-    tracing::debug!(revision, "deriving the board");
-    let (load, split) = match derive(factory, now).await {
-        Ok(derived) => derived,
+    let mut yields = 0;
+    let (inputs, revision, now, read_time) = loop {
+        // Read before the derive begins: the feed is bumped only after a write commits, so the
+        // board holds at least the writes this revision counts.
+        let revision = inner.feed.revision();
+        let now = clock.now();
+        tracing::debug!(revision, "deriving the board");
+        let started = std::time::Instant::now();
+        match read(inner, factory, now, yields).await {
+            Ok(Some(inputs)) => break (inputs, revision, now, started.elapsed()),
+            Ok(None) => yields += 1,
+            Err(error) => {
+                tracing::error!(error = %error, "the board could not be read; keeping the last publication");
+                return None;
+            }
+        }
+    };
+    let started = std::time::Instant::now();
+    let load = match derive(inner, inputs, now).await {
+        Ok(load) => load,
         Err(error) => {
             tracing::error!(error = %error, "the board could not be derived; keeping the last publication");
             return None;
         }
+    };
+    let split = super::DeriveSplit {
+        read: read_time,
+        derive: started.elapsed(),
     };
     // The log is read after the revision, for the same reason: every write the revision counts has
     // committed its rows, so they are in what this takes (and perhaps those of a write the next

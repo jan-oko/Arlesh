@@ -14,7 +14,8 @@ import { storedRowId } from "@/test/stored-id";
 
 vi.mock("@/api/answer-drafts", () => ({ saveAnswerDraft: vi.fn(), clearAnswerDraft: vi.fn(), sendAnswerDrafts: vi.fn() }));
 vi.mock("@/api/agents", () => ({ fetchAgents: vi.fn(() => Promise.resolve({ agents: [], accounts: [] })), onAgentsChanged: vi.fn(() => Promise.resolve(() => undefined)) }));
-vi.mock("@/api/board", () => ({ onBoardChanged: vi.fn(() => Promise.resolve(() => undefined)) }));
+vi.mock("@/api/board", () => ({ onBoardItem: vi.fn(() => Promise.resolve(() => undefined)),
+  onBoardChanged: vi.fn(() => Promise.resolve(() => undefined)) }));
 vi.mock("@/api/gesture", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/gesture")>()),
   withGesture: (_name: string, run: () => Promise<unknown>) => run(),

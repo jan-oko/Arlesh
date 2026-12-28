@@ -1,7 +1,10 @@
 //! What the shell tells the windows about the Replica (Client mode, ADR 0017): writes that were
 //! taken back, and what a press cost.
 
-use arlesh_backend::replica::queue::{DropReason, Dropped, OnDropped};
+use arlesh_backend::replica::{
+    paint::{ItemPaint, OnItem},
+    queue::{DropReason, Dropped, OnDropped},
+};
 use serde::Serialize;
 use tauri::{Emitter, Runtime};
 
@@ -33,6 +36,19 @@ pub fn dropped_notifier<R: Runtime>(app: &tauri::AppHandle<R>) -> OnDropped {
         };
         if let Err(error) = app.emit(REPLICA_DROPPED, payload) {
             tracing::warn!(error = %error, "could not tell the windows writes were taken back");
+        }
+    })
+}
+
+/// The event a window paints over its board at once: the node a press touched.
+pub const BOARD_ITEM: &str = "board-item";
+
+/// A callback for the Replica that emits [`BOARD_ITEM`] to every window.
+pub fn item_notifier<R: Runtime>(app: &tauri::AppHandle<R>) -> OnItem {
+    let app = app.clone();
+    std::sync::Arc::new(move |item: &ItemPaint| {
+        if let Err(error) = app.emit(BOARD_ITEM, item) {
+            tracing::warn!(error = %error, "could not tell the windows what a press touched");
         }
     })
 }

@@ -12,6 +12,7 @@ import { readPersistedTabs } from "@/stores/tab-persistence";
 vi.mock("@/api/window", async () => (await import("@/test/window-api-mock")).windowApi());
 vi.mock("@/api/board", () => ({
   sendTabToWindow: vi.fn(() => Promise.resolve()),
+  onBoardItem: vi.fn(() => Promise.resolve(() => undefined)),
   onBoardChanged: vi.fn(() => Promise.resolve(() => {})),
   onTabMoved: vi.fn(() => Promise.resolve(() => {})),
 }));

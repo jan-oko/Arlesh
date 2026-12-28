@@ -16,6 +16,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/api/window", async () => (await import("@/test/window-api-mock")).windowApi());
 vi.mock("@/api/board", () => ({
   sendTabToWindow: vi.fn(() => Promise.resolve()),
+  onBoardItem: vi.fn(() => Promise.resolve(() => undefined)),
   onBoardChanged: vi.fn(() => Promise.resolve(() => {})),
   onTabMoved: vi.fn(() => Promise.resolve(() => {})),
   claimTab: vi.fn(() => Promise.resolve()),

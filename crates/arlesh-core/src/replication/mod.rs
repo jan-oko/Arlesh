@@ -154,6 +154,17 @@ impl<'session> ReplicationOperator<'session> {
             .await
     }
 
+    /// The row `rowid` of `table` as an image, or `None` when there is none.
+    async fn row_image(&mut self, table: &str, rowid: i64) -> Result<Option<String>, sqlx::Error> {
+        let columns = self.image_columns(table).await?;
+        let query = row_query(table, &columns).replace("ORDER BY rowid", "WHERE rowid = ?");
+        let row: Option<(i64, String)> = sqlx::query_as(&query)
+            .bind(rowid)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+        Ok(row.map(|(_, image)| image))
+    }
+
     async fn rows_of(&mut self, table: &str) -> Result<Vec<StoredRow>, sqlx::Error> {
         let columns = self.image_columns(table).await?;
         let rows: Vec<(i64, String)> = sqlx::query_as(&row_query(table, &columns))

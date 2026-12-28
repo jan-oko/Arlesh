@@ -15,6 +15,7 @@ mod http_source;
 #[cfg(test)]
 mod http_tests;
 pub mod mint;
+pub mod paint;
 #[cfg(test)]
 mod paint_tests;
 mod ports;
@@ -23,6 +24,8 @@ pub mod queue;
 #[cfg(test)]
 mod rig;
 pub mod source;
+#[cfg(test)]
+mod stage_tests;
 pub mod sync;
 #[cfg(test)]
 mod tests;
@@ -67,6 +70,9 @@ pub struct ReplicaConfig {
     pub sink: Sink,
     /// Told when writes were taken back: the shell turns it into one notice.
     pub on_dropped: queue::OnDropped,
+    /// Told the node a press touched before the board is derived: the shell turns it into
+    /// `board-item`.
+    pub on_item: paint::OnItem,
     /// The runtime the publisher and the sync task run on.
     pub runtime: tokio::runtime::Handle,
     /// When the Replica doubts its rows.
@@ -147,6 +153,7 @@ impl ReplicaBackend {
                 commands,
                 commands_tx: commands_tx.clone(),
                 on_dropped: config.on_dropped,
+                on_item: config.on_item,
                 sink: config.sink,
                 runtime: config.runtime.clone(),
                 timings: config.timings,
@@ -267,10 +274,15 @@ impl ReplicaBackend {
             Arc::new(move |backend| {
                 let (work, slot) = (operation(backend), slot.clone());
                 Box::pin(async move {
-                    let result = work.await;
-                    let applied = result.as_ref().map(queue::material).map_err(Clone::clone);
-                    slot.send(result);
-                    applied
+                    match work.await {
+                        Ok(answer) => {
+                            Ok(queue::Ran::of(answer, move |answer| slot.send(Ok(answer))))
+                        }
+                        Err(error) => {
+                            slot.send(Err(error.clone()));
+                            Err(error)
+                        }
+                    }
                 })
             })
         };

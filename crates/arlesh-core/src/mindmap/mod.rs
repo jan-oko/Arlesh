@@ -105,24 +105,55 @@ pub async fn board_timed(
     blocking: crate::capacity::blocks::Blocking,
 ) -> Result<(MindmapLoad, DeriveSplit), AppError> {
     let started = std::time::Instant::now();
-    let sources = BoardSources::read(db).await?;
+    let inputs = BoardInputs::read(db, blocking).await?;
     let read = started.elapsed();
     let derived = std::time::Instant::now();
-    let mut load = rules::derive_board(sources, now, Horizon::default(), blocking)?;
-    let access = match crate::access::access_map(db).await {
-        Ok(map) => Some(map.effective()),
-        Err(error) => {
-            tracing::warn!(error = %error, "the MCP's view could not be read");
-            None
-        }
-    };
-    load.answer_drafts = db.answer_drafts().list().await?;
-    load.short_ids = crate::mcp::ids::board_short_ids(&load);
-    let (facts, activity) = rules::facts::derive(&load, access.as_deref());
-    load.facts = facts;
-    load.agent_activity = Some(activity);
+    let load = inputs.derive(now)?;
     let derive = derived.elapsed();
     Ok((load, DeriveSplit { read, derive }))
+}
+
+/// Everything a whole board is derived from, read in one go, so that the session can be given
+/// back before the derive begins: a Replica's one connection is wanted by the next press.
+pub struct BoardInputs {
+    sources: BoardSources,
+    blocking: crate::capacity::blocks::Blocking,
+    access: Option<Vec<crate::access::model::EffectiveAccess>>,
+    answer_drafts: Vec<crate::tasks::answer_drafts::AnswerDraft>,
+}
+
+impl BoardInputs {
+    /// Reads them from `db`, blocked as `blocking` says.
+    pub async fn read(
+        db: &mut Db<Transactional>,
+        blocking: crate::capacity::blocks::Blocking,
+    ) -> Result<Self, AppError> {
+        let sources = BoardSources::read(db).await?;
+        let access = match crate::access::access_map(db).await {
+            Ok(map) => Some(map.effective()),
+            Err(error) => {
+                tracing::warn!(error = %error, "the MCP's view could not be read");
+                None
+            }
+        };
+        Ok(Self {
+            sources,
+            blocking,
+            access,
+            answer_drafts: db.answer_drafts().list().await?,
+        })
+    }
+
+    /// The **whole board** at `now`. Reads nothing.
+    pub fn derive(self, now: NaiveDateTime) -> Result<MindmapLoad, AppError> {
+        let mut load = rules::derive_board(self.sources, now, Horizon::default(), self.blocking)?;
+        load.answer_drafts = self.answer_drafts;
+        load.short_ids = crate::mcp::ids::board_short_ids(&load);
+        let (facts, activity) = rules::facts::derive(&load, self.access.as_deref());
+        load.facts = facts;
+        load.agent_activity = Some(activity);
+        Ok(load)
+    }
 }
 
 /// The board a host publishes, at wall-clock `now`: [`board`], blocked by the agents at capacity

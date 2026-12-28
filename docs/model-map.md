@@ -443,6 +443,7 @@ How the presets read them:
 
 ### Replica and Prediction
 - **Is:** in Client mode the app keeps the whole board in memory, as the same SQLite schema the server has, and serves every command from it. A write is a **Prediction**: it runs on the Replica first, derived values included, so the board changes at once, and then goes to the server.
+  - A press shows in three stages: the node it touched at once (its own changed fields, painted over the board, never a derived value), then the whole board derived on the device, then the server's answer, derived again only if it differs.
   - Writes are sent one at a time, in order. While any is pending the server's rows are held back; when every write is answered and the events have reached the answers, the Predictions are replayed away and the server's rows applied in one step (**Settling**). A correct Prediction changes nothing on screen.
   - A refusal settles the same way, runs the writes queued behind it again from the server's board, and says once how many changes were not made. A lost connection takes every Prediction back and leaves the board read-only; nothing is queued across a disconnect.
   - A create carries the id of its row; the other rows a write makes take their ids from the write's seed, which the server draws from too. A press on a row the two sides may have named differently waits until settled.

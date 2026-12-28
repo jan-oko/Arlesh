@@ -122,6 +122,7 @@ pub(super) struct Rig {
     pub(super) published: Arc<Mutex<Vec<u64>>>,
     pub(super) gate: Arc<Gated>,
     pub(super) dropped: Arc<Mutex<Vec<Dropped>>>,
+    pub(super) items: Arc<Mutex<Vec<super::paint::ItemPaint>>>,
 }
 
 impl Rig {
@@ -165,12 +166,15 @@ impl Rig {
         let gate = gated(&server);
         let dropped = Arc::new(Mutex::new(Vec::new()));
         let told = Arc::clone(&dropped);
+        let items = Arc::new(Mutex::new(Vec::new()));
+        let painted = Arc::clone(&items);
         let replica = ReplicaBackend::start(ReplicaConfig {
             source: Arc::clone(&source) as _,
             remote: Arc::clone(&gate) as Arc<dyn Backend>,
             sink: Arc::new(move |event: &ChangeEvent| log.lock().expect("lock").push(event.seq)),
             runtime: tokio::runtime::Handle::current(),
             on_dropped: Arc::new(move |notice| told.lock().expect("lock").push(notice)),
+            on_item: Arc::new(move |item| painted.lock().expect("lock").push(item.clone())),
             timings,
             cache,
         })
@@ -183,6 +187,7 @@ impl Rig {
             published,
             gate,
             dropped,
+            items,
         };
         if !down {
             rig.local().await;
@@ -509,6 +514,7 @@ async fn a_schema_mismatch_is_read_only_and_names_the_side() {
             sink: Arc::new(|_| {}),
             runtime: tokio::runtime::Handle::current(),
             on_dropped: Arc::new(|_| {}),
+            on_item: std::sync::Arc::new(|_| {}),
             timings: fast(),
             cache: None,
         })

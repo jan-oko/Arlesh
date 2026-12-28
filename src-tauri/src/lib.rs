@@ -389,6 +389,7 @@ fn setup_client(
             remote: backend.clone(),
             sink: commands::board::board_change_sink(app.handle()),
             on_dropped: commands::replica::dropped_notifier(app.handle()),
+            on_item: commands::replica::item_notifier(app.handle()),
             runtime: tauri::async_runtime::handle().inner().clone(),
             timings: backend::replica::sync::Timings::default(),
             cache: Some(std::sync::Arc::new(

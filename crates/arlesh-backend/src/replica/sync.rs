@@ -113,6 +113,8 @@ pub struct Wiring {
     pub commands_tx: mpsc::UnboundedSender<Command>,
     /// Told when writes were taken back.
     pub on_dropped: OnDropped,
+    /// Told what a press shows before the board is derived.
+    pub on_item: super::paint::OnItem,
     /// Told each change the Replica's board makes.
     pub sink: Sink,
     /// The runtime the publisher runs on.
@@ -132,6 +134,7 @@ pub struct Syncer {
     pub(super) commands: mpsc::UnboundedReceiver<Command>,
     pub(super) commands_tx: mpsc::UnboundedSender<Command>,
     pub(super) on_dropped: OnDropped,
+    pub(super) on_item: super::paint::OnItem,
     cache: Option<SharedCache>,
     /// Whether this run has taken a board from the server yet: the first is what the cache keeps.
     pub(super) fetched_once: bool,
@@ -174,6 +177,7 @@ impl Syncer {
             commands,
             commands_tx,
             on_dropped,
+            on_item,
             sink,
             runtime,
             timings,
@@ -187,6 +191,7 @@ impl Syncer {
             commands,
             commands_tx,
             on_dropped,
+            on_item,
             cache,
             fetched_once: false,
             last_body: None,

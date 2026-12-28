@@ -84,6 +84,28 @@ instrument to decide one from a real phone.
     corrects the prediction.
 14. **No wasm.** Rust sends what the UI needs as data, so the frontend holds no rules and the build
     step goes. The `arlesh-rules` crate stays.
+15. **A press shows in three stages** (the user, 2026-12-28: a press "should feel instant", and
+    "the individual item show first, then the whole in-memory re-derive, then the real server
+    results"). Deriving the board takes long enough to be felt, above all on a phone.
+    - **The item.** As soon as the write commits on the Replica, and before any derive, Rust sends
+      the window the touched node's own changed fields (`board-item`), which it paints over its
+      board. Nothing is written per command: the values come from the write's answer, and which
+      fields to send from the columns its journal range changed. A Task's status is sent only where
+      the leaf rule says the board serves it as stored. A create, a move to somewhere new, and a
+      value the board derives wait for the next stage.
+    - **The board**, derived on the device as before.
+    - **The server's answer.** When every row the settle touched ends as the prediction had it,
+      nothing is derived again; otherwise it is.
+
+    No stage waits for the one before. The Replica's database has one connection, so the publisher
+    holds it only to read (the derive runs after the transaction ends, on a blocking thread), and a
+    write takes it from a read under way, which is begun again.
+
+    The item is **not** ADR 0012's lane coming back. That lane predicted in the frontend, with a
+    patch written by hand for each action and confirmed by hand. Here the real command has already
+    run; the layer only shows part of its result early. It holds no rule, is outside the board's
+    digests, `seq` and stamp, and is dropped by the first publication that holds its write, so a
+    refusal is taken back by the same publication that takes back the prediction.
 
 ## Considered Options
 

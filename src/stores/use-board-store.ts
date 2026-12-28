@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { useAgentActivityStore } from "@/stores/use-agent-activity-store";
 import { agentActivityFrom, stagedWaitIdsFrom } from "@/utils/agent-activity";
 import { boardFence, boardHead, reportBoardDivergence } from "@/api/board";
-import type { BoardChange, BoardHead, DivergenceReport } from "@/api/board";
+import type { BoardChange, BoardHead, BoardItem, DivergenceReport } from "@/api/board";
 import { getErrorMessage } from "@/api/errors";
 import { loadMindmap } from "@/api/mindmap";
 import type { CurrentBoard, MindmapLoad } from "@/api/mindmap";
@@ -11,6 +11,8 @@ import { isClientMode, useClientModeStore } from "@/stores/use-client-mode-store
 import { watchBoardChanges } from "@/stores/watch-board-changes";
 import { applyBoardChanges, differingCollections, digestsOf, indexBoard } from "@/utils/board-changes";
 import type { BoardDigests } from "@/utils/board-changes";
+import { paintLoad, uncovered, withItem } from "@/utils/board-overlay";
+import type { Overlay } from "@/utils/board-overlay";
 import { localNowIso } from "@/utils/local-now";
 
 /**
@@ -49,7 +51,11 @@ export interface SharedBoard {
 }
 
 interface BoardStore {
-  /** The window's one copy of the board; `null` before the first load lands and while no view is mounted. */
+  /**
+   * The window's one copy of the board as it shows it: what the producer published, with the nodes
+   * of presses not yet in a publication painted over it. `null` before the first load lands and
+   * while no view is mounted.
+   */
   board: SharedBoard | null;
   /** True until the first load has ended, whether it brought a board or an error. */
   isLoading: boolean;
@@ -71,6 +77,11 @@ interface BoardStore {
    * loads the board whole when the event says to, skips a gap or brings another run.
    */
   applyChange: (change: BoardChange | null) => void;
+  /**
+   * Takes in a `board-item` event: paints the node over the board until a publication holds its
+   * write. The published board, its digests and its stamp are left as they are.
+   */
+  paintItem: (item: BoardItem) => void;
   /**
    * Resolves once the window holds the board its own latest write brought about: the backend's
    * fence is the newest revision a write reached, and the board is at it when a change event has
@@ -130,6 +141,23 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   let hashChecks = true;
   // The newest head seen ahead of the board, and when: a head still ahead after the grace missed an event.
   let behind: { seq: number; since: number } | null = null;
+  // The board exactly as published, which events apply to and digests are of; and what is painted
+  // over it for the board the views see.
+  let published: SharedBoard | null = null;
+  let overlay: Overlay = new Map();
+
+  const at = (board: SharedBoard) => ({ epoch: board.stamp.epoch, revision: board.stamp.revision });
+
+  const shown = (board: SharedBoard): SharedBoard =>
+    overlay.size === 0 ? board : { ...board, load: paintLoad(board.load, overlay) };
+
+  const paintItem = (item: BoardItem): void => {
+    if (views === 0 || published === null) return;
+    const next = withItem(overlay, item, at(published));
+    if (next === overlay) return;
+    overlay = next;
+    set({ board: shown(published) });
+  };
 
   const reached = (board: SharedBoard, settler: Settler): boolean =>
     board.stamp.epoch === settler.epoch && board.stamp.revision !== null && board.stamp.revision >= settler.revision;
@@ -156,7 +184,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
   /** Puts a board the window just took in on screen, and lets the writers know, in one step. */
   const hold = (board: SharedBoard): void => {
-    set({ board });
+    published = board;
+    overlay = uncovered(overlay, at(board));
+    set({ board: shown(board) });
     releaseSettlers();
   };
 
@@ -222,7 +252,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       else buffered.push(change);
       return;
     }
-    const held = get().board;
+    const held = published;
     if (change === null || held === null) {
       void load();
       return;
@@ -262,8 +292,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   /** A Task came to be delegated to a Person the window cannot name: read the names again. */
   const refreshPeople = async (): Promise<void> => {
     const personNames = await loadPersonNames();
-    const board = get().board;
-    if (board !== null && views > 0) set({ board: { ...board, personNames } });
+    if (published === null || views === 0) return;
+    published = { ...published, personNames };
+    set({ board: shown(published) });
   };
 
   const settle = async (): Promise<void> => {
@@ -292,7 +323,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   /** Compares the window's board with the producer's head: another run, a missed event, or a mismatch. */
   const checkHead = async (): Promise<void> => {
     const head = await boardHead();
-    const board = get().board;
+    const board = published;
     if (head === null || board === null || loading || views === 0) return;
     if (head.epoch !== board.stamp.epoch) {
       void load();
@@ -317,11 +348,11 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
   /** Works every entry's digest out again from the values held, and compares it with the running sum and the head. */
   const recompute = async (): Promise<void> => {
-    const board = get().board;
+    const board = published;
     if (board === null || loading || views === 0 || !hashChecks) return;
     const fresh = digestsOf(board.load);
     const head: BoardHead | null = await boardHead();
-    const stillHeld = get().board;
+    const stillHeld = published;
     if (stillHeld === null || stillHeld.stamp !== board.stamp) return;
     if (fresh.total !== board.digests.total) {
       report("recompute", board, { seq: head?.seq ?? null, hash: fresh.total, sums: fresh.sums });
@@ -334,7 +365,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     }
   };
 
-  const listen = (): (() => void) => watchBoardChanges({ applyChange, checkHead, recompute });
+  const listen = (): (() => void) => watchBoardChanges({ applyChange, paintItem, checkHead, recompute });
 
   return {
     board: null,
@@ -342,12 +373,15 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     error: null,
     load,
     applyChange,
+    paintItem,
     settle,
     acquire: () => {
       views += 1;
       if (views === 1) {
         // A window that had no view heard nothing in the meantime: what it held is not to be trusted.
         behind = null;
+        published = null;
+        overlay = new Map();
         set({ board: null, isLoading: true, error: null });
         stopListening = listen();
       }
@@ -363,6 +397,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         stopListening = null;
         buffered = [];
         settlers.splice(0).forEach((settler) => settler.done());
+        published = null;
+        overlay = new Map();
         set({ board: null, isLoading: true, error: null });
       };
     },

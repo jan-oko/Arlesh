@@ -29,6 +29,7 @@ use super::{source::SourceEvent, sync::Syncer, BoxFuture};
 use crate::{
     http::{read_only_error, ReadOnlyReason},
     revision::BoardRevision,
+    sqlite::SqliteBackend,
     Backend,
 };
 
@@ -36,10 +37,47 @@ use crate::{
 pub type Deliver = Box<dyn FnOnce() + Send>;
 /// What of an answer is material to whether two runs of a write agree: see [`material`].
 pub type View = Value;
-/// Runs a write on the local board; `Ok` means it applied, with the material view of its answer.
-/// The typed answer goes to the caller from inside, the first time it runs.
+/// Runs a write on the local board; `Ok` means it applied, with what it answered. The typed answer
+/// goes to the caller the first time it runs: at once for an error, and otherwise through
+/// [`Ran::reply`].
 pub type LocalFn =
-    Arc<dyn Fn(Arc<dyn Backend>) -> BoxFuture<'static, Result<View, WireError>> + Send + Sync>;
+    Arc<dyn Fn(Arc<dyn Backend>) -> BoxFuture<'static, Result<Ran, WireError>> + Send + Sync>;
+
+/// What a write on the local board answered.
+pub struct Ran {
+    /// The material view, to compare with the server's answer.
+    pub view: View,
+    /// The whole answer as JSON: the node as the write left it, when it answers one.
+    pub answer: Value,
+    /// Gives the caller its typed answer.
+    pub reply: Reply,
+}
+
+/// The caller's answer, held until what the press shows has been sent: it goes out when this is
+/// dropped, so no way out of a prediction can leave a caller waiting.
+pub struct Reply(Option<Box<dyn FnOnce() + Send>>);
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        if let Some(reply) = self.0.take() {
+            reply();
+        }
+    }
+}
+
+impl Ran {
+    /// Reads both out of a write's typed answer, which `reply` hands to the caller.
+    pub fn of<T: serde::Serialize + Send + 'static>(
+        answer: T,
+        reply: impl FnOnce(T) + Send + 'static,
+    ) -> Self {
+        Self {
+            view: material(&answer),
+            answer: serde_json::to_value(&answer).unwrap_or(Value::Null),
+            reply: Reply(Some(Box::new(move || reply(answer)))),
+        }
+    }
+}
 /// Sends a write to the server; the answer is delivered to the caller when the Replica is settled,
 /// and its material view says whether it agrees with the prediction.
 pub type RemoteFn = Arc<
@@ -421,7 +459,7 @@ impl Syncer {
     async fn apply_held(&mut self) {
         let buffer = std::mem::take(&mut self.queue.buffer);
         let mark = self.queue.mark;
-        if self.apply_settled(mark, buffer).await.is_ok() {
+        if matches!(self.apply_settled(mark, buffer).await, Ok(true)) {
             self.announce();
         }
         self.queue.buffer = self.fresh_buffer();
@@ -435,6 +473,9 @@ impl Syncer {
             }
             return;
         };
+        // The Replica has one connection: the publisher gives it up rather than have a press wait
+        // for a derive.
+        let _quiet = backend.publisher().hold_reads();
         let Ok(after) = replica::journal_mark(&self.factory).await else {
             return;
         };
@@ -451,8 +492,8 @@ impl Syncer {
             return;
         };
         let range = (through > after).then_some(JournalRange { after, through });
-        let predicted = match outcome {
-            Ok(view) if !refused_locally(&view) => view,
+        let ran = match outcome {
+            Ok(ran) if !refused_locally(&ran.view) => ran,
             _ => {
                 // A local refusal, as an error or as an answer that says so: nothing is sent, and
                 // whatever it half-wrote is taken back.
@@ -472,8 +513,73 @@ impl Syncer {
             None => Vec::new(),
         };
         let provisional = provisional_ids(inserted, &op.args);
-        super::press::announce(&self.shared, &backend, queue_wait, write);
-        self.enqueue(op, seed, range, provisional, Some(predicted));
+        let item = match range {
+            Some(range) => self.paint(&backend, range, &op.args, &ran.answer).await,
+            None => false,
+        };
+        let asked = item.then(|| op.submitted.elapsed());
+        super::press::announce(&self.shared, &backend, queue_wait, write, asked);
+        // Answered once the window has the item and the write is counted, so a caller that asks for
+        // the fence next is told this write's.
+        drop(ran.reply);
+        self.enqueue(op, seed, range, provisional, Some(ran.view));
+    }
+
+    /// Tells the window the node the write just made to `range` touched, ahead of the board. `false`
+    /// when there is nothing that can be shown without deriving it.
+    async fn paint(
+        &mut self,
+        backend: &SqliteBackend,
+        range: JournalRange,
+        args: &Value,
+        answer: &Value,
+    ) -> bool {
+        let Ok(written) = replica::written_columns(&self.factory, range).await else {
+            return false;
+        };
+        let named = strings_in(args);
+        let beneath = self.beneath(backend, &named).await;
+        let items = super::paint::painted(answer, &named, &written, |id| beneath.contains(id));
+        if items.is_empty() {
+            return false;
+        }
+        let fence = backend.publisher().fence();
+        (self.on_item)(&super::paint::ItemPaint {
+            epoch: fence.epoch.to_string(),
+            // The revision the write is about to be counted at.
+            revision: fence.revision + 1,
+            items,
+        });
+        true
+    }
+
+    /// The nodes of `named` with anything beneath them: a stored row asks the database, a Habit
+    /// occurrence the board last published.
+    async fn beneath(
+        &mut self,
+        backend: &SqliteBackend,
+        named: &HashSet<String>,
+    ) -> HashSet<String> {
+        let mut found = HashSet::new();
+        let published = backend.publisher().latest();
+        for (text, id) in super::paint::node_ids(named) {
+            let has = match id.stored() {
+                Some(row) => replica::has_beneath(&self.factory, row)
+                    .await
+                    .unwrap_or(true),
+                None => published.as_ref().is_none_or(|publication| {
+                    let load = &publication.load;
+                    load.tasks.iter().any(|node| node.parent_id == id)
+                        || load.goals.iter().any(|node| node.parent_id == id)
+                        || load.commitments.iter().any(|node| node.parent_id == id)
+                        || load.expectations.iter().any(|node| node.parent_id == id)
+                }),
+            };
+            if has {
+                found.insert(text);
+            }
+        }
+        found
     }
 
     fn enqueue(
@@ -673,7 +779,16 @@ impl Syncer {
     async fn settle(&mut self) -> Result<(), WireError> {
         let buffer = std::mem::take(&mut self.queue.buffer);
         let mark = self.queue.mark;
-        if let Err(error) = self.apply_settled(mark, buffer).await {
+        let publisher = self
+            .shared
+            .local
+            .borrow()
+            .as_ref()
+            .map(|local| local.publisher().clone());
+        let quiet = publisher.as_ref().map(|publisher| publisher.hold_reads());
+        let applied = self.apply_settled(mark, buffer).await;
+        let changed = *applied.as_ref().unwrap_or(&true);
+        if let Err(error) = applied.map(|_| ()) {
             // The predictions are still on the board and nothing says what the server holds: take
             // them back and leave the queue empty, so nothing unsent can be sent after a reconnect.
             self.live = false;
@@ -707,12 +822,17 @@ impl Syncer {
         self.queue.mark = replica::journal_mark(&self.factory).await.unwrap_or(0);
         self.queue.buffer = self.fresh_buffer();
         let mut dropped = refused;
+        let replayed = !queued.is_empty();
         for item in queued {
             if !self.replay(item).await {
                 dropped += 1;
             }
         }
-        self.announce();
+        // Rows that are as the prediction left them are a board already derived, or about to be.
+        if changed || replayed || dropped > 0 {
+            self.announce();
+        }
+        drop(quiet);
         if dropped > 0 {
             (self.on_dropped)(Dropped {
                 count: dropped,
@@ -772,8 +892,8 @@ impl Syncer {
     }
 
     /// Replaces the predictions with the buffered rows, or with a snapshot when the buffer cannot
-    /// be applied.
-    async fn apply_settled(&mut self, mark: i64, buffer: Buffer) -> Result<(), WireError> {
+    /// be applied. `false` when every row ends as the prediction had it.
+    async fn apply_settled(&mut self, mark: i64, buffer: Buffer) -> Result<bool, WireError> {
         if buffer.needs_snapshot {
             let snapshot = self.fetch_snapshot().await?;
             replica::settle_with_snapshot(&self.factory, mark, &snapshot.snapshot)
@@ -782,9 +902,9 @@ impl Syncer {
             self.reseed(&snapshot);
             self.unconfirmed = false;
             self.agent_origin = true;
-            return Ok(());
+            return Ok(true);
         }
-        replica::settle(&self.factory, mark, &buffer.rows)
+        let changed = replica::settle_compared(&self.factory, mark, &buffer.rows)
             .await
             .map_err(|error| WireError::internal(error.to_string()))?;
         let after = self.tracker.advance(buffer.rows);
@@ -796,7 +916,7 @@ impl Syncer {
         }
         self.agent_origin = buffer.from_agent;
         self.unconfirmed = false;
-        Ok(())
+        Ok(changed)
     }
 
     /// The connection is gone: every prediction is taken back, nothing unsent is kept, and the

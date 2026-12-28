@@ -27,6 +27,9 @@ pub struct PressTiming {
     pub write: Duration,
     /// The publisher's turn.
     pub turn: TurnTimings,
+    /// From the caller's ask to the window being told the node, before any derive. `None` when
+    /// nothing could be shown ahead of the board.
+    pub item: Option<Duration>,
 }
 
 /// Tells the local board a write landed and, once it has published, records where the time went.
@@ -35,10 +38,18 @@ pub(super) fn announce(
     local: &Arc<SqliteBackend>,
     queue_wait: Duration,
     write: Duration,
+    item: Option<Duration>,
 ) {
     let publisher = local.publisher().clone();
     let before = publisher.head().map_or(0, |head| head.seq);
     local.record_write(WriteOrigin::User);
+    if let Some(item) = item {
+        tracing::info!(
+            target: "arlesh::press",
+            item_ms = item.as_millis() as u64,
+            "press item shown"
+        );
+    }
     let shared = Arc::clone(shared);
     tokio::spawn(async move {
         let events = publisher.after(before, Duration::from_secs(10)).await;
@@ -53,6 +64,7 @@ pub(super) fn announce(
             queue_wait,
             write,
             turn,
+            item,
         };
         tracing::info!(
             target: "arlesh::press",

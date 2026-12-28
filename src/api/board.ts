@@ -32,6 +32,7 @@ import type { BoardChanges } from "@/utils/board-changes";
 
 /** The backend's event name. Must match `BOARD_CHANGED` in `crates/arlesh-core/src/board.rs`. */
 const BOARD_CHANGED = "board-changed";
+const BOARD_ITEM = "board-item";
 
 /** The event a window sends when it hands a tab to another window. */
 const TAB_MOVED = "tab-moved";
@@ -87,6 +88,39 @@ export interface BoardChange {
 export function isBoardChange(value: unknown): value is BoardChange {
   if (typeof value !== "object" || value === null) return false;
   return typeof Reflect.get(value, "epoch") === "string" && typeof Reflect.get(value, "revision") === "number";
+}
+
+/** The fields of one node a press changed, as the board spells them. */
+export interface PaintedNode {
+  id: string;
+  fields: Record<string, unknown>;
+}
+
+/**
+ * What a press shows before the board is derived: a layer over the window's board, dropped when the
+ * board holds `revision` (ADR 0017, *Three stages*).
+ */
+export interface BoardItem {
+  epoch: string;
+  revision: number;
+  items: PaintedNode[];
+}
+
+function isPaintedNode(value: unknown): value is PaintedNode {
+  if (typeof value !== "object" || value === null) return false;
+  const fields: unknown = Reflect.get(value, "fields");
+  return typeof Reflect.get(value, "id") === "string" && typeof fields === "object" && fields !== null;
+}
+
+/** Whether `value` is a {@link BoardItem}, as the backend sends it. */
+export function isBoardItem(value: unknown): value is BoardItem {
+  if (typeof value !== "object" || value === null) return false;
+  const items: unknown = Reflect.get(value, "items");
+  return (
+    typeof Reflect.get(value, "epoch") === "string" &&
+    typeof Reflect.get(value, "revision") === "number" &&
+    Array.isArray(items) && items.every(isPaintedNode)
+  );
 }
 
 /** The latest publication's identity: what a window checks its board against. */
@@ -183,6 +217,13 @@ export function listenHere<T>(event: string, handler: (event: Event<T>) => void)
 export async function onBoardChanged(onChanged: (change: BoardChange | null) => void): Promise<UnlistenFn> {
   return listenHere<unknown>(BOARD_CHANGED, (event) => {
     onChanged(isBoardChange(event.payload) ? event.payload : null);
+  }).catch(() => unsubscribed);
+}
+
+/** Calls `onItem` with every `board-item` event; resolves to the unsubscribe, as {@link onBoardChanged} does. */
+export async function onBoardItem(onItem: (item: BoardItem) => void): Promise<UnlistenFn> {
+  return listenHere<unknown>(BOARD_ITEM, (event) => {
+    if (isBoardItem(event.payload)) onItem(event.payload);
   }).catch(() => unsubscribed);
 }
 
