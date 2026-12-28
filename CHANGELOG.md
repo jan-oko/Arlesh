@@ -49,6 +49,11 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 - **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
 
 ### Fixed
+- **Agent capacity changes show without a restart.** When connected to a server, a Task blocked
+  because its agent hit a usage limit now becomes blocked, and unblocked again, on the desktop and
+  the phone as the limit is reached, lifted or reset. A reset is also kept in the server's time
+  zone, so it no longer lifts early or late.
+
 - **A desktop notification no longer stops live updates (Linux).** When connected to a server,
   showing a notification could cut the live connection, so changes made elsewhere arrived only once
   a minute until Arlesh was restarted. The live connection now also comes back by itself if it

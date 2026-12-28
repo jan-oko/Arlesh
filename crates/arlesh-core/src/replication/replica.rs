@@ -23,7 +23,7 @@ use std::{str::FromStr, time::Duration};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
-use super::model::{RowChange, Snapshot};
+use super::model::{FullWindow, RowChange, Snapshot};
 use crate::{
     database::{
         apply_connection_settings, run_migrations,
@@ -228,7 +228,27 @@ async fn install_rows(db: &mut Db<Pooled>, snapshot: &Snapshot) -> Result<(), Re
             .put_row(&row.table, row.rowid, &row.image)
             .await?;
     }
+    if let Some(windows) = &snapshot.full_windows {
+        db.replication().put_full_windows(windows).await?;
+    }
     Ok(())
+}
+
+/// Takes in the server's full usage windows, and answers whether they differ from those held, which
+/// is when the capacity blocks may have moved.
+pub async fn take_full_windows(
+    factory: &SessionFactory,
+    windows: &[FullWindow],
+) -> Result<bool, ReplicaError> {
+    let mut db = factory.connect().await?;
+    if db.replication().full_windows().await? == windows {
+        return Ok(false);
+    }
+    transaction(&mut db, async |db| {
+        Ok(db.replication().put_full_windows(windows).await?)
+    })
+    .await?;
+    Ok(true)
 }
 
 /// Applies rows the server confirmed, in order, each as it last became (or gone).

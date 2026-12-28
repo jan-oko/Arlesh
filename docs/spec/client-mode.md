@@ -346,6 +346,8 @@ head are byte for byte what apps before the Replica read, so existing clients ar
   does: its `source.upto` is ahead of the client's.
 - **Hash.** `hash` is the [source hash](#the-source-hash) of every replicated row at `upto`. After
   applying an event the client's own hash must equal it.
+- **Full windows.** `full_windows` (optional) is the whole set of full usage windows at that moment,
+  outside the hash and the positions ([*The Replica*](#the-replica)).
 - **No `source`.** An event with none says the rows cannot be applied: the client fetches a
   snapshot. The publisher sends none when it published no rows (another publisher holds the
   capture), when its hash disagreed with the database's (below), when the rows alone were over
@@ -578,9 +580,13 @@ of one connection that never closes), and every command is served from it. The s
 - **Plan triage, parenting and take-out** are rules of the board, answered by pure Rust commands
   (`plan_triage`, `plan_refusals`, `rule_tables`) from data, and the per-Task `status_blocks` fact
   rides the board; the frontend holds no copy of a rule (no wasm either).
-- **`agent_account_usage`** is server-only but `agents::service::blocking` reads it, so a Replica
-  copies the usage from `list_agents` (a read only the server answers) into its own unreplicated
-  table.
+- **The full usage windows** are the one thing the capacity blocks read that is not a replicated row:
+  `agent_account_usage` stays on the server, and every report rewrites it. The server sends the
+  **set of full windows** instead (those at 100% or more, as `{account, window_kind, resets_at}`), as
+  `full_windows` on the device snapshot and on each event's `source`. A Replica replaces its own
+  table with the set and derives its board again only when the set differs, so the block lifts by the
+  device's clock at the reset with nothing from the server. A server that says nothing of it leaves
+  the table as it is. See [*Capacity reaches every window*](agents.md#capacity-reaches-every-window).
 
 ### Keeping the Replica in step
 

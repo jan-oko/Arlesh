@@ -1079,3 +1079,13 @@ async fn a_sub_token_is_not_an_agent_token() {
     .await;
     assert!(matches!(attached, Err(AgentError::TokenInvalid)));
 }
+
+#[test]
+fn a_reset_with_an_offset_is_kept_in_the_zone_the_server_was_told() {
+    let zone: chrono_tz::Tz = "Asia/Kolkata".parse().unwrap();
+
+    let kept = normalise_time_in("2026-11-07T14:00:00Z", Some(zone)).unwrap();
+
+    // `clock::now` reads that zone, so the reset has to as well: not the machine's.
+    assert_eq!(kept, "2026-11-07T19:30:00");
+}

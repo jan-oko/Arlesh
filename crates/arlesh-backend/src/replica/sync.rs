@@ -476,6 +476,12 @@ impl Syncer {
 
     async fn on_event(&mut self, event: SourceEvent) -> Result<(), WireError> {
         self.last_event = Instant::now();
+        // Before the positions are judged: a usage report moves none, and no prediction touches
+        // the windows, so they are taken in while writes are pending too.
+        if self.take_full_windows(&event).await? {
+            self.agent_origin = event.origin.as_deref() != Some("user");
+            self.announce();
+        }
         if self.queue.holding() {
             self.hold_event(event);
             return self.try_settle().await;
@@ -524,6 +530,21 @@ impl Syncer {
         self.announce();
         self.note_revision(&event.epoch, event.revision);
         Ok(())
+    }
+
+    /// Takes in the event's full usage windows, and answers whether they changed.
+    async fn take_full_windows(&mut self, event: &SourceEvent) -> Result<bool, WireError> {
+        let windows = event
+            .source
+            .as_ref()
+            .filter(|_| event.epoch == self.epoch)
+            .and_then(|delta| delta.full_windows.as_deref());
+        let Some(windows) = windows else {
+            return Ok(false);
+        };
+        replica::take_full_windows(&self.factory, windows)
+            .await
+            .map_err(|error| WireError::internal(error.to_string()))
     }
 
     pub(super) fn note_revision(&self, epoch: &str, revision: u64) {

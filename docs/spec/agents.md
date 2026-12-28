@@ -278,6 +278,29 @@ shadowed or unreachable Claim blocks nothing. There is **no app-wide lock** any 
 itself with `arlesh_agents.lock` / `unlock`, and the user locks an Agent or an account in Settings
 ([MCP § Agent capacity](mcp-server.md#agent-capacity)).
 
+<a id="capacity-reaches-every-window"></a>**Capacity reaches every window** (Task `01a`, 2026-12-28).
+Capacity is never stored or announced as a fact of its own. It is part of the derived board, so a
+change in it is an ordinary [change event](client-mode.md#live-sync) carrying the block reasons that
+appeared or went, and no window reloads its board for it:
+
+| What changes capacity | What announces it |
+|---|---|
+| A usage report that fills or empties a window | the report is a write; the publisher derives and publishes the difference |
+| A window reaching its reset (no write at all) | the publisher's look at each minute |
+| An Agent or an account locked or unlocked | a write |
+| A Claim taken, paused, resumed or released | a write |
+
+A usage report that changes no Agent's capacity publishes a difference with nothing in it.
+
+- **Local mode** and the **server** run the publisher that does the above.
+- A **client in Client mode** (desktop or Android) derives its board itself, on its
+  [Replica](client-mode.md#the-replica), by the same rule. Locks and Claims are replicated rows; the
+  full usage windows travel beside them. Its own publisher looks each minute, so a reset lifts by the
+  device's clock, which is taken to be in the user's time zone as the server's is. A report that
+  leaves the set of full windows as it was derives nothing on the device.
+- A reset is a time in the zone the server was told (`ARLESH_TIME_ZONE`), whatever offset the report
+  wrote it with.
+
 Settings → Agents shows each Agent on two lines: `name · state · Account · last seen 2h` (dot
 separators; the account as a name, the last seen short), and its Claim as one breadcrumb,
 ancestors then the claimed node (`Growth › CODE › ARLESH › Bugfixes`), with no kind label. It can
