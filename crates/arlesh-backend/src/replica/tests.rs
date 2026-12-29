@@ -223,12 +223,31 @@ impl Rig {
             .rows
     }
 
-    /// Waits until the Replica holds the server's rows, and answers how long it took.
+    /// Whether nothing is left to happen: the board has caught up, and no write the server is
+    /// letting through is still unfinished.
+    async fn is_settled(&self) -> bool {
+        let local = self.local().await;
+        let publisher = local.publisher();
+        let caught_up = publisher
+            .head()
+            .is_some_and(|head| head.revision >= publisher.fence().revision);
+        let unfinished = self
+            .pendings
+            .lock()
+            .expect("lock")
+            .last()
+            .is_some_and(|told| told.nodes.iter().any(|node| node.until.is_none()));
+        caught_up && !(self.gate.is_open() && unfinished)
+    }
+
+    /// Waits until the Replica holds the server's rows, and answers how long it took. With the
+    /// server let through, also until the writes sent to it are settled and the board has caught
+    /// up: rows that are as they were predicted are the server's before the settle.
     pub(super) async fn converge(&self) -> Duration {
         let start = Instant::now();
         loop {
             let (theirs, ours) = (self.server.rows().await, self.replica_rows().await);
-            if theirs == ours {
+            if theirs == ours && self.is_settled().await {
                 return start.elapsed();
             }
             assert!(
@@ -322,7 +341,7 @@ async fn origins_after(local: &SqliteBackend, seq: u64) -> Vec<Option<ChangeOrig
 /// on the server the user's.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_publication_says_who_made_the_change_on_the_server() {
-    let rig = Rig::start(|_| Vec::new()).await;
+    let rig = Rig::start_patient().await;
     rig.converge().await;
     let local = rig.local().await;
     // The first publication is nobody's: it is not one of those asked about.

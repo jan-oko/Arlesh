@@ -5,6 +5,7 @@ import type { Scope } from "@/api/scopes";
 import { getErrorMessage } from "@/api/errors";
 import { useScopeLabels } from "@/hooks/use-scope-labels";
 import { useViewStore } from "@/stores/use-view-store";
+import { useLiveEffect } from "@/hooks/use-panel";
 import { formatScope } from "@/utils/scope-format";
 import type { ViewKind } from "@/utils/scope-calendar";
 import type { ScopeRef } from "@/utils/scope-ref";
@@ -137,7 +138,7 @@ export function usePlanScope(now: Date = new Date()): PlanScopeHandles {
 
   // System back goes up a scope while there is one to go up to.
   const canGoUp = up !== null;
-  useEffect(() => (canGoUp ? registerScopeUp(goUp) : undefined), [canGoUp, goUp]);
+  useLiveEffect(() => (canGoUp ? registerScopeUp(goUp) : undefined), [canGoUp, goUp]);
 
   // The scope's window is deliberately **not** derived here. `resolve_scope` is the authority on
   // what a scope spans, and `useScopeWindows` is what asks it — for this scope alongside every

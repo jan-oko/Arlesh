@@ -11,7 +11,7 @@ export type ActionIconName =
   | "child" | "sibling" | "undo" | "redo" | "open" | "filter" | "status" | "plan" | "dependency"
   | "verdict" | "release" | "checkDone" | "edit" | "startFlow" | "archive" | "planInto" | "kind"
   | "backlog" | "more" | "up" | "send" | "approve"
-  | "viewZen" | "viewList" | "viewPlan" | "viewSteps" | "viewMap";
+  | "tabs" | "grip" | "viewZen" | "viewList" | "viewPlan" | "viewSteps" | "viewMap";
 
 const STROKE = 1.8;
 
@@ -37,6 +37,10 @@ const DRAWINGS: Readonly<Record<Exclude<ActionIconName, "status">, ReactNode>> =
   planInto: <><path d="M4 12h11" /><path d="m11 7 5 5-5 5" /><path d="M20 4v16" /></>,
   kind: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
   backlog: <circle cx="12" cy="12" r="8" strokeDasharray="3.2 3.2" />,
+  // A stack of cards: the open tabs.
+  tabs: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M6.5 6.5h11M9 3h6" /></>,
+  // Two short lines: take hold here to drag.
+  grip: <path d="M6 9h12M6 15h12" />,
   // The bottom navigation's five views: a target (Zen), a list, a grid of panes (Plan), a
   // staircase (Steps: one level at a time), and a fork (the Mindmap).
   viewZen: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></>,

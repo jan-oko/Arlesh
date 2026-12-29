@@ -1,3 +1,5 @@
+import { inInertPanel } from "@/utils/inert-panel";
+
 /**
  * The element on screen carrying `attribute="value"`, or `null` when none is drawn.
  *
@@ -6,7 +8,7 @@
  */
 export function findAnchorElement(attribute: string, value: string): Element | null {
   for (const element of document.querySelectorAll(`[${attribute}]`)) {
-    if (element.getAttribute(attribute) === value) return element;
+    if (element.getAttribute(attribute) === value && !inInertPanel(element)) return element;
   }
   return null;
 }

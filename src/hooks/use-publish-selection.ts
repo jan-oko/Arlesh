@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLiveEffect } from "@/hooks/use-panel";
 import { useSelectionSurfaceStore } from "@/stores/use-selection-surface-store";
 import type { NodeKind } from "@/utils/tree-layout";
 
@@ -9,10 +9,9 @@ import type { NodeKind } from "@/utils/tree-layout";
  */
 export function usePublishSelection(kinds: readonly NodeKind[], multiSelect = false): void {
   const key = kinds.join(" ");
-  useEffect(() => {
+  useLiveEffect(() => {
     useSelectionSurfaceStore.getState().publish(kinds, multiSelect);
     // `key` is `kinds`, compared by value.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, multiSelect]);
-  useEffect(() => () => useSelectionSurfaceStore.getState().publish([], false), []);
+  useLiveEffect(() => () => useSelectionSurfaceStore.getState().publish([], false), []);
 }

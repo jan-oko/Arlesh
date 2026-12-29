@@ -137,3 +137,37 @@ export function pinchScale(start: TwoFingers, now: TwoFingers): number {
 
 /** One zoom step per this factor of pinch, for the views whose zoom moves in steps. */
 export const PINCH_STEP = 1.25;
+
+/** A sideways tab swipe on the bottom bars covers more than this… */
+export const TAB_SWIPE_MIN_PX = 40;
+/** …and a swipe up, which opens the tab list, more than this. */
+export const TAB_SWIPE_UP_MIN_PX = 30;
+
+/** How long the tab canvas takes to settle on a tab, or back. */
+export const TAB_SLIDE_MS = 200;
+/** The gap between two tabs' panels on the canvas, as `TabCanvas.module.css` draws it. */
+export const TAB_PANEL_GAP_PX = 8;
+/** How long after a tab changes its new neighbours are prepared: past the settling canvas. */
+export const TAB_PREPARE_MS = 300;
+/** Where there is no further tab, the canvas moves this fraction of the finger's way… */
+const TAB_PULL_RESISTANCE = 0.25;
+/** …and never further than this. */
+const TAB_PULL_MAX_PX = 48;
+
+/** How far the view follows a finger that moved `dx` sideways on the bars. */
+export function tabDragOffset(dx: number, hasNeighbour: boolean): number {
+  if (hasNeighbour) return dx;
+  return Math.sign(dx) * Math.min(Math.abs(dx) * TAB_PULL_RESISTANCE, TAB_PULL_MAX_PX);
+}
+
+/**
+ * What a finger that moved from `start` to `end` on the bottom bars did (`docs/spec/touch.md`): a
+ * swipe to a side, a swipe up, or neither. The longer axis decides, and speed does not.
+ */
+export function classifyTabSwipe(start: TouchSample, end: TouchSample): "left" | "right" | "up" | null {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  if (Math.abs(dx) > TAB_SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy)) return dx < 0 ? "left" : "right";
+  if (-dy > TAB_SWIPE_UP_MIN_PX && Math.abs(dy) >= Math.abs(dx)) return "up";
+  return null;
+}

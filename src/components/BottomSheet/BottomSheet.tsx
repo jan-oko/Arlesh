@@ -8,6 +8,10 @@ const CLOSE_GLYPH = "✕";
 interface Props {
   title: string;
   onClose: () => void;
+  /** A muted line under the title. */
+  note?: string;
+  /** What Escape (Android's back) does, where it must first undo something inside; else it closes. */
+  onEscape?: () => void;
   children: ReactNode;
 }
 
@@ -19,7 +23,7 @@ interface Props {
  * It does not capture the keyboard (`useInputCapture`): the command palette is one, and the
  * bindings it lists have to stay live while it is open, since running one is what it is for.
  */
-export default function BottomSheet({ title, onClose, children }: Props) {
+export default function BottomSheet({ title, onClose, note, onEscape = onClose, children }: Props) {
   const { t } = useTranslation("touch");
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +38,7 @@ export default function BottomSheet({ title, onClose, children }: Props) {
   function handleKeyDown(event: KeyboardEvent) {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    onClose();
+    onEscape();
   }
 
   return (
@@ -53,7 +57,8 @@ export default function BottomSheet({ title, onClose, children }: Props) {
           <h2 className={styles.title}>{title}</h2>
           <button type="button" className={styles.close} aria-label={t("sheetClose")} onClick={onClose}>{CLOSE_GLYPH}</button>
         </header>
-        <div className={styles.body}>{children}</div>
+        {note !== undefined && <p className={styles.note}>{note}</p>}
+        <div className={styles.body} data-sheet-body="">{children}</div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { useCutoutClearance } from "@/hooks/use-cutout-clearance";
 import { useTranslation } from "react-i18next";
 import ActionIcon from "@/components/ActionIcon/ActionIcon";
@@ -11,7 +11,7 @@ import { useSelectionSurfaceStore } from "@/stores/use-selection-surface-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { useBoardReadOnly } from "@/hooks/use-board-read-only";
 import { childKindsFor, createChildIds } from "@/utils/touch/child-kinds";
-import { LONG_PRESS_MS } from "@/utils/touch/gestures";
+import { LONG_PRESS_MS, TAP_SLOP_PX } from "@/utils/touch/gestures";
 import { gateWrites } from "@/utils/touch/writes";
 import { actionContextFor, actionSlotsFor } from "@/utils/touch/action-bar";
 import type { ActionSlot } from "@/utils/touch/action-bar";
@@ -53,6 +53,8 @@ export default function ActionBar() {
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set when a hold on Child opened the picker, so the click that follows the lift is not a tap.
   const held = useRef(false);
+  // Where the hold began: a finger that travels from there is swiping, not holding.
+  const holdFrom = useRef({ x: 0, y: 0 });
 
   const readOnly = useBoardReadOnly() !== null;
   const commands = gateWrites(allSurfaceCommands(tables), readOnly);
@@ -75,8 +77,9 @@ export default function ActionBar() {
   function holdHandlers(drawn: DrawnSlot) {
     if (drawn.slot.key !== "child" || drawn.command === null || childKinds.length === 0) return {};
     return {
-      onPointerDown: () => {
+      onPointerDown: (event: PointerEvent) => {
         clearHold();
+        holdFrom.current = { x: event.clientX, y: event.clientY };
         held.current = false;
         holdTimer.current = setTimeout(() => {
           holdTimer.current = null;
@@ -84,6 +87,9 @@ export default function ActionBar() {
           if (typeof navigator.vibrate === "function") navigator.vibrate(10);
           setKindPicker(true);
         }, LONG_PRESS_MS);
+      },
+      onPointerMove: (event: PointerEvent) => {
+        if (Math.hypot(event.clientX - holdFrom.current.x, event.clientY - holdFrom.current.y) > TAP_SLOP_PX) clearHold();
       },
       onPointerUp: clearHold,
       onPointerLeave: clearHold,
@@ -106,7 +112,7 @@ export default function ActionBar() {
 
   return (
     <>
-      <nav ref={barRef} className={styles.bar} aria-label={t("actionBarLabel")}>
+      <nav ref={barRef} className={styles.bar} aria-label={t("actionBarLabel")} data-tab-swipe="">
         {slots.map((drawn) => (
           <button
             key={drawn.slot.key}

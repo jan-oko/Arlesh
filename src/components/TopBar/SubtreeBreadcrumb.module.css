@@ -37,6 +37,10 @@
   margin-inline: auto;
 }
 
+.rowStart {
+  margin-inline: 0;
+}
+
 /* A way out, one level per segment. Bare text rather than a pill: the chain is read as a path, and
    a row of buttons in chrome would be four controls competing with the titles they carry. */
 .segment {

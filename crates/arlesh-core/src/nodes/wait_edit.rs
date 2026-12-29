@@ -233,7 +233,8 @@ async fn set_status(
     match status {
         TaskStatus::Done => {
             if !was_done {
-                db.tasks().record_check(&key.wait, key.due_at, now).await?;
+                let at = crate::nodes::new_id::write_instant(now);
+                db.tasks().record_check(&key.wait, key.due_at, at).await?;
             }
             overlay.status = None;
         }

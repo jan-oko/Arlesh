@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { useCommandSurfaceStore } from "@/stores/use-command-surface-store";
 import type { TouchLabelKey } from "@/stores/use-command-surface-store";
+import { useLiveEffect } from "@/hooks/use-panel";
 
 /** A command with no key of its own, which a view offers the action bar and the palette. */
 export interface TouchCommand {
@@ -22,7 +23,7 @@ export function useTouchCommand(command: TouchCommand): void {
     latest.current = command;
   });
   const { id, labelKey } = command;
-  useEffect(() => {
+  useLiveEffect(() => {
     const { publish, withdraw } = useCommandSurfaceStore.getState();
     publish(token, [{
       id,

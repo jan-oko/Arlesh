@@ -11,6 +11,7 @@
 //! replace one occurrence's whole row, read-modify-write, inside the caller's transaction.
 
 use crate::nodes::id::RowId;
+use crate::nodes::new_id::new_row_id;
 use std::collections::HashMap;
 
 use sqlx::SqliteConnection;
@@ -511,13 +512,13 @@ impl<'session> OverlayOperator<'session> {
         }
         sqlx::query(
             "INSERT INTO task_overlays
-                (origin, flow_id, item_type, item_id, iteration_scope, cycle_id,
+                (id, origin, flow_id, item_type, item_id, iteration_scope, cycle_id,
                  status, resolved_at, tombstone, title, plan_start_id, plan_end_id, plan_set,
                  delegate_kind, delegate_id, delegate_set, agentic, agentic_set, asynchronous,
                  archival, is_private, position, block_reasons_set,
                  brief_priority, brief_priority_set, brief_spec, brief_design, brief_acceptance,
                  brief_notes, due_scope_start_id, due_scope_end_id, compound, async_template_set)
-             VALUES ('habit', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+             VALUES (?, 'habit', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                      ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(node_key) DO UPDATE SET
                 status = excluded.status, resolved_at = excluded.resolved_at,
@@ -538,6 +539,7 @@ impl<'session> OverlayOperator<'session> {
                 compound = excluded.compound,
                 async_template_set = excluded.async_template_set",
         )
+        .bind(new_row_id())
         .bind(flow_id)
         .bind(key.item.item_type.as_str())
         .bind(key.item.item_id)
@@ -630,15 +632,16 @@ impl<'session> OverlayOperator<'session> {
         }
         sqlx::query(
             "INSERT INTO task_overlays
-                (origin, wait_key, due_at,
+                (id, origin, wait_key, due_at,
                  status, resolved_at, tombstone, title, plan_start_id, plan_end_id, plan_set,
                  delegate_kind, delegate_id, delegate_set, agentic, agentic_set, asynchronous,
                  archival, is_private, position, block_reasons_set,
                  brief_priority, brief_priority_set, brief_spec, brief_design, brief_acceptance,
                  brief_notes)
-             VALUES ('check', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+             VALUES (?, 'check', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                      ?, ?, ?, ?)",
         )
+        .bind(new_row_id())
         .bind(key.wait_key())
         .bind(crate::tasks::waits::instant_column(key.due_at))
         .bind(&overlay.status)
@@ -685,15 +688,16 @@ impl<'session> OverlayOperator<'session> {
         }
         sqlx::query(
             "INSERT INTO goal_overlays
-                (flow_id, item_type, item_id, iteration_scope, cycle_id, status, resolved_at,
+                (id, flow_id, item_type, item_id, iteration_scope, cycle_id, status, resolved_at,
                  tombstone, title, is_private, position, block_reasons_set)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(node_key) DO UPDATE SET
                 status = excluded.status, resolved_at = excluded.resolved_at,
                 tombstone = excluded.tombstone, title = excluded.title,
                 is_private = excluded.is_private, position = excluded.position,
                 block_reasons_set = excluded.block_reasons_set",
         )
+        .bind(new_row_id())
         .bind(flow_id)
         .bind(key.item.item_type.as_str())
         .bind(key.item.item_id)
@@ -727,14 +731,15 @@ impl<'session> OverlayOperator<'session> {
         }
         sqlx::query(
             "INSERT INTO commitment_overlays
-                (flow_id, item_type, item_id, iteration_scope, cycle_id, verdict, resolved_at,
+                (id, flow_id, item_type, item_id, iteration_scope, cycle_id, verdict, resolved_at,
                  tombstone, title, is_private, position)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(node_key) DO UPDATE SET
                 verdict = excluded.verdict, resolved_at = excluded.resolved_at,
                 tombstone = excluded.tombstone, title = excluded.title,
                 is_private = excluded.is_private, position = excluded.position",
         )
+        .bind(new_row_id())
         .bind(flow_id)
         .bind(key.item.item_type.as_str())
         .bind(key.item.item_id)

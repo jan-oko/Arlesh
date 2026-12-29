@@ -28,7 +28,7 @@ describe("safe-area variables", () => {
 
 describe("landscape side insets", () => {
   const topBar = read("src/components/TopBar/TopBar.module.css");
-  const activeTab = read("src/components/ActiveTab/ActiveTab.module.css");
+  const activeTab = read("src/components/TabView/TabView.module.css");
 
   it("leave the shell unpadded, so the bars' backgrounds and the Mindmap canvas reach the edge", () => {
     expect(app).not.toMatch(/padding-(left|right)/);

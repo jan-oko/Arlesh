@@ -9,6 +9,22 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-29
+
+### Added
+- **Tabs on the phone.** An icon after the top bar's title, with the number of tabs, opens a list of
+  them: tap one to switch, close it, open a new one, hold it to rename it, or drag its
+  handle to change the order. With several tabs the
+  open one's name shows under the title. Swiping the bottom bars sideways goes to the next or
+  previous tab, with the tabs side by side like one wide page under your finger, and swiping them up
+  opens the list.
+
+### Changed
+- **A press settles sooner in Client mode.** When the server only confirms what the app already
+  shows, the board is no longer worked out a second time, so the loading ring clears sooner and the
+  next press has less to wait for. A status, verdict, release or other stamp now carries the moment
+  you pressed, not the moment the server got to it. Update the server and the app to get both.
+
 ## [1.2.0] — 2026-12-29
 
 ### Added

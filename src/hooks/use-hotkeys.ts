@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import type { Binding } from "@/utils/hotkeys/chord";
 import { matchesChord } from "@/utils/hotkeys/chord";
 import { useCommandSurfaceStore } from "@/stores/use-command-surface-store";
+import { useLiveEffect, usePanel } from "@/hooks/use-panel";
 
 /** Whether a shortcut should be suppressed because the event came from somewhere the user types. */
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -51,18 +52,20 @@ export function useHotkeys<Ctx>(bindings: readonly Binding<Ctx>[], ctx: Ctx, ena
   const ctxRef = useRef(ctx);
   const enabledRef = useRef(enabled);
   const token = useId();
+  const { inUse } = usePanel();
   const { publish, withdraw, refresh } = useCommandSurfaceStore.getState();
   useEffect(() => {
     ctxRef.current = ctx;
     enabledRef.current = enabled;
     // The selection may have moved: the action bar asks its slots again.
-    refresh();
+    if (inUse.getState().live) refresh();
   });
 
   // The same table, published for the surfaces that are not a keyboard — the command palette and
   // the action bar (docs/spec/touch.md). Each command reads the latest context through the ref, so
   // it runs exactly what the key would, behind the same `enabled` gate and the same guard.
-  useEffect(() => {
+  // A view beside the one in use offers nothing and hears nothing (`use-panel.ts`).
+  useLiveEffect(() => {
     publish(token, bindings.map((binding) => ({
       id: binding.id,
       chord: binding.chord,
@@ -76,7 +79,7 @@ export function useHotkeys<Ctx>(bindings: readonly Binding<Ctx>[], ctx: Ctx, ena
     return () => withdraw(token);
   }, [bindings, token, publish, withdraw]);
 
-  useEffect(() => {
+  useLiveEffect(() => {
     if (!enabled) return;
 
     function handleKeyDown(event: KeyboardEvent) {

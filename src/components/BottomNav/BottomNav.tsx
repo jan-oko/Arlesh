@@ -3,18 +3,12 @@ import { useTranslation } from "react-i18next";
 import { useCutoutClearance } from "@/hooks/use-cutout-clearance";
 import { useViewStore } from "@/stores/use-view-store";
 import type { View } from "@/stores/use-view-store";
-import type { TouchLabelKey } from "@/stores/use-command-surface-store";
-import ActionIcon, { type ActionIconName } from "@/components/ActionIcon/ActionIcon";
+import ActionIcon from "@/components/ActionIcon/ActionIcon";
+import { VIEW_NAV } from "@/utils/touch/view-nav";
 import styles from "./BottomNav.module.css";
 
 /** The views in the order the bottom navigation draws them (`docs/spec/touch.md`). */
-const NAV_ITEMS: ReadonlyArray<{ view: View; labelKey: TouchLabelKey; icon: ActionIconName }> = [
-  { view: "zen", labelKey: "navZen", icon: "viewZen" },
-  { view: "list", labelKey: "navList", icon: "viewList" },
-  { view: "plan", labelKey: "navPlan", icon: "viewPlan" },
-  { view: "steps", labelKey: "navSteps", icon: "viewSteps" },
-  { view: "mindmap", labelKey: "navMap", icon: "viewMap" },
-];
+const NAV_ORDER: readonly View[] = ["zen", "list", "plan", "steps", "mindmap"];
 
 /** The phone layout's view switcher, in place of the top bar's dropdown. */
 export default function BottomNav() {
@@ -24,17 +18,17 @@ export default function BottomNav() {
   const ref = useRef<HTMLElement>(null);
   useCutoutClearance(ref);
   return (
-    <nav ref={ref} className={styles.nav} aria-label={t("bottomNavLabel")}>
-      {NAV_ITEMS.map((item) => (
+    <nav ref={ref} className={styles.nav} aria-label={t("bottomNavLabel")} data-tab-swipe="">
+      {NAV_ORDER.map((target) => (
         <button
-          key={item.view}
+          key={target}
           type="button"
-          className={`${styles.item} ${item.view === view ? styles.current : ""}`}
-          aria-current={item.view === view ? "page" : undefined}
-          onClick={() => setView(item.view)}
+          className={`${styles.item} ${target === view ? styles.current : ""}`}
+          aria-current={target === view ? "page" : undefined}
+          onClick={() => setView(target)}
         >
-          <span className={styles.glyph}><ActionIcon name={item.icon} size={22} /></span>
-          {t(item.labelKey)}
+          <span className={styles.glyph}><ActionIcon name={VIEW_NAV[target].icon} size={22} /></span>
+          {t(VIEW_NAV[target].labelKey)}
         </button>
       ))}
     </nav>

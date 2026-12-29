@@ -29,7 +29,6 @@ mod scope_rules;
 pub mod waits;
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::database::session::{Db, SessionMode, Transactional};
 use crate::infos::model::InfoId;
@@ -103,13 +102,7 @@ fn on_scope_exit_column(
     Some(requested.unwrap_or(OnScopeExit::Keep).as_str())
 }
 
-/// The millisecond timestamp a freshly inserted row takes as its sort position.
-pub(crate) fn insertion_position() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
-}
+pub(crate) use crate::nodes::new_id::insertion_position;
 
 /// Deletes every info that hangs (directly or transitively) under `(parent_type, parent_id)`.
 /// Infos nest polymorphically with no foreign key, so the subtree is walked explicitly.

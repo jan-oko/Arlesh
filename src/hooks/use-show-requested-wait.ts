@@ -1,7 +1,7 @@
-import { useEffect } from "react";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useTabStores } from "@/stores/tab-stores-context";
 import { answerFieldOfWait } from "@/utils/answer-focus";
+import { useLiveEffect } from "@/hooks/use-panel";
 
 /** How long a requested wait is waited for: the board may still be loading when a notification opens. */
 export const REQUESTED_WAIT_PATIENCE_MS = 5000;
@@ -16,7 +16,7 @@ export const REQUESTED_WAIT_PATIENCE_MS = 5000;
 export function useShowRequestedWait(drawn: unknown): void {
   const { mindmap } = useTabStores();
   const requested = useMindmapStore((s) => s.requestedWait);
-  useEffect(() => {
+  useLiveEffect(() => {
     if (requested === null) return;
     const field = answerFieldOfWait(requested.id);
     if (field !== null) {

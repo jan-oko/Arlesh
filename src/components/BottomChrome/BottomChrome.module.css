@@ -2,4 +2,10 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  position: relative;
+}
+
+/* A finger moving on the bars swipes between the tabs; the browser must not claim it as a pan. */
+.chrome [data-tab-swipe] {
+  touch-action: none;
 }

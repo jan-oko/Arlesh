@@ -29,7 +29,6 @@ pub mod rules;
 pub mod template;
 
 use std::collections::{HashMap, VecDeque};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{NaiveDate, NaiveDateTime};
 
@@ -74,14 +73,6 @@ use template::{duration_columns, TemplateFields, TemplateOperator, TemplateTable
 
 use rules::schedule::*;
 pub(crate) use rules::schedule::{habit_verdict_window, iteration_window, whole_scope_plan};
-
-/// Millisecond timestamp used to seed sort position (matches the tasks/goals convention).
-fn now_position() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
-}
 
 /// One `derived_children` row, as the ancestry climb reads it.
 #[derive(sqlx::FromRow)]
@@ -161,7 +152,7 @@ impl<'session> FlowOperator<'session> {
         .bind(flow_id.0)
         .bind(root_type)
         .bind(root_id)
-        .bind(now_position())
+        .bind(crate::nodes::new_id::insertion_position())
         .fetch_one(&mut *self.connection)
         .await?)
     }
@@ -198,7 +189,7 @@ impl<'session> FlowOperator<'session> {
         .bind(request.root_plan_end)
         .bind(request.verdict_window_n)
         .bind(&request.verdict_window_kind)
-        .bind(now_position())
+        .bind(crate::nodes::new_id::insertion_position())
         .bind(request.is_private)
         .fetch_one(&mut *self.connection)
         .await?;
@@ -439,7 +430,7 @@ impl<'session> FlowOperator<'session> {
         .bind(&request.title)
         .bind(&request.parent_type)
         .bind(request.parent_id)
-        .bind(now_position())
+        .bind(crate::nodes::new_id::insertion_position())
         .fetch_one(&mut *self.connection)
         .await?;
         sqlx::query_as::<_, FlowGoalRow>("SELECT * FROM flow_goals WHERE id = ?")
@@ -470,7 +461,7 @@ impl<'session> FlowOperator<'session> {
         .bind(&request.title)
         .bind(&request.parent_type)
         .bind(request.parent_id)
-        .bind(now_position())
+        .bind(crate::nodes::new_id::insertion_position())
         .fetch_one(&mut *self.connection)
         .await?;
         sqlx::query_as::<_, FlowTaskRow>("SELECT * FROM flow_tasks WHERE id = ?")
@@ -528,7 +519,7 @@ impl<'session> FlowOperator<'session> {
         .bind(&request.title)
         .bind(&request.parent_type)
         .bind(request.parent_id)
-        .bind(now_position())
+        .bind(crate::nodes::new_id::insertion_position())
         .fetch_one(&mut *self.connection)
         .await?)
     }
@@ -1983,7 +1974,11 @@ impl<'session> FlowOperator<'session> {
         // the original's parent and takes the head of the list. A paste names both.
         let (parent_type, parent_id, position) = match placement {
             Some(landing) => (landing.parent_type, landing.parent_id, landing.position),
-            None => (flow.parent_type.clone(), flow.parent_id, now_position()),
+            None => (
+                flow.parent_type.clone(),
+                flow.parent_id,
+                crate::nodes::new_id::insertion_position(),
+            ),
         };
         let new_id = sqlx::query_scalar::<_, RowId>(
             "INSERT INTO flows

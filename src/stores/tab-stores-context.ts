@@ -1,6 +1,7 @@
-import { createContext, useContext } from "react";
+import { createContext, use, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { TabStores } from "@/stores/tab-stores";
+import { PanelContext } from "@/stores/panel-context";
 
 /**
  * The tab whose stores the components below this provider read.
@@ -38,9 +39,10 @@ export function activeTabStores(): TabStores {
 
 /** The bundle the calling component should read — its provider's, or the active tab's. */
 export function useTabStores(): TabStores {
-  const fromProvider = useContext(TabStoresContext);
-  const active = useStore(activeTabStoresStore, (s) => s.stores);
-  return requireStores(fromProvider ?? active);
+  // `use`, so a panel's reader does not take `TabStoresContext` at all (`panel-context.ts`).
+  const fromProvider = useContext(PanelContext).stores ?? use(TabStoresContext);
+  // Selected together, so a component under a provider does not render again when the tab changes.
+  return requireStores(useStore(activeTabStoresStore, (s) => fromProvider ?? s.stores));
 }
 
 /**

@@ -1,6 +1,7 @@
 import { useSpring, type SpringValues } from "@react-spring/web";
 import { useCallback, useEffect, useRef } from "react";
 import { useTabStores } from "@/stores/tab-stores-context";
+import { useLiveEffect } from "@/hooks/use-panel";
 import type { PanZoomTransform } from "@/stores/use-pan-zoom-store";
 
 type Transform = PanZoomTransform;
@@ -44,6 +45,11 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
   const isPanning = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
   const panZoom = useTabStores().panZoom;
+  // A canvas only ever drawn beside the view in use has not been placed by anyone: it writes nothing back.
+  const used = useRef(false);
+  useLiveEffect(() => {
+    used.current = true;
+  }, []);
 
   const [springProps, api] = useSpring(() => ({
     x: initialX,
@@ -72,7 +78,9 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
       transform.current = saved;
       api.set(saved);
     }
-    return () => panZoom.getState().setTransform(transform.current);
+    return () => {
+      if (used.current) panZoom.getState().setTransform(transform.current);
+    };
   }, [panZoom, api]);
 
   // The visible canvas size — the real container rect, falling back to the window.
