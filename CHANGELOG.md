@@ -9,6 +9,8 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-29
+
 ### Added
 - **Act on a search result from the phone.** In the node search, hold a result to edit it, swipe it
   left to see its card, or swipe it right to step its status, with the next status shown under the
