@@ -13,8 +13,11 @@ use crate::{
     nodes::{kind::NodeKind, rules::parenting::parents_of},
     scopes::key::ScopeKey,
     tasks::{
-        model::TimeScope,
-        rules::plan::{take_out, triage, PlanAncestor, PlanRefusal, PlanRow, TakeOut},
+        model::{AgenticStatus, Status, TaskStatus, TimeScope, Verdict},
+        rules::{
+            gestures::{status_after, verdict_after, StatusStep, SubItems, VerdictPress},
+            plan::{take_out, triage, PlanAncestor, PlanRefusal, PlanRow, TakeOut},
+        },
     },
 };
 
@@ -27,6 +30,92 @@ pub struct RuleTables {
     /// Where work taken out of the Plan View's planned pane lands, for every case
     /// (`tasks::rules::plan::take_out`).
     pub take_out: Vec<TakeOutCase>,
+    /// Where one step of the status cycle lands a Task, for every case
+    /// (`tasks::rules::gestures::status_after`): what a swipe shows before it is let go.
+    pub status_cycle: Vec<StatusCycleCase>,
+    /// The verdict one step of the cycle leaves a Commitment with
+    /// (`tasks::rules::gestures::verdict_after`).
+    pub verdict_cycle: Vec<VerdictCycleCase>,
+}
+
+/// One case of the status-cycle table.
+#[derive(Debug, Serialize)]
+pub struct StatusCycleCase {
+    /// The status the Task reads.
+    pub current: Status,
+    /// What its sub-items make it read at least.
+    pub floor: TaskStatus,
+    /// Whether any counted sub-item is not Done.
+    pub open: bool,
+    /// Whether it consists of its sub-items.
+    pub compound: bool,
+    /// The status the step writes, or `None` when it is refused.
+    pub lands: Option<Status>,
+}
+
+/// One case of the verdict-cycle table.
+#[derive(Debug, Serialize)]
+pub struct VerdictCycleCase {
+    /// The verdict the Commitment reads.
+    pub current: Verdict,
+    /// The verdict the step leaves.
+    pub next: Verdict,
+}
+
+/// Every status a Task can read, in either model.
+const STATUSES: [Status; 9] = [
+    Status::Ordinary(TaskStatus::Todo),
+    Status::Ordinary(TaskStatus::InProgress),
+    Status::Ordinary(TaskStatus::Started),
+    Status::Ordinary(TaskStatus::Done),
+    Status::Agentic(AgenticStatus::Todo),
+    Status::Agentic(AgenticStatus::OnAgent),
+    Status::Agentic(AgenticStatus::Review),
+    Status::Agentic(AgenticStatus::Doing),
+    Status::Agentic(AgenticStatus::Done),
+];
+
+/// The floors sub-items can derive: never Done.
+const FLOORS: [TaskStatus; 3] = [
+    TaskStatus::Todo,
+    TaskStatus::Started,
+    TaskStatus::InProgress,
+];
+
+fn status_cycle() -> Vec<StatusCycleCase> {
+    let mut cases = Vec::new();
+    for current in STATUSES {
+        for floor in FLOORS {
+            for open in [false, true] {
+                for compound in [false, true] {
+                    let sub_items = SubItems {
+                        floor,
+                        open: usize::from(open),
+                    };
+                    let lands =
+                        status_after(StatusStep::Advance, current, compound, sub_items).ok();
+                    cases.push(StatusCycleCase {
+                        current,
+                        floor,
+                        open,
+                        compound,
+                        lands,
+                    });
+                }
+            }
+        }
+    }
+    cases
+}
+
+fn verdict_cycle() -> Vec<VerdictCycleCase> {
+    [Verdict::Unresolved, Verdict::Kept, Verdict::Broken]
+        .into_iter()
+        .map(|current| VerdictCycleCase {
+            current,
+            next: verdict_after(VerdictPress::Cycle, current),
+        })
+        .collect()
 }
 
 /// One column of the parenting table.
@@ -74,11 +163,14 @@ pub fn rule_tables_now() -> RuleTables {
             take_out_case(false, true),
             take_out_case(false, false),
         ],
+        status_cycle: status_cycle(),
+        verdict_cycle: verdict_cycle(),
     }
 }
 
-/// The tables of rules that never change while the app runs: which kinds may hold which, and where
-/// taken-out work lands. Read once before the first render.
+/// The tables of rules that never change while the app runs: which kinds may hold which, where
+/// taken-out work lands, and where one step of a status or verdict lands. Read once before the
+/// first render.
 #[tauri::command]
 pub fn rule_tables() -> RuleTables {
     rule_tables_now()

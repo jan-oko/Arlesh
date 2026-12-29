@@ -1,0 +1,68 @@
+/* The node search's results in the touch layout: taller rows that slide under a finger, over what
+   letting go would do. The desktop's rows are NodeSearchModal.module.css's. */
+.results {
+  composes: results from "../SearchModalShell/SearchModalShell.module.css";
+}
+
+/* Clips the row as it slides, and holds what shows beneath it. */
+.item {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.row {
+  composes: result from "../SearchModalShell/SearchModalShell.module.css";
+  position: relative;
+  box-sizing: border-box;
+  min-height: 40px;
+  background: var(--surface-raised);
+  /* Vertical scrolling stays the browser's; sideways is the swipe's. */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.16s ease-out;
+}
+
+/* Over the raised surface, so the row stays opaque above what shows beneath it. */
+.row:hover,
+.lit {
+  background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised);
+}
+
+.sliding {
+  transition: none;
+}
+
+/* Physical sides whatever the language: the row moves with the finger, and uncovers that side. */
+.under {
+  direction: ltr;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.atRight {
+  justify-content: flex-end;
+}
+
+.past {
+  background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

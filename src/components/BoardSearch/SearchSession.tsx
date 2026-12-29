@@ -77,6 +77,7 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
       {searchOpen && (
         <NodeSearchModal
           nodes={searchableNodes}
+          nodeOf={(id) => currentNodeNow(findNode(tree, id))}
           onSelect={onSelect}
           onCycle={cycleFromSearch}
           onEdit={openEditor}

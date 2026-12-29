@@ -3,6 +3,8 @@ import { setRuleTables } from "@/utils/rule-tables";
 import type { ScopeKey } from "@/api/scopes";
 import type { TimeScope } from "@/api/time-scope";
 import type { NodeKind } from "@/utils/tree-layout";
+import type { OrdinaryStatus, TaskStatus } from "@/api/tasks";
+import type { Verdict } from "@/api/verdict";
 
 /**
  * The rules the app draws by, asked of Rust as data. The rules live in `arlesh-rules`; the frontend
@@ -45,12 +47,32 @@ export interface PlanTriageAnswer {
 /** Where work taken out of the planned pane lands. */
 export type TakeOutLanding = "filled" | "parent" | "clear";
 
+/** Where one step of the status cycle lands a Task, for one case. */
+export interface StatusCycleCase {
+  current: TaskStatus;
+  /** What its sub-items make it read at least. */
+  floor: OrdinaryStatus;
+  /** Whether any counted sub-item is not Done. */
+  open: boolean;
+  compound: boolean;
+  /** `null` when the step is refused. */
+  lands: TaskStatus | null;
+}
+
+/** The verdict one step of the cycle leaves a Commitment reading `current` with. */
+export interface VerdictCycleCase {
+  current: Verdict;
+  next: Verdict;
+}
+
 /** The rules that never change while the app runs. */
 export interface RuleTables {
   /** For every kind, the kinds it may hang directly under. */
   parenting: Array<{ child: NodeKind; parents: NodeKind[] }>;
   /** Where taken-out work lands, for every case. */
   takeOut: Array<{ split: boolean; hasParent: boolean; lands: TakeOutLanding }>;
+  statusCycle: StatusCycleCase[];
+  verdictCycle: VerdictCycleCase[];
 }
 
 /** The tables of rules, read once before the first render. */
