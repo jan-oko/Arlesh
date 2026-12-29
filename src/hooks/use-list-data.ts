@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useMindmapData } from "@/components/MindmapView/use-mindmap-data";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
-import { listAllTaskDependencies } from "@/api/tasks";
+import { useViewedBoard } from "@/hooks/use-viewed-board";
 import type { TaskDependencyEdge } from "@/api/tasks";
 import type { TaskAgentic } from "@/api/tasks";
 import { findNode, collectTasksAndGoals } from "@/utils/mindmap-tree";
@@ -12,6 +12,9 @@ import { flattenCommitmentRows, flattenExpectationRows, flattenTaskRows } from "
 import { useExpectationActions } from "@/hooks/use-expectation-actions";
 import type { OccurrencePrompt } from "@/hooks/use-occurrence-completion";
 import { useStatusCycle } from "@/hooks/use-status-cycle";
+
+/** What an unloaded board holds, as one value so the rows built from it stay the same. */
+const NO_TASK_DEPENDENCIES: readonly TaskDependencyEdge[] = [];
 
 interface ListData {
   tree: MindmapNode;
@@ -56,16 +59,14 @@ interface ListData {
 }
 
 /** List View's data source: reuses the Mindmap's own tree (so the two views never drift out of
- * sync), plus the raw dependency edges the tree doesn't carry, flattened to one row per Task. */
+ * sync), plus the board's raw dependency edges, flattened to one row per Task. */
 export function useListData(): ListData {
   const { tree, isLoading, error, settle, renameNode, createNode, removeNode } = useMindmapData();
   const subtreeRootId = useMindmapStore((s) => s.subtreeRootId);
   const showToast = useMindmapStore((s) => s.showToast);
-  const [taskDeps, setTaskDeps] = useState<TaskDependencyEdge[]>([]);
-
-  useEffect(() => {
-    void listAllTaskDependencies().then(setTaskDeps);
-  }, [tree]);
+  // Off the board the tree was built from, never asked of the backend: answering derives the whole
+  // board again while holding the database connection, and the next press waits for it.
+  const taskDeps = useViewedBoard()?.load.task_dependencies ?? NO_TASK_DEPENDENCIES;
 
   // Entering a subtree re-roots the List View exactly as it re-roots the Mindmap — same shared
   // `subtreeRootId`, so the two views are never in different places. Only the rows are scoped:

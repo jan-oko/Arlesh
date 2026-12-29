@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { useEffect, useId, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -76,9 +77,10 @@ interface Props {
  * lets the fill spend itself on where the node lives instead.
  */
 export default function StepCard({
-  node, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, counts, onSelect, onDescend, onOpenEditor,
+  node: held, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, counts, onSelect, onDescend, onOpenEditor,
   isEditingTitle, onCommitTitle, onCancelTitleEdit, path = [],
 }: Props) {
+  const node = useDrawnNode(held ?? undefined) ?? null;
   const { t } = useTranslation(["stepsView", "nodeKinds", "listView"]);
   // The title input holds the keyboard while it is open, as the List View's and the Mindmap's do.
   useInputCapture(isEditingTitle);
@@ -180,7 +182,7 @@ export default function StepCard({
         ) : (
           <span className={styles.title} dir={isRtlText(node.title) ? "rtl" : "ltr"}>{node.title}</span>
         )}
-        <PendingMark rowId={node.rowId} />
+        <PendingMark rowId={node.rowId} placement="corner" />
       </span>
 
       <NodePath titles={path} className={styles.path} />

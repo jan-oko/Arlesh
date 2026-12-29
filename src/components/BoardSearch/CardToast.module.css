@@ -4,6 +4,8 @@
   --card-base: var(--surface-raised);
   /* Over a message toast, when both are up. */
   order: 1;
+  /* The pending ring sits in the corner. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);

@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { ExpectationListRow } from "@/utils/list-filter";
@@ -33,7 +34,7 @@ export default function ExpectationRow({
   row, visibleDepth = 0, isSelected, isFocusExempt = false, onSelect, onToggleRelease, onOpenEditor,
 }: Props) {
   const { t } = useTranslation("listView");
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   // Washed in its aspect's colour, exactly as a Task row is — see `TaskRow`.
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(node.color),
@@ -69,8 +70,9 @@ export default function ExpectationRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
-          <PendingMark rowId={node.rowId} />
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
       </div>
     </div>

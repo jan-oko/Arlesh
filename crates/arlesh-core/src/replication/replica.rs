@@ -325,7 +325,68 @@ async fn images(
     Ok(found)
 }
 
-/// The columns `range` changed: those an update rewrote, and those an insert filled.
+/// The tables whose rows lie over a derived node: what one says, the node shows, and once the row
+/// is gone the node shows its template again.
+const OVERLAY_TABLES: [&str; 4] = [
+    "commitment_overlays",
+    "expectation_overlays",
+    "goal_overlays",
+    "task_overlays",
+];
+
+/// The columns of an overlay row that say which node it lies over. None is a field of the node.
+const OVERLAY_KEYS: [&str; 11] = [
+    "id",
+    "node_key",
+    "origin",
+    "flow_id",
+    "item_type",
+    "item_id",
+    "iteration_scope",
+    "cycle_id",
+    "occurrence_key",
+    "wait_key",
+    "due_at",
+];
+
+/// Whether `value` in `column` says anything: not null, and not a `_set` flag that is off.
+fn says_something(column: &str, value: &serde_json::Value) -> bool {
+    !value.is_null() && !(column.ends_with("_set") && value.as_i64() == Some(0))
+}
+
+/// The columns one journal entry changed: those an update rewrote and those an insert filled. A
+/// delete counts only for an overlay, where it takes back whatever the row said; a deleted row of
+/// any other table says nothing about a node still there.
+fn columns_changed(entry: &JournalEntry) -> Vec<&str> {
+    let overlay = OVERLAY_TABLES.contains(&entry.table.as_str());
+    let before: std::collections::HashMap<&str, &serde_json::Value> = entry
+        .before
+        .iter()
+        .flat_map(|image| image.columns())
+        .collect();
+    let changed: Vec<&str> = match entry.after.as_ref() {
+        Some(after) => after
+            .columns()
+            .filter(|(column, value)| match before.get(column) {
+                Some(was) => was != value,
+                None => !value.is_null(),
+            })
+            .map(|(column, _)| column)
+            .collect(),
+        None if overlay => before
+            .into_iter()
+            .filter(|(column, value)| says_something(column, value))
+            .map(|(column, _)| column)
+            .collect(),
+        None => Vec::new(),
+    };
+    changed
+        .into_iter()
+        .filter(|column| !(overlay && OVERLAY_KEYS.contains(column)))
+        .collect()
+}
+
+/// The columns `range` changed: see [`columns_changed`].
 pub async fn written_columns(
     factory: &SessionFactory,
     range: JournalRange,
@@ -335,27 +396,11 @@ pub async fn written_columns(
         .undo()
         .entries_between(range.after, range.through)
         .await?;
-    let mut written = std::collections::BTreeSet::new();
-    for entry in &entries {
-        let Some(after) = entry.after.as_ref() else {
-            continue;
-        };
-        let before: std::collections::HashMap<&str, &serde_json::Value> = entry
-            .before
-            .iter()
-            .flat_map(|image| image.columns())
-            .collect();
-        written.extend(
-            after
-                .columns()
-                .filter(|(column, value)| match before.get(column) {
-                    Some(was) => was != value,
-                    None => !value.is_null(),
-                })
-                .map(|(column, _)| column.to_owned()),
-        );
-    }
-    Ok(written)
+    Ok(entries
+        .iter()
+        .flat_map(columns_changed)
+        .map(str::to_owned)
+        .collect())
 }
 
 /// The status the board will serve the stored Task `id` with at `now`, when that can be told

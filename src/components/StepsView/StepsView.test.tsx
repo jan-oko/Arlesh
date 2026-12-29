@@ -39,7 +39,6 @@ vi.mock("@/components/MindmapView/use-node-editor", () => ({
 const updateTask = vi.fn((_id: string, _request: unknown) => Promise.resolve());
 const stepTaskStatus = vi.fn((_id: string, _step: string) => Promise.resolve({ outcome: "written", backlog_cleared: null }));
 const addTaskDependency = vi.fn((_id: string, _dependency: unknown) => Promise.resolve());
-const listAllTaskDependencies = vi.fn(() => Promise.resolve([]));
 // What the backend offers as prerequisites (`tasks::rules::dependencies::candidates`).
 const fetchDependencyCandidates = vi.fn((_id: string) => Promise.resolve([{ type: "expectation", id: storedRowId(7) }]));
 
@@ -65,7 +64,6 @@ vi.mock("@/api/tasks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/tasks")>()),
   updateTask: (id: string, request: unknown) => updateTask(id, request),
   addTaskDependency: (id: string, dependency: unknown) => addTaskDependency(id, dependency),
-  listAllTaskDependencies: () => listAllTaskDependencies(),
   fetchDependencyCandidates: (id: string) => fetchDependencyCandidates(id),
   // Nothing below the cards holds a Plan of its own, so the clamp prompt has nothing to ask.
   planContainmentConflicts: () => Promise.resolve([]),

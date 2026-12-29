@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { CommitmentListRow } from "@/utils/list-filter";
@@ -41,7 +42,7 @@ export default function CommitmentRow({
 }: Props) {
   const { t } = useTranslation("listView");
   const tagNames = useTagNames();
-  const { node } = row;
+  const node = useDrawnNode(row.node);
 
   // Washed in its aspect's colour, exactly as a Task row is — see `TaskRow`.
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
@@ -82,8 +83,9 @@ export default function CommitmentRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
-          <PendingMark rowId={node.rowId} />
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
 
         {node.tagIds.length > 0 && (

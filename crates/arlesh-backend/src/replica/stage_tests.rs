@@ -4,9 +4,13 @@
 use std::time::Duration;
 
 use arlesh_core::{
-    mindmap::publisher::Stall,
+    flows::model::{CreateFlowItemRequest, CreateFlowRequest},
+    mindmap::publisher::{Publication, Stall},
     nodes::id::NodeId,
-    tasks::model::{CreateExpectationRequest, Status, Task, TaskStatus, UpdateTaskRequest},
+    tasks::{
+        model::{CreateExpectationRequest, Status, Task, TaskStatus, UpdateTaskRequest},
+        rules::gestures::VerdictPress,
+    },
 };
 use serde_json::{json, Value};
 
@@ -14,7 +18,10 @@ use super::{
     paint::ItemPaint,
     tests::{first_project, session, task, Rig},
 };
-use crate::{expectations::WaitsPort, gestures::GesturesPort, tasks::TasksPort};
+use crate::{
+    commitments::CommitmentsPort, expectations::WaitsPort, flows::FlowsPort,
+    gestures::GesturesPort, tasks::TasksPort, undo::UndoPort,
+};
 use arlesh_core::tasks::rules::gestures::StatusStep;
 
 /// A rig that only settles on the event for a write, holding the scripted board and one new Task.
@@ -138,11 +145,11 @@ async fn a_second_press_during_a_held_derive_paints_too() {
 }
 
 #[tokio::test]
-async fn a_press_takes_the_database_from_a_read_under_way() {
+async fn a_press_is_made_while_a_read_is_under_way() {
     let (rig, made) = rig_with_task().await;
     rig.gate.hold();
     stall(&rig, true, false).await;
-    // A turn that is inside its read, holding the Replica's one connection.
+    // A turn that is inside its read.
     rig.local()
         .await
         .record_write(arlesh_core::board::WriteOrigin::User);
@@ -152,6 +159,53 @@ async fn a_press_takes_the_database_from_a_read_under_way() {
     step(&rig, &made.id).await;
 
     assert_eq!(items(&rig).len(), painted + 1);
+    stall(&rig, false, false).await;
+    rig.gate.release();
+}
+
+#[tokio::test]
+async fn a_press_does_not_wait_behind_a_server_event_for_a_read_under_way() {
+    let (rig, made) = rig_with_task().await;
+    stall(&rig, true, false).await;
+    // A turn that is inside its read.
+    rig.local()
+        .await
+        .record_write(arlesh_core::board::WriteOrigin::User);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Another client's write: the actor applies its rows before it takes the press.
+    let project = NodeId::from(first_project(&rig).await);
+    rig.server
+        .bracketed
+        .create_task(task("Elsewhere", "project", project))
+        .await
+        .expect("another client's task");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let painted = items(&rig).len();
+
+    step(&rig, &made.id).await;
+
+    assert_eq!(items(&rig).len(), painted + 1);
+    stall(&rig, false, false).await;
+}
+
+/// A board read under way must not come to hold the database, however often presses have already
+/// come in ahead of it: the fourth press is as quick as the first.
+#[tokio::test]
+async fn a_press_never_waits_for_a_board_read_however_many_came_before_it() {
+    let (rig, made) = rig_with_task().await;
+    rig.gate.hold();
+    stall(&rig, true, false).await;
+    rig.local()
+        .await
+        .record_write(arlesh_core::board::WriteOrigin::User);
+    let painted = items(&rig).len();
+
+    for _ in 0..4 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        step(&rig, &made.id).await;
+    }
+
+    assert_eq!(items(&rig).len(), painted + 4);
     stall(&rig, false, false).await;
     rig.gate.release();
 }
@@ -292,5 +346,281 @@ async fn a_task_with_a_wait_beneath_is_painted() {
         Some(ordinary("in_progress"))
     );
     stall(&rig, false, false).await;
+    rig.gate.release();
+}
+
+/// A rig holding a daily Habit with one Commitment item and one Task item, and the ids of today's
+/// occurrences of the two.
+async fn rig_with_habit() -> (Rig, NodeId, NodeId) {
+    let (rig, _) = rig_with_task().await;
+    let project = first_project(&rig).await;
+    let flow = rig
+        .replica
+        .create_flow(CreateFlowRequest {
+            title: "Nights".into(),
+            parent_type: "domain".into(),
+            parent_id: project,
+            ..Default::default()
+        })
+        .await
+        .expect("a flow")
+        .id;
+    let item = |title: &str| CreateFlowItemRequest {
+        flow_id: flow,
+        title: title.into(),
+        parent_type: "flow".into(),
+        parent_id: flow,
+        ..Default::default()
+    };
+    rig.replica
+        .create_flow_commitment(item("Asleep by midnight"))
+        .await
+        .expect("a Commitment item");
+    rig.replica
+        .create_flow_task(item("Lights off"))
+        .await
+        .expect("a Task item");
+    // The Arlesh Day turns over at 02:00, so before then the calendar date is one the Habit has
+    // not reached yet.
+    let today = arlesh_core::tasks::waits::day_of(arlesh_core::clock::now());
+    let recurrence = serde_json::from_value(json!({
+        "start_scope_id": {"kind": "day", "date": today},
+        "gap_n": 1, "gap_kind": "day", "clock": "interval"
+    }))
+    .expect("a recurrence");
+    rig.replica
+        .set_flow_recurrence(flow, recurrence)
+        .await
+        .expect("a Habit");
+    rig.converge().await;
+    quiet(&rig).await;
+    let board = board(&rig).await;
+    let commitment = board
+        .load
+        .commitments
+        .iter()
+        .find(|node| node.title == "Asleep by midnight" && node.id.stored().is_none())
+        .expect("the Commitment's occurrence")
+        .id
+        .clone();
+    let task = board
+        .load
+        .tasks
+        .iter()
+        .find(|node| node.title == "Lights off" && node.id.stored().is_none())
+        .expect("the Task's occurrence")
+        .id
+        .clone();
+    (rig, commitment, task)
+}
+
+async fn board(rig: &Rig) -> std::sync::Arc<Publication> {
+    let publication = rig.local().await.publisher().latest();
+    publication.expect("a published board")
+}
+
+/// The fields the board serves for the Commitment or Task `id`.
+async fn served(rig: &Rig, id: &NodeId) -> Value {
+    let load = &board(rig).await.load;
+    let commitment = load.commitments.iter().find(|node| &node.id == id);
+    let task = load.tasks.iter().find(|node| &node.id == id);
+    match (commitment, task) {
+        (Some(node), _) => serde_json::to_value(node),
+        (None, Some(node)) => serde_json::to_value(node),
+        (None, None) => panic!("{id} is not on the board"),
+    }
+    .expect("a node")
+}
+
+async fn overlays(rig: &Rig, table: &str) -> usize {
+    let rows = rig.replica_rows().await;
+    rows.iter().filter(|row| row.table == table).count()
+}
+
+/// The one node the press after the first `before` items painted, once its board is published: what
+/// was painted must be what that board serves.
+async fn painted_as_served(
+    rig: &Rig,
+    id: &NodeId,
+    before: usize,
+) -> serde_json::Map<String, Value> {
+    let now = items(rig);
+    assert_eq!(now.len(), before + 1, "the press shows its node at once");
+    let node = now[before].items[0].clone();
+    assert_eq!(node.id, id.to_string());
+    quiet(rig).await;
+    let board = served(rig, id).await;
+    for (name, value) in &node.fields {
+        assert_eq!(&board[name], value, "{name} as the board serves it");
+    }
+    node.fields
+}
+
+async fn cycle(rig: &Rig, id: &NodeId) {
+    rig.replica
+        .press_commitment_verdict(id.clone(), VerdictPress::Cycle)
+        .await
+        .expect("a press");
+}
+
+#[tokio::test]
+async fn every_press_of_the_verdict_cycle_shows_at_once_even_the_one_that_clears_it() {
+    let (rig, commitment, _) = rig_with_habit().await;
+    rig.gate.hold();
+
+    for verdict in ["kept", "broken", "unresolved"] {
+        let before = items(&rig).len();
+        cycle(&rig, &commitment).await;
+        let fields = painted_as_served(&rig, &commitment, before).await;
+        assert_eq!(
+            fields.keys().collect::<Vec<_>>(),
+            vec!["verdict"],
+            "no key of the overlay is painted as a field"
+        );
+        assert_eq!(fields["verdict"], json!(verdict));
+    }
+
+    assert_eq!(overlays(&rig, "commitment_overlays").await, 0);
+    rig.gate.release();
+    rig.converge().await;
+    quiet(&rig).await;
+    assert_eq!(
+        served(&rig, &commitment).await["verdict"],
+        json!("unresolved")
+    );
+}
+
+#[tokio::test]
+async fn a_task_occurrence_put_back_to_do_shows_the_status_the_board_will() {
+    let (rig, _, task) = rig_with_habit().await;
+    rig.gate.hold();
+
+    for status in ["in_progress", "done", "todo"] {
+        let before = items(&rig).len();
+        step(&rig, &task).await;
+        let fields = painted_as_served(&rig, &task, before).await;
+        assert_eq!(fields["status"], ordinary(status));
+        assert!(!fields.contains_key("origin"), "an overlay's key");
+    }
+
+    assert_eq!(overlays(&rig, "task_overlays").await, 0);
+    rig.gate.release();
+}
+
+#[tokio::test]
+async fn undoing_an_unsent_clear_shows_the_verdict_again_and_paints_nothing() {
+    let (rig, commitment, _) = rig_with_habit().await;
+    rig.gate.hold();
+    for _ in 0..3 {
+        cycle(&rig, &commitment).await;
+        quiet(&rig).await;
+    }
+    let before = items(&rig).len();
+
+    rig.replica.undo().await.expect("an undo");
+    quiet(&rig).await;
+
+    assert_eq!(items(&rig).len(), before);
+    assert_eq!(served(&rig, &commitment).await["verdict"], json!("broken"));
+    rig.gate.release();
+}
+
+/// The value painted over `id` in the field `name` by an item after the first `before`.
+fn painted_over(rig: &Rig, id: &str, name: &str, before: usize) -> Option<Value> {
+    items(rig)[before..]
+        .iter()
+        .flat_map(|item| &item.items)
+        .rfind(|node| node.id == id)
+        .and_then(|node| node.fields.get(name).cloned())
+}
+
+/// The presses that change a stored node's own status or archive, each of which the window draws
+/// from the painted row.
+#[tokio::test]
+async fn a_release_an_archive_and_a_goal_status_show_at_once() {
+    let (rig, made) = rig_with_task().await;
+    let project = NodeId::from(first_project(&rig).await);
+    let under = json!({"parent_type": "project", "parent_id": project, "title": "Under"});
+    let goal = rig
+        .replica
+        .create_goal(serde_json::from_value(under.clone()).expect("a goal"))
+        .await
+        .expect("a goal")
+        .id;
+    let promise = rig
+        .replica
+        .create_commitment(
+            serde_json::from_value(json!({
+                "parent_type": "project", "parent_id": project, "title": "Promise",
+                "time_scope": {
+                    "start_id": {"kind": "day", "date": "2026-12-01"},
+                    "end_id": {"kind": "day", "date": "2026-12-01"}
+                }
+            }))
+            .expect("a request"),
+        )
+        .await
+        .expect("a commitment")
+        .id;
+    let wait = rig
+        .replica
+        .create_expectation(serde_json::from_value(under).expect("a wait"))
+        .await
+        .expect("a wait")
+        .id;
+    rig.converge().await;
+    quiet(&rig).await;
+    rig.gate.hold();
+
+    let request = |value: Value| serde_json::from_value(value).expect("a request");
+    let before = items(&rig).len();
+    rig.replica
+        .update_goal(
+            goal.clone(),
+            serde_json::from_value(json!({"status": "achieved"})).expect("a request"),
+            None,
+        )
+        .await
+        .expect("a goal status");
+    assert_eq!(
+        painted_over(&rig, &goal.to_string(), "status", before),
+        Some(json!("achieved"))
+    );
+    rig.replica
+        .update_task(
+            made.id.clone(),
+            request(json!({"archival": "archived"})),
+            None,
+        )
+        .await
+        .expect("a task archive");
+    assert_eq!(
+        painted_over(&rig, &made.id.to_string(), "archival", before),
+        Some(json!("archived"))
+    );
+    rig.replica
+        .update_commitment(
+            promise.clone(),
+            serde_json::from_value(json!({"archival": "archived"})).expect("a request"),
+        )
+        .await
+        .expect("a commitment archive");
+    assert_eq!(
+        painted_over(&rig, &promise.to_string(), "archival", before),
+        Some(json!("archived"))
+    );
+    for (name, value) in [("status", "released"), ("archival", "archived")] {
+        rig.replica
+            .update_expectation(
+                wait.clone(),
+                serde_json::from_value(json!({ (name): value })).expect("a request"),
+            )
+            .await
+            .expect("a wait's press");
+        assert_eq!(
+            painted_over(&rig, &wait.to_string(), name, before),
+            Some(json!(value))
+        );
+    }
     rig.gate.release();
 }
