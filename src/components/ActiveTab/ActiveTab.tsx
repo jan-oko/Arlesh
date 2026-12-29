@@ -56,15 +56,18 @@ export default function ActiveTab() {
       {/* Every view spans the screen, under a cutout and the side bars. The Mindmap canvas is panned
           and needs nothing; in the others a row or card that the camera overlaps keeps its content
           clear of it (`data-cutout-row`, `use-cutout-clearance.ts`). */}
-      {view === "mindmap" && <MindmapView />}
-      {view !== "mindmap" && (
-        <div ref={viewsRef} className={styles.views}>
-          {view === "list" && <ListView />}
-          {view === "plan" && <PlanView />}
-          {view === "steps" && <StepsView />}
-          {view === "zen" && <ZenView />}
-        </div>
-      )}
+      {/* What a swipe on the bottom bars slides: the view, without the bars. */}
+      <div className={styles.views} data-tab-view="">
+        {view === "mindmap" && <MindmapView />}
+        {view !== "mindmap" && (
+          <div ref={viewsRef} className={styles.views}>
+            {view === "list" && <ListView />}
+            {view === "plan" && <PlanView />}
+            {view === "steps" && <StepsView />}
+            {view === "zen" && <ZenView />}
+          </div>
+        )}
+      </div>
       {/* Full screen hides these too, leaving only the hot square in the bottom-right corner (tap:
           Open, long-press: the palette) and the three-finger tap, which toggles it back off. */}
       {isTouchLayout && (isFullscreen

@@ -15,5 +15,5 @@ export default function TabPeek({ label, onDone }: Props) {
     const timer = setTimeout(onDone, PEEK_MS);
     return () => clearTimeout(timer);
   }, [onDone]);
-  return <div className={styles.peek} role="status" dir="auto">{label}</div>;
+  return <div className={styles.peek} role="status" dir="auto" data-tab-peek="">{label}</div>;
 }

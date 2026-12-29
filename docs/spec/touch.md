@@ -186,6 +186,19 @@ for the tabs anywhere.
   bars for a second; up opens the list. A swipe never also presses the button it began on or fires
   its long-press; a finger held still for the long-press time is no swipe. With one tab a sideways
   swipe does nothing. Android owns the bottom gesture strip, so a swipe starts above it.
+- **The view moves with a sideways swipe** (user: "add animation to the swipe tab changes"). Only
+  the view area moves; the top and bottom bars stay. It follows the finger, then on release slides
+  out that way while the new tab's view slides in from the other side, both starting where the
+  finger left off, in 200 ms. A swipe that does not qualify, or is cancelled, springs back. At the
+  first or last tab (and with one tab) the view follows only a quarter of the way, at most 48 px,
+  and springs back. Left is next in every language.
+  - The tab changes at once: the slide never delays it, a second swipe during a slide counts, and
+    any touch ends the slide.
+  - It is a view transition: the old view is a picture, so only one board is ever mounted, and the
+    slide begins once the new one can be painted. A WebView without view transitions follows the
+    finger and then changes the tab without the slide.
+  - With reduced motion asked for, nothing moves. Choosing a tab in the list, opening or closing one,
+    and the desktop layout do not animate.
 - **Not included:** reordering tabs, and switching them in Full screen.
 
 ### Back at the root, and small phone fixes

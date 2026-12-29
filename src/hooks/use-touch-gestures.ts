@@ -3,6 +3,7 @@ import {
   DOUBLE_TAP_MS, LONG_PRESS_MS, classifyRelease, isSecondTap, isStill, isTwoFingerSwipeUp,
   type TouchSample, type TwoFingers,
 } from "@/utils/touch/gestures";
+import { prefersReducedMotion } from "@/utils/prefers-reduced-motion";
 import { FLY_OUT_MS, RETURN_AFTER_MS, slideOffset, slideOutcome } from "@/utils/touch/swipe-slide";
 
 /** What a view does with each gesture on one of its nodes (`id`), or on empty space (`null`). */
@@ -49,11 +50,6 @@ interface Options {
 
 /** A touch on one of these is the control's own, and never a gesture of the surface around it. */
 const OWN_TOUCH = "input, textarea, select, [contenteditable], [data-gesture-skip]";
-
-/** Whether the person asked the system for less motion: then a card neither slides nor flies. */
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 interface Press {
   start: TouchSample;

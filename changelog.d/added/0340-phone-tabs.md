@@ -1,4 +1,4 @@
 - **Tabs on the phone.** An icon after the top bar's title, with the number of tabs, opens a list of
   them: tap one to switch, close it, open a new one, or hold it to rename it. With several tabs the
   open one's name shows under the title. Swiping the bottom bars sideways goes to the next or
-  previous tab, and swiping them up opens the list.
+  previous tab, the view sliding with your finger, and swiping them up opens the list.

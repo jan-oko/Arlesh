@@ -8,7 +8,7 @@ import { useCommandSurfaceStore } from "@/stores/use-command-surface-store";
 import { useFullscreenStore } from "@/stores/use-fullscreen-store";
 import { useSelectionSurfaceStore } from "@/stores/use-selection-surface-store";
 import { PHONE_LAYOUT_QUERY, TOUCH_ONLY_QUERY, TOUCH_QUERY } from "@/hooks/use-media-query";
-import { LONG_PRESS_MS } from "@/utils/touch/gestures";
+import { LONG_PRESS_MS, TAB_SLIDE_MS } from "@/utils/touch/gestures";
 import { dismissTopSheet } from "@/utils/dismiss-sheet";
 import { surfaceCommand } from "@/test/surface-command";
 import { PEEK_MS } from "./TabPeek";
@@ -376,5 +376,149 @@ describe("swipes on the bottom bars", () => {
     fireEvent.touchStart(navButton(), { touches: [finger(200, 600), finger(250, 600)], changedTouches: [finger(250, 600)] });
     fireEvent.touchEnd(navButton(), { touches: [], changedTouches: [finger(100, 600)] });
     expect(activeIndex()).toBe(1);
+  });
+});
+
+/** A stand-in for `document.startViewTransition`, which jsdom lacks: each slide runs when told to. */
+function fakeViewTransitions() {
+  const slides: { run: () => void; end: () => void; skip: ReturnType<typeof vi.fn> }[] = [];
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: (change: () => void) => {
+      let end = () => undefined as void;
+      const finished = new Promise<void>((resolve) => { end = resolve; });
+      const skip = vi.fn(() => end());
+      slides.push({ run: () => act(change), end: () => end(), skip });
+      return { ready: Promise.resolve(), finished, skipTransition: skip };
+    },
+  });
+  return slides;
+}
+
+describe("the view moving with a swipe on the bottom bars", () => {
+  beforeEach(() => {
+    threeTabs();
+    render(<Phone />);
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, "startViewTransition");
+    delete document.documentElement.dataset.tabSlide;
+  });
+
+  const bar = () => {
+    const nav = document.querySelector("nav[data-tab-swipe] button");
+    if (nav === null) throw new Error("no button on the bars");
+    return nav;
+  };
+  const view = () => {
+    const area = document.querySelector<HTMLElement>("[data-tab-view]");
+    if (area === null) throw new Error("no view area");
+    return area;
+  };
+  const at = (dx: number, dy = 0) => ({ touches: [finger(200 + dx, 600 + dy)], changedTouches: [finger(200 + dx, 600 + dy)] });
+  const lift = (dx: number, dy = 0) => ({ touches: [], changedTouches: [finger(200 + dx, 600 + dy)] });
+  const drag = (dx: number, dy = 0) => {
+    fireEvent.touchStart(bar(), at(0));
+    fireEvent.touchMove(bar(), at(dx, dy));
+  };
+  const release = (dx: number, dy = 0) => act(() => { fireEvent.touchEnd(bar(), lift(dx, dy)); });
+
+  it("follows the finger sideways, and not up or within the tap slop", () => {
+    drag(5);
+    expect(view().style.transform).toBe("");
+    drag(10, -60);
+    expect(view().style.transform).toBe("");
+    drag(-80);
+    expect(view().style.transform).toBe("translateX(-80px)");
+  });
+
+  it("resists past the last and the first tab, and springs back", () => {
+    act(() => strip().activateAt(0));
+    drag(100);
+    expect(view().style.transform).toBe("translateX(25px)");
+    release(100);
+    expect(view().style.transform).toBe("");
+    expect(activeIndex()).toBe(0);
+
+    act(() => strip().activateAt(2));
+    drag(-400);
+    expect(view().style.transform).toBe("translateX(-48px)");
+  });
+
+  it.each([
+    ["a swipe too short", () => release(-30)],
+    ["a cancelled touch", () => { fireEvent.touchCancel(bar()); }],
+    ["a second finger", () => {
+      fireEvent.touchStart(bar(), { touches: [finger(170, 600), finger(250, 600)], changedTouches: [finger(250, 600)] });
+    }],
+  ])("springs back after %s, leaving nothing on the view", (_, end) => {
+    drag(-30);
+    end();
+    expect(view().style.transform).toBe("");
+    act(() => { vi.advanceTimersByTime(TAB_SLIDE_MS); });
+    expect(view().style.transition).toBe("");
+    expect(activeIndex()).toBe(1);
+  });
+
+  it("changes the tab inside a transition that starts where the finger left off", async () => {
+    const slides = fakeViewTransitions();
+    drag(-80);
+    release(-80);
+    expect(view().style.transform).toBe("");
+    expect(document.documentElement.dataset.tabSlide).toBe("next");
+    expect(document.documentElement.style.getPropertyValue("--tab-slide-from")).toBe("-80px");
+    slides[0]?.run();
+    expect(activeIndex()).toBe(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Kitchen");
+    await act(async () => { slides[0]?.end(); });
+    expect(document.documentElement.dataset.tabSlide).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue("--tab-slide-from")).toBe("");
+  });
+
+  it("slides the other way to the previous tab", () => {
+    fakeViewTransitions();
+    drag(80);
+    release(80);
+    expect(document.documentElement.dataset.tabSlide).toBe("previous");
+  });
+
+  it("takes a second swipe before the first change has run, and ends on the right tab", () => {
+    act(() => strip().activateAt(0));
+    const slides = fakeViewTransitions();
+    drag(-80);
+    release(-80);
+    drag(-80);
+    release(-80);
+    slides.forEach((slide) => slide.run());
+    expect(activeIndex()).toBe(2);
+  });
+
+  it("ends the slide at once when the screen is touched again", () => {
+    const slides = fakeViewTransitions();
+    drag(-80);
+    release(-80);
+    fireEvent.pointerDown(view());
+    expect(slides[0]?.skip).toHaveBeenCalled();
+  });
+
+  it("only changes the tab when less motion is asked for", () => {
+    const slides = fakeViewTransitions();
+    const matched = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => (query === "(prefers-reduced-motion: reduce)"
+      ? { matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }
+      : matched(query)));
+    drag(-80);
+    expect(view().style.transform).toBe("");
+    release(-80);
+    expect(slides).toHaveLength(0);
+    expect(activeIndex()).toBe(2);
+  });
+
+  it("does not slide when a tab is chosen from the list", () => {
+    const slides = fakeViewTransitions();
+    openList();
+    fireEvent.click(rowButton("Today"));
+    expect(activeIndex()).toBe(0);
+    expect(slides).toHaveLength(0);
   });
 });

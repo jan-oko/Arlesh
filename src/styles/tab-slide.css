@@ -1,0 +1,78 @@
+/*
+ * A tab swipe on the bottom bars (`use-tab-slide.ts`). The browser pictures the view area before the
+ * tab changes and draws the new one live, so only one board is ever mounted and no transform touches
+ * the page itself. The names exist only while `data-tab-slide` is set.
+ */
+
+/* The bars are not pictured: they change at once and stay usable. */
+html[data-tab-slide] {
+  view-transition-name: none;
+}
+
+html[data-tab-slide] [data-tab-view] {
+  view-transition-name: tab-view;
+}
+
+/* The swipe's pill lies over the view, and stays over it. */
+html[data-tab-slide] [data-tab-peek] {
+  view-transition-name: tab-peek;
+}
+
+html[data-tab-slide]::view-transition {
+  pointer-events: none;
+}
+
+html[data-tab-slide]::view-transition-group(*),
+html[data-tab-slide]::view-transition-old(tab-peek),
+html[data-tab-slide]::view-transition-new(tab-peek) {
+  animation: none;
+}
+
+html[data-tab-slide]::view-transition-group(tab-view) {
+  overflow: clip;
+}
+
+html[data-tab-slide]::view-transition-old(tab-view),
+html[data-tab-slide]::view-transition-new(tab-view) {
+  animation-duration: var(--tab-slide-duration);
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+
+/* Left is next in every language: these are screen directions, never logical ones. */
+html[data-tab-slide="next"]::view-transition-old(tab-view) {
+  animation-name: tab-out-left;
+}
+
+html[data-tab-slide="next"]::view-transition-new(tab-view) {
+  animation-name: tab-in-from-right;
+}
+
+html[data-tab-slide="previous"]::view-transition-old(tab-view) {
+  animation-name: tab-out-right;
+}
+
+html[data-tab-slide="previous"]::view-transition-new(tab-view) {
+  animation-name: tab-in-from-left;
+}
+
+@keyframes tab-out-left {
+  from { transform: translateX(var(--tab-slide-from)); }
+  to { transform: translateX(-100%); }
+}
+
+@keyframes tab-in-from-right {
+  from { transform: translateX(calc(100% + var(--tab-slide-from))); }
+  to { transform: none; }
+}
+
+@keyframes tab-out-right {
+  from { transform: translateX(var(--tab-slide-from)); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes tab-in-from-left {
+  from { transform: translateX(calc(-100% + var(--tab-slide-from))); }
+  to { transform: none; }
+}
