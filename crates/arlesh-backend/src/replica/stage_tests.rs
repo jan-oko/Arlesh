@@ -380,7 +380,9 @@ async fn rig_with_habit() -> (Rig, NodeId, NodeId) {
         .create_flow_task(item("Lights off"))
         .await
         .expect("a Task item");
-    let today = arlesh_core::clock::now().date();
+    // The Arlesh Day turns over at 02:00, so before then the calendar date is one the Habit has
+    // not reached yet.
+    let today = arlesh_core::tasks::waits::day_of(arlesh_core::clock::now());
     let recurrence = serde_json::from_value(json!({
         "start_scope_id": {"kind": "day", "date": today},
         "gap_n": 1, "gap_kind": "day", "clock": "interval"
