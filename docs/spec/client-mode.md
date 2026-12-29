@@ -542,8 +542,12 @@ of one connection that never closes), and every command is served from it. The s
   coming back from the archive) waits for the board.
   The derived board follows, and then the server's answer, which is derived again only when a row
   ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
-  confirmation, nor for a board read: each derive reads a copy of the Replica's database, taken in
-  a few milliseconds, never the one connection writes are made on.
+  confirmation, nor for a publisher's board read: each derive reads a copy of the Replica's
+  database, taken in a few milliseconds, never the one connection writes are made on. A read a
+  window asks for is made on that connection, so **no view asks for a derived read when the board
+  changes**: what a view draws comes off the board it holds (the List, Plan and Zen Views take the
+  dependency edges from it). A read a gesture asks for (the dependency picker's) can still make a
+  press wait.
 - **The pressed node is drawn before the views are rebuilt.** Rebuilding a view's tree takes long
   enough to be felt, so whatever draws one node (a Mindmap node, a row, a card, its toast) takes
   that node's row from the window's board at once, over the tree it has, and the views take the

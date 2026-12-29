@@ -116,6 +116,13 @@ windows with the snapshot and each event's `source` instead
     actor's own events and settles used up both, so a press made while an earlier one was being
     derived or settled waited the whole read out, 0.4 to 2.5 s in the dev box.
 
+    **The windows' reads are on that one connection.** Also until 2026-12-29 the List, Plan and Zen
+    Views asked for every dependency edge each time their tree changed, which derives the whole
+    board again, on the connection, in a write transaction: about a second in the dev box, started
+    by the press's own item paint, so the next press waited it out (up to 2.1 s). The edges are on
+    the board the window already holds, and the views read them there. A view asks for no derived
+    read when the board changes; a read a gesture asks for can still hold a press up.
+
     In the window the item is drawn **before the views rebuild their trees** (2026-12-29: rebuilding
     and rendering a view took 200 to 500 ms in the dev box). What draws one node reads that node's
     row from the held board, over the node its view's tree has; the views take the board after the
