@@ -422,3 +422,25 @@ async fn a_write_that_fails_leaves_foreign_keys_enforced_and_no_transaction_open
     apply_rows(&replica, &[]).await.unwrap();
     journal_mark(&replica).await.unwrap();
 }
+
+/// Deleting a node leaves nothing to paint: only a deleted overlay row says what a node, still
+/// there, no longer says of itself.
+#[tokio::test]
+async fn a_deleted_node_counts_as_no_written_column() {
+    let confirmed = confirmed().await;
+    let after = journal_mark(&confirmed.replica).await.unwrap();
+    execute_for_tests(
+        &confirmed.replica,
+        &format!("DELETE FROM tasks WHERE id = '{}'", confirmed.child),
+    )
+    .await
+    .unwrap();
+    let through = journal_mark(&confirmed.replica).await.unwrap();
+    assert!(through > after, "the delete is journaled");
+
+    let written = written_columns(&confirmed.replica, JournalRange { after, through })
+        .await
+        .unwrap();
+
+    assert!(written.is_empty(), "{written:?}");
+}

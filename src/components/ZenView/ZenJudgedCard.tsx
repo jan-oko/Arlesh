@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import type { CSSProperties, ReactNode } from "react";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { deriveStatusIndicators } from "@/utils/node-status-indicators";
@@ -18,8 +19,9 @@ interface Props {
   path: readonly string[];
   width: number;
   text: ZenTextSize;
-  /** The kind's glyph in a `2 × r` square — the Commitment's verdict or the wait's state. */
-  renderGlyph: (r: number) => ReactNode;
+  /** The kind's glyph in a `2 × r` square — the Commitment's verdict or the wait's state. Draw it from
+   * the node it is given, never one held outside: a press shows there first. */
+  renderGlyph: (node: MindmapNode, r: number) => ReactNode;
   /** A tap on the glyph: judges the Commitment or releases the wait, as `Enter` does. */
   onStep: () => void;
   stepLabel: string;
@@ -30,7 +32,8 @@ interface Props {
  * A Commitment or a wait as a large card: the Zen task card's frame around the glyph the Zen strip
  * draws for it, with the path and the badge row.
  */
-export default function ZenJudgedCard({ node, path, width, text, renderGlyph, onStep, stepLabel, onOpenEditor }: Props) {
+export default function ZenJudgedCard({ node: held, path, width, text, renderGlyph, onStep, stepLabel, onOpenEditor }: Props) {
+  const node = useDrawnNode(held);
   const style: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(node.color),
     width,
@@ -54,7 +57,7 @@ export default function ZenJudgedCard({ node, path, width, text, renderGlyph, on
       <span className={styles.badges}>
         <StatusStepButton label={stepLabel} onStep={onStep}>
           <svg className={styles.statusIcon} viewBox={`0 0 ${ICON_BOX} ${ICON_BOX}`} aria-hidden="true">
-            {renderGlyph(ICON_BOX / 2)}
+            {renderGlyph(node, ICON_BOX / 2)}
           </svg>
         </StatusStepButton>
         <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />

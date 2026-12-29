@@ -1,7 +1,8 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { onBoardChanged, onBoardItem, onBoardPending } from "@/api/board";
 import type { BoardChange, BoardItem, PendingNodes } from "@/api/board";
-import { reportPressTiming } from "@/api/replica";
+import { reportItemDrawn, reportPressTiming } from "@/api/replica";
+import { sincePress } from "@/utils/press-clock";
 
 /** How often a mounted, visible window looks at the producer's head. */
 export const HEAD_CHECK_MS = 60_000;
@@ -30,6 +31,15 @@ export interface BoardWatch {
 
 function visible(): boolean {
   return typeof document === "undefined" || document.visibilityState === "visible";
+}
+
+/** Calls `drawn` once the next frame has been painted: the task after its animation frame. */
+export function afterNextFrame(drawn: () => void): void {
+  if (typeof requestAnimationFrame !== "function") {
+    setTimeout(drawn, 0);
+    return;
+  }
+  requestAnimationFrame(() => { setTimeout(drawn, 0); });
 }
 
 /**
@@ -76,7 +86,11 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
   });
 
   let unpaint: UnlistenFn | null = null;
-  void onBoardItem((item) => watch.paintItem(item)).then((stop) => {
+  void onBoardItem((item) => {
+    const received = performance.now();
+    watch.paintItem(item);
+    afterNextFrame(() => reportItemDrawn(item.revision, performance.now() - received, sincePress()));
+  }).then((stop) => {
     if (subscribed) unpaint = stop;
     else stop();
   });

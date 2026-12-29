@@ -12,6 +12,11 @@
 .card {
   composes: wash from "@/styles/aspect-wash.module.css";
   --card-base: var(--surface-raised);
+  /* The pending ring sits in the corner, further in than on a square card so that the rounded end
+     does not cut across it. */
+  --pending-inset-end: var(--space-3);
+  --pending-inset-top: 1px;
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   align-items: center;

@@ -31,7 +31,7 @@ export default function ZenStrip({ label, nodes, renderGlyph, selectedId, exempt
         <ZenStripCard
           key={node.id}
           node={node}
-          renderGlyph={(r) => renderGlyph(node, r)}
+          renderGlyph={renderGlyph}
           isSelected={node.id === selectedId}
           isFocusExempt={exemptedIds.has(node.id)}
           onSelect={onSelect}

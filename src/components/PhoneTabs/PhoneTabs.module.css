@@ -37,6 +37,7 @@
   border: 1px solid var(--node-border);
   border-radius: 10px;
   color: var(--text-primary);
+  font-family: var(--font-sans);
   font-size: var(--text-sm);
   font-weight: 600;
   pointer-events: none;

@@ -1,5 +1,6 @@
 //! The rule commands answer the shared conformance corpora: what the frontend reads as data is what
-//! `conformance/plan-triage.json` and `conformance/parenting.json` write down.
+//! `conformance/plan-triage.json`, `conformance/parenting.json` and `conformance/status-cycle.json`
+//! write down.
 
 use super::*;
 use serde_json::{from_value, Value};
@@ -11,6 +12,11 @@ const PLAN_CORPUS: &str = include_str!(concat!(
 const PARENTING_CORPUS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../conformance/parenting.json"
+));
+
+const STATUS_CYCLE_CORPUS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../conformance/status-cycle.json"
 ));
 
 fn corpus(text: &str) -> Value {
@@ -115,4 +121,13 @@ fn the_parenting_table_is_the_corpus_matrix() {
         tables.parenting.len(),
         corpus["kinds"].as_array().expect("kinds").len()
     );
+}
+
+#[test]
+fn the_status_cycle_tables_are_the_corpus_tables() {
+    let corpus = corpus(STATUS_CYCLE_CORPUS);
+    let tables = serde_json::to_value(rule_tables_now()).expect("tables");
+
+    assert_eq!(tables["statusCycle"], corpus["statusCycle"]);
+    assert_eq!(tables["verdictCycle"], corpus["verdictCycle"]);
 }

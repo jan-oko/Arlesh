@@ -25,6 +25,12 @@
   z-index: 320;
 }
 
+/* While the phone's node search is up its keyboard shrinks the page and the bars are hidden behind
+   it: the toasts sit on the page's bottom edge, not above the room kept for the bars. */
+:global(body:has([data-touch-sheet])) .stack {
+  bottom: var(--space-3);
+}
+
 .toast {
   /* Under a card toast, when both are up. */
   order: 2;

@@ -59,3 +59,21 @@ export function reportPressTiming(seq: number, ipcApplyMs: number): void {
     // Timing is best-effort.
   }
 }
+
+/**
+ * Tells the backend that this window took in a `board-item` of `revision` and a frame passed, `drawMs`
+ * after the event reached it: the backend's "press item shown" is only when it was sent. Not proof that
+ * the frame painted the node's new mark: that is measured by capturing the window.
+ * Fire and forget, as {@link reportPressTiming}.
+ */
+export function reportItemDrawn(revision: number, drawMs: number, pressMs?: number): void {
+  try {
+    invokeOutsideGesture("report_item_drawn", {
+      revision,
+      drawMs: Math.round(drawMs),
+      ...(pressMs === undefined ? {} : { pressMs: Math.round(pressMs) }),
+    }).catch(() => undefined);
+  } catch {
+    // Timing is best-effort.
+  }
+}

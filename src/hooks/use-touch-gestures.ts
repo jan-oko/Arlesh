@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
-  DOUBLE_TAP_MS, LONG_PRESS_MS, classifyRelease, isSecondTap, isStill, isTwoFingerSwipeUp,
+  DOUBLE_TAP_MS, LONG_PRESS_MS, SWIPE_MIN_PX, classifyRelease, isSecondTap, isStill, isTwoFingerSwipeUp,
   type TouchSample, type TwoFingers,
 } from "@/utils/touch/gestures";
 import { prefersReducedMotion } from "@/utils/prefers-reduced-motion";
@@ -35,6 +35,18 @@ export interface TouchGestureHandlers {
     move: (x: number, y: number) => void;
     end: (x: number, y: number) => void;
   };
+  /**
+   * Rows that follow the finger and show what letting go would do (the phone's node search). Given
+   * this, the first move past the tap slop picks the axis for the whole touch: a sideways one is a
+   * swipe, at any speed, that acts past `SWIPE_MIN_PX`; a vertical one is the browser's scroll.
+   * Neither is ever also a tap. A held row does not move, and scrolling lets the hold go.
+   */
+  follow?: {
+    /** Where the finger on `id` is, sideways from where it went down; `null` once it lets go. */
+    slide: (id: string, dx: number | null) => void;
+    /** The row a hold has registered on, while the finger is still down; `null` once it is not. */
+    hold: (id: string | null) => void;
+  };
   /** Two fingers swiped up together, anywhere in the container. Never also a one-finger gesture. */
   onTwoFingerUp?: () => void;
 }
@@ -61,6 +73,8 @@ interface Press {
   dragging: boolean;
   /** Whether the swipe in the direction the finger is going would fly this element out. */
   leaves: boolean;
+  /** The axis a followed row's finger has taken, once it has moved. */
+  axis: "x" | "y" | null;
 }
 
 /** A touch with two or more fingers in progress: a pinch, a two-finger swipe or a multi-finger tap. */
@@ -132,6 +146,33 @@ export function useTouchGestures(
       if ((!slidesRows && !leaves) || element === null || prefersReducedMotion()) return;
       element.style.transform = dx === 0 ? "" : `translateX(${slideOffset(dx, leaves)}px)`;
       element.style.transition = dx === 0 ? "transform 0.15s ease" : "none";
+    }
+
+    /** Lets a followed row go: it is back in its place, and no longer held. */
+    function letGo(current: Press | null) {
+      const follow = latest.current.follow;
+      if (follow === undefined || current === null || current.id === null) return;
+      follow.hold(null);
+      follow.slide(current.id, null);
+    }
+
+    function trackFollowed(current: Press, follow: NonNullable<TouchGestureHandlers["follow"]>) {
+      if (current.id === null) return;
+      const dx = current.last.x - current.start.x;
+      const axis = Math.abs(dx) > Math.abs(current.last.y - current.start.y) ? "x" : "y";
+      // A held row stays put and still opens on the lift; only a scroll takes the hold away.
+      if (current.held && axis === "x") return;
+      if (current.held) follow.hold(null);
+      current.held = false;
+      current.axis ??= axis;
+      if (current.axis === "x") follow.slide(current.id, dx);
+    }
+
+    /** The lift of a followed row that moved: a swipe past the threshold, or nothing. Never a tap. */
+    function releaseFollowed(current: Press, end: TouchSample) {
+      const dx = end.x - current.start.x;
+      if (current.axis !== "x" || Math.abs(dx) < SWIPE_MIN_PX) return;
+      latest.current.onSwipe(current.id, dx > 0 ? "right" : "left", current.target);
     }
 
     /** Springs an element back to its place, whether it was dragged or flown out. */
@@ -211,6 +252,7 @@ export function useTouchGestures(
         // read only by `finishMulti`.
         clearHold();
         if (press !== null) slide(press.element, 0, press.leaves);
+        letGo(press);
         press = null;
         trackMulti(event);
         return;
@@ -218,7 +260,10 @@ export function useTouchGestures(
       multi = null;
       const touch = event.touches[0];
       const target = event.target;
-      if (touch === undefined || !(target instanceof Element) || target.closest(OWN_TOUCH) !== null) {
+      // A control's mark counts from inside this surface only: a panel marked so that the view it
+      // is drawn in leaves it alone still takes its own gestures.
+      const own = target instanceof Element ? target.closest(OWN_TOUCH) : null;
+      if (touch === undefined || !(target instanceof Element) || (own !== null && container?.contains(own) === true)) {
         press = null;
         return;
       }
@@ -231,13 +276,14 @@ export function useTouchGestures(
         start, last: start, id,
         element: nodeElement instanceof HTMLElement ? nodeElement : null,
         target,
-        held: false, dragging: false, leaves: false,
+        held: false, dragging: false, leaves: false, axis: null,
       };
       clearHold();
       if (id === null) return;
       holdTimer = setTimeout(() => {
         if (press === null) return;
         press.held = true;
+        latest.current.follow?.hold(id);
         // The hold's only feedback while the finger is still down; what it opens waits for the lift.
         if (typeof navigator.vibrate === "function") navigator.vibrate(10);
       }, LONG_PRESS_MS);
@@ -250,6 +296,11 @@ export function useTouchGestures(
       press.last = sample(touch, event.timeStamp);
       if (isStill(press.start, press.last)) return;
       clearHold();
+      const follow = latest.current.follow;
+      if (follow !== undefined) {
+        trackFollowed(press, follow);
+        return;
+      }
       const drag = latest.current.holdDrag;
       if (press.held && drag !== undefined && press.id !== null) {
         if (!press.dragging) drag.start(press.id, press.start.x, press.start.y);
@@ -277,6 +328,12 @@ export function useTouchGestures(
       const touch = event.changedTouches[0];
       const end = touch === undefined ? current.last : sample(touch, event.timeStamp);
       const on = latest.current;
+      letGo(current);
+      if (current.axis !== null) {
+        event.preventDefault();
+        releaseFollowed(current, end);
+        return;
+      }
       const gesture = classifyRelease(current.start, end);
       const commits = gesture.kind === "swipe" && current.leaves && slideOutcome(end.x - current.start.x) === "commit";
       // A committed swipe keeps the element where the finger left it until it has flown out.
@@ -327,6 +384,7 @@ export function useTouchGestures(
       multi = null;
       if (press !== null) slide(press.element, 0, press.leaves);
       if (press?.dragging === true) latest.current.holdDrag?.end(press.last.x, press.last.y);
+      letGo(press);
       press = null;
     }
 

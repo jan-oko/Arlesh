@@ -207,16 +207,13 @@ pub struct TurnTimings {
     pub emit: Duration,
 }
 
-/// How many times running a derive's read gives way to a writer before it is let finish: keys held
-/// down must not keep the board from ever being derived.
-const MAX_YIELDS: u32 = 2;
-
-/// Keeps the publisher off the database while it is held: see [`BoardPublisher::hold_reads`].
-pub struct ReadHold {
+/// Keeps the publisher from taking its copy of the database while it is held: see
+/// [`BoardPublisher::hold_copies`].
+pub struct CopyHold {
     inner: Arc<Inner>,
 }
 
-impl Drop for ReadHold {
+impl Drop for CopyHold {
     fn drop(&mut self) {
         self.inner.writers.send_modify(|writers| *writers -= 1);
     }
@@ -248,13 +245,15 @@ struct Inner {
     feed: ChangeFeed,
     /// Whether this publisher publishes the replicated rows.
     rows: bool,
+    /// Whether each read is made on a copy of the database, not on the database itself.
+    copies: bool,
     /// Names this publisher's hold on the change-log capture.
     owner: String,
     /// Set once the capture is given up: no later turn takes it again.
     stopped: std::sync::atomic::AtomicBool,
     state: Mutex<State>,
     seq: watch::Sender<u64>,
-    /// How many [`ReadHold`]s are out.
+    /// How many [`CopyHold`]s are out.
     writers: watch::Sender<usize>,
     stall: watch::Sender<Stall>,
 }
@@ -284,7 +283,20 @@ impl BoardPublisher {
         sink: Sink,
         runtime: &tokio::runtime::Handle,
     ) -> Self {
-        Self::spawn(factory, feed, clock, sink, runtime, false)
+        Self::spawn(factory, feed, clock, sink, runtime, false, false)
+    }
+
+    /// [`start`](Self::start) for a database with one connection, such as a Replica's: each turn
+    /// copies it ([`Db::copy`](crate::database::session::Db::copy)) and reads the copy, so a
+    /// write waits for the copy at most and never for a read.
+    pub fn start_reading_copies(
+        factory: SessionFactory,
+        feed: ChangeFeed,
+        clock: Arc<dyn Clock>,
+        sink: Sink,
+        runtime: &tokio::runtime::Handle,
+    ) -> Self {
+        Self::spawn(factory, feed, clock, sink, runtime, false, true)
     }
 
     /// [`start`](Self::start), and each event also carries the replicated source rows it changed
@@ -303,7 +315,7 @@ impl BoardPublisher {
         sink: Sink,
         runtime: &tokio::runtime::Handle,
     ) -> Self {
-        Self::spawn(factory, feed, clock, sink, runtime, true)
+        Self::spawn(factory, feed, clock, sink, runtime, true, false)
     }
 
     fn spawn(
@@ -313,10 +325,12 @@ impl BoardPublisher {
         sink: Sink,
         runtime: &tokio::runtime::Handle,
         rows: bool,
+        copies: bool,
     ) -> Self {
         let inner = Arc::new(Inner {
             feed: feed.clone(),
             rows,
+            copies,
             owner: uuid::Uuid::now_v7().to_string(),
             stopped: std::sync::atomic::AtomicBool::new(false),
             state: Mutex::new(State {
@@ -336,12 +350,13 @@ impl BoardPublisher {
         Self { inner }
     }
 
-    /// Keeps the publisher's reads off the database until the answer is dropped: a read under way
-    /// is given up (its transaction rolled back) and begun again afterwards. For a host whose
-    /// database has one connection and a writer that must not wait for a derive.
-    pub fn hold_reads(&self) -> ReadHold {
+    /// Keeps the publisher from copying the database until the answer is dropped, for a writer
+    /// whose change takes several transactions: the board is never read with half of it made.
+    /// A read already made from a copy goes on. Only for a publisher started with
+    /// [`start_reading_copies`](Self::start_reading_copies).
+    pub fn hold_copies(&self) -> CopyHold {
         self.inner.writers.send_modify(|writers| *writers += 1);
-        ReadHold {
+        CopyHold {
             inner: Arc::clone(&self.inner),
         }
     }
@@ -482,34 +497,40 @@ fn reload_event(publication: &Publication) -> ChangeEvent {
     }
 }
 
-/// Reads what a derive needs and gives the session back. `None` when a writer asked for the
-/// database meanwhile and `yields` allows giving way: the read is rolled back.
+/// A copy of the database as it stands with no [`CopyHold`] out.
+async fn copy(inner: &Inner, factory: &SessionFactory) -> Result<SessionFactory, sqlx::Error> {
+    let mut writers = inner.writers.subscribe();
+    loop {
+        // A closed channel cannot happen: `inner` holds the sender.
+        let _ = writers.wait_for(|writers| *writers == 0).await;
+        let db = factory.connect().await?;
+        // Looked at again with the connection in hand: a writer that took its hold while this
+        // waited for the connection may be between two of its transactions.
+        if *writers.borrow() == 0 {
+            return db.copy().await;
+        }
+    }
+}
+
+/// Reads what a derive needs and gives the session back: from a copy of the database when the
+/// publisher reads copies, so that a write never waits for the read.
 async fn read(
     inner: &Inner,
     factory: &SessionFactory,
     now: NaiveDateTime,
-    yields: u32,
-) -> Result<Option<super::BoardInputs>, AppError> {
-    let mut writers = inner.writers.subscribe();
-    // A closed channel cannot happen: `inner` holds the sender.
-    let _ = writers.wait_for(|writers| *writers == 0).await;
-    // The session begins before anything can give the read up: a `BEGIN` dropped half way could
-    // leave the connection inside it.
-    let mut db = factory.begin_read().await?;
-    let reading = async {
-        let blocking = crate::agents::service::blocking(&mut db, now).await?;
-        let inputs = super::BoardInputs::read(&mut db, blocking).await?;
-        let mut stall = inner.stall.subscribe();
-        let _ = stall.wait_for(|stall| !stall.read).await;
-        Ok::<_, AppError>(inputs)
+) -> Result<super::BoardInputs, AppError> {
+    let copied = if inner.copies {
+        Some(copy(inner, factory).await?)
+    } else {
+        None
     };
-    let inputs = tokio::select! {
-        biased;
-        _ = writers.wait_for(|writers| *writers > 0), if yields < MAX_YIELDS => return Ok(None),
-        inputs = reading => inputs?,
-    };
+    let mut db = copied.as_ref().unwrap_or(factory).begin_read().await?;
+    let blocking = crate::agents::service::blocking(&mut db, now).await?;
+    let inputs = super::BoardInputs::read(&mut db, blocking).await?;
+    let mut stall = inner.stall.subscribe();
+    let _ = stall.wait_for(|stall| !stall.read).await;
     db.commit().await?;
-    Ok(Some(inputs))
+    Ok(inputs)
 }
 
 /// Derives the board from `inputs` away from the runtime's workers: it is CPU for a long while on a
@@ -565,23 +586,20 @@ async fn turn(
     sink: &Sink,
     trigger: &Trigger,
 ) -> Option<u64> {
-    let mut yields = 0;
-    let (inputs, revision, now, read_time) = loop {
-        // Read before the derive begins: the feed is bumped only after a write commits, so the
-        // board holds at least the writes this revision counts.
-        let revision = inner.feed.revision();
-        let now = clock.now();
-        tracing::debug!(revision, "deriving the board");
-        let started = std::time::Instant::now();
-        match read(inner, factory, now, yields).await {
-            Ok(Some(inputs)) => break (inputs, revision, now, started.elapsed()),
-            Ok(None) => yields += 1,
-            Err(error) => {
-                tracing::error!(error = %error, "the board could not be read; keeping the last publication");
-                return None;
-            }
+    // Read before the derive begins: the feed is bumped only after a write commits, so the
+    // board holds at least the writes this revision counts.
+    let revision = inner.feed.revision();
+    let now = clock.now();
+    tracing::debug!(revision, "deriving the board");
+    let started = std::time::Instant::now();
+    let inputs = match read(inner, factory, now).await {
+        Ok(inputs) => inputs,
+        Err(error) => {
+            tracing::error!(error = %error, "the board could not be read; keeping the last publication");
+            return None;
         }
     };
+    let read_time = started.elapsed();
     let started = std::time::Instant::now();
     let load = match derive(inner, inputs, now).await {
         Ok(load) => load,

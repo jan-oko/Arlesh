@@ -194,3 +194,79 @@ async fn press_bench() {
         );
     }
 }
+
+/// Presses again while the one before is still being derived and settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs ARLESH_BENCH_DB, a copy of a database"]
+async fn busy_press_bench() {
+    let path = std::env::var("ARLESH_BENCH_DB").expect("ARLESH_BENCH_DB names a copy");
+    let factory = open(
+        std::path::Path::new(&path),
+        OpenMode::Write {
+            client: "press-bench".parse().expect("a client name"),
+            force: false,
+        },
+    )
+    .await
+    .expect("the copy opens");
+    let timings = Timings {
+        settle_wait: Duration::from_secs(120),
+        ahead_limit: Duration::from_secs(120),
+        ..Timings::default()
+    };
+    let server = ServerRig::over(factory).await;
+    let rig = Rig::over(server, |_| Vec::new(), None, false, timings).await;
+    rig.local().await;
+    quiet(&rig).await;
+    let load = rig
+        .local()
+        .await
+        .publisher()
+        .latest()
+        .expect("a board")
+        .load
+        .clone();
+    println!("{} tasks on the board", load.tasks.len());
+    let leaves: Vec<NodeId> = load
+        .tasks
+        .iter()
+        .filter(|task| task.id.stored().is_some() && !task.compound && !task.status.is_done())
+        .filter(|task| !load.tasks.iter().any(|other| other.parent_id == task.id))
+        .map(|task| task.id.clone())
+        .collect();
+    let mut all = Vec::new();
+    for gap in [100u64, 300, 700, 1000, 1500, 2000, 2500] {
+        for index in 0..8 {
+            let id = leaves[index % 4].clone();
+            let started = Instant::now();
+            let pressed = rig
+                .replica
+                .step_task_status(id, StatusStep::Advance, Some(true))
+                .await;
+            if pressed.is_err() {
+                continue;
+            }
+            let took = started.elapsed();
+            let turn = rig
+                .replica
+                .press_timings()
+                .last()
+                .map(|press| (press.turn.read, press.turn.derive));
+            println!("gap {gap} ms #{index}: item and answer in {took:?}; a board read and derive {turn:?}");
+            all.push(took);
+            tokio::time::sleep(Duration::from_millis(gap)).await;
+        }
+        quiet(&rig).await;
+    }
+    all.sort();
+    println!(
+        "presses {} median {:?} p90 {:?} max {:?} over100 {}",
+        all.len(),
+        all[all.len() / 2],
+        all[all.len() * 9 / 10],
+        all[all.len() - 1],
+        all.iter()
+            .filter(|took| **took > Duration::from_millis(100))
+            .count()
+    );
+}

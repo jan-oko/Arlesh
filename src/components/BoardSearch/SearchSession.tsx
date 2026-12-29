@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
+import { currentNodeNow, useDrawnNode } from "@/hooks/use-drawn-node";
 import { useResultCycle } from "@/hooks/use-result-cycle";
 import { useNodeEditor } from "@/components/MindmapView/use-node-editor";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
@@ -42,13 +43,13 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
   const [cardId, setCardId] = useState<string | null>(null);
   const [press, setPress] = useState<Press | null>(null);
 
-  const cardNode = cardId === null ? undefined : findNode(tree, cardId);
-  const pressed = press === null ? undefined : findNode(tree, press.nodeId);
+  const cardNode = useDrawnNode(cardId === null ? undefined : findNode(tree, cardId));
+  const pressed = useDrawnNode(press === null ? undefined : findNode(tree, press.nodeId));
   const changed = press !== null && pressed !== undefined && stateSignature(pressed) !== press.before;
   const dismissPress = useCallback(() => setPress(null), []);
 
   function cycleFromSearch(nodeId: string) {
-    const node = findNode(tree, nodeId);
+    const node = currentNodeNow(findNode(tree, nodeId));
     if (node === undefined) return;
     const asked = cycle(nodeId);
     setPress((last) => (asked ? { nodeId, before: stateSignature(node), count: (last?.count ?? 0) + 1 } : null));
@@ -76,6 +77,7 @@ export default function SearchSession({ tree, allTasksAndGoals, settle, onSelect
       {searchOpen && (
         <NodeSearchModal
           nodes={searchableNodes}
+          nodeOf={(id) => currentNodeNow(findNode(tree, id))}
           onSelect={onSelect}
           onCycle={cycleFromSearch}
           onEdit={openEditor}

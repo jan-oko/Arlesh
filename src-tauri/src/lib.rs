@@ -241,6 +241,7 @@ pub fn run() {
             commands::board::board_head,
             commands::board::report_board_divergence,
             commands::replica::report_press_timing,
+            commands::replica::report_item_drawn,
             commands::replica::board_pending,
             commands::node_gestures::delete_nodes,
             commands::node_gestures::run_gesture,

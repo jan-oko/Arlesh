@@ -64,13 +64,13 @@ export default function NodeCard({ tree, node, answers, onStep, onOpenEditor }: 
     return (
       <ZenJudgedCard
         node={washed} path={path} width={CARD_WIDTH} text={ZEN_TEXT}
-        renderGlyph={(r) => isCommitment ? (
+        renderGlyph={(drawn, r) => isCommitment ? (
           <CommitmentIcon
             cx={r} cy={r} r={r * 0.9} color="var(--card-text-strong)" opacity={1}
-            state={commitmentGlyphState(node.verdict, node.expired === true)}
+            state={commitmentGlyphState(drawn.verdict, drawn.expired === true)}
           />
         ) : (
-          <ExpectationIcon cx={r} cy={r} r={r * 0.9} color="var(--card-text-strong)" opacity={1} status={node.status} />
+          <ExpectationIcon cx={r} cy={r} r={r * 0.9} color="var(--card-text-strong)" opacity={1} status={drawn.status} />
         )}
         onStep={step}
         stepLabel={isCommitment ? t("listView:cycleVerdict") : t("listView:releaseToggle")}

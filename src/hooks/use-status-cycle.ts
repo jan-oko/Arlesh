@@ -1,9 +1,10 @@
+import { currentNodeNow } from "@/hooks/use-drawn-node";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { updateGoal } from "@/api/goals";
 import type { BacklogCleared, StatusRefusal, StatusStep } from "@/api/node-gestures";
 import { stepTaskStatus } from "@/api/node-gestures";
-import { GOAL_STATUS } from "@/utils/status-mapping";
+import { toggledGoalStatus } from "@/utils/status-mapping";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { rowIdOf } from "@/utils/node-identity";
 import { acknowledged, useOccurrenceCompletion } from "@/hooks/use-occurrence-completion";
@@ -108,7 +109,7 @@ export function useStatusCycle({ findNode, showToast }: Options): StatusCycle {
 
   const cycleStatus = useCallback(
     (nodeId: string) => {
-      const node = findNode(nodeId);
+      const node = currentNodeNow(findNode(nodeId));
       if (node === undefined) return;
       // A wait's glyph releases it (or takes the release back). Its check task is a Task row, and
       // cycles like one: marking it done records the check, and taking it back reopens it.
@@ -116,7 +117,7 @@ export function useStatusCycle({ findNode, showToast }: Options): StatusCycle {
       // A goal toggles active ↔ achieved on click — no modal.
       if (node.kind === "goal") {
         const dbId = rowIdOf(node);
-        const next = node.status === GOAL_STATUS.ACHIEVED ? GOAL_STATUS.ACTIVE : GOAL_STATUS.ACHIEVED;
+        const next = toggledGoalStatus(node.status);
         void submit(node, {
           refuseReadOnly: refuseReadOnly(nodeId),
           send: async (confirmed) => { await updateGoal(dbId, { status: next }, ...acknowledged(confirmed)); },
@@ -134,7 +135,7 @@ export function useStatusCycle({ findNode, showToast }: Options): StatusCycle {
 
   const toggleStarted = useCallback(
     (nodeId: string) => {
-      const node = findNode(nodeId);
+      const node = currentNodeNow(findNode(nodeId));
       if (node?.kind !== "task") return;
       stepStatus(node, "alt");
     },
