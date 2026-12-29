@@ -11,7 +11,7 @@
 //! Delete does to one. A request that merely repeats the occurrence's current window or parent,
 //! as a full editor save does, is not a move and is let through.
 
-use crate::nodes::id::RowId;
+use crate::nodes::{id::RowId, new_id::write_instant};
 use chrono::{NaiveDate, NaiveDateTime};
 
 use super::{
@@ -341,8 +341,8 @@ pub async fn update_wait(
             (true, true) => overlay
                 .released_at
                 .take()
-                .or_else(|| Some(crate::tasks::waits::instant_column(now))),
-            (true, false) => Some(crate::tasks::waits::instant_column(now)),
+                .or_else(|| Some(crate::tasks::waits::instant_column(write_instant(now)))),
+            (true, false) => Some(crate::tasks::waits::instant_column(write_instant(now))),
             (false, _) => None,
         };
     }
@@ -597,8 +597,10 @@ fn apply_task_status(overlay: &mut TaskOverlay, status: &Status, now: NaiveDateT
         other => other.as_db().map(str::to_string),
     };
     overlay.resolved_at = match (status.is_done(), was_done) {
-        (true, true) => overlay.resolved_at.or_else(|| Some(resolved_at_ms(now))),
-        (true, false) => Some(resolved_at_ms(now)),
+        (true, true) => overlay
+            .resolved_at
+            .or_else(|| Some(resolved_at_ms(write_instant(now)))),
+        (true, false) => Some(resolved_at_ms(write_instant(now))),
         (false, _) => None,
     };
     // A status given to an archived occurrence brings it back into play.
@@ -683,8 +685,10 @@ pub async fn update_goal(
         // Saving an achieved occurrence again keeps the instant it was achieved: that instant is
         // what an Interval's next window and a cooldown count from.
         overlay.resolved_at = match (status == "achieved", was_achieved) {
-            (true, true) => overlay.resolved_at.or_else(|| Some(resolved_at_ms(now))),
-            (true, false) => Some(resolved_at_ms(now)),
+            (true, true) => overlay
+                .resolved_at
+                .or_else(|| Some(resolved_at_ms(write_instant(now)))),
+            (true, false) => Some(resolved_at_ms(write_instant(now))),
             (false, _) => None,
         };
         overlay.tombstone = None;
@@ -747,8 +751,10 @@ pub async fn update_commitment(
         // The same verdict saved again keeps the instant it was recorded: a cooldown and an
         // Interval's next window count from it.
         overlay.resolved_at = match (verdict.is_resolved(), unchanged) {
-            (true, true) => overlay.resolved_at.or_else(|| Some(resolved_at_ms(now))),
-            (true, false) => Some(resolved_at_ms(now)),
+            (true, true) => overlay
+                .resolved_at
+                .or_else(|| Some(resolved_at_ms(write_instant(now)))),
+            (true, false) => Some(resolved_at_ms(write_instant(now))),
             (false, _) => None,
         };
         overlay.tombstone = None;

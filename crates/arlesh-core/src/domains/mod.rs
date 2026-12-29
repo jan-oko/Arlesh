@@ -6,7 +6,6 @@ mod rows;
 pub mod rules;
 
 use crate::nodes::id::RowId;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::database::session::{Db, Transactional};
 use crate::error::AppError;
@@ -90,10 +89,7 @@ impl<'session> DomainOperator<'session> {
         .fetch_one(&mut *self.connection)
         .await?;
 
-        let position = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
+        let position = crate::nodes::new_id::insertion_position();
         sqlx::query("UPDATE domains SET position = ? WHERE id = ?")
             .bind(position)
             .bind(id)

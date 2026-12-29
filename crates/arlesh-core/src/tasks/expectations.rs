@@ -711,9 +711,10 @@ pub async fn reopen_expectation_check(
     db.expectations().get(id).await
 }
 
-/// The wall-clock instant a write is stamped with.
+/// The wall-clock instant a write is stamped with: the moment it was pressed when it carries one
+/// ([`crate::nodes::new_id::write_instant`]), else now.
 pub fn now() -> NaiveDateTime {
-    crate::clock::now()
+    crate::nodes::new_id::write_instant(crate::clock::now())
 }
 
 /// A Check every's two column values.

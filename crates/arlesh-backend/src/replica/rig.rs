@@ -126,6 +126,9 @@ pub struct Gated {
     pub calls: AtomicU32,
     /// Whether writes fail as an unreachable server does.
     pub unreachable: AtomicBool,
+    /// Whether the server is one that ignores the seed a write was sent with, as an older one
+    /// does: it mints its own ids and stamps its own clock.
+    pub unseeded: AtomicBool,
 }
 
 impl Gated {
@@ -136,12 +139,32 @@ impl Gated {
             open: tokio::sync::watch::channel(true).0,
             calls: AtomicU32::new(0),
             unreachable: AtomicBool::new(false),
+            unseeded: AtomicBool::new(false),
         }
+    }
+
+    /// Runs `write` as the server this gate stands for runs it: under the caller's seed, or on a
+    /// task of its own, which does not inherit it.
+    async fn serve<T: Send + 'static>(
+        &self,
+        write: impl std::future::Future<Output = Result<T, WireError>> + Send + 'static,
+    ) -> Result<T, WireError> {
+        if !self.unseeded.load(Ordering::SeqCst) {
+            return write.await;
+        }
+        tokio::spawn(write)
+            .await
+            .map_err(|error| WireError::internal(error.to_string()))?
     }
 
     /// Holds every write that arrives from now on.
     pub fn hold(&self) {
         self.open.send_replace(false);
+    }
+
+    /// Whether writes are let through.
+    pub fn is_open(&self) -> bool {
+        *self.open.borrow()
     }
 
     /// Lets the held writes, and later ones, through.
@@ -169,10 +192,10 @@ macro_rules! gated_body {
     (status_read $s:ident $name:ident [$($arg:ident)*]) => { $s.inner.$name($($arg),*).await };
     (refused $s:ident $name:ident [$($arg:ident)*]) => { $s.inner.$name($($arg),*).await };
     (local $s:ident $name:ident [$($arg:ident)*]) => { LocalGestures.$name().await };
-    (write $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; $s.inner.$name($($arg),*).await }};
-    (create $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; $s.inner.$name($($arg),*).await }};
-    (remote $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; $s.inner.$name($($arg),*).await }};
-    (undo $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; $s.inner.$name($($arg),*).await }};
+    (write $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; let inner = Arc::clone(&$s.inner); $s.serve(async move { inner.$name($($arg),*).await }).await }};
+    (create $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; let inner = Arc::clone(&$s.inner); $s.serve(async move { inner.$name($($arg),*).await }).await }};
+    (remote $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; let inner = Arc::clone(&$s.inner); $s.serve(async move { inner.$name($($arg),*).await }).await }};
+    (undo $s:ident $name:ident [$($arg:ident)*]) => {{ $s.pass().await?; let inner = Arc::clone(&$s.inner); $s.serve(async move { inner.$name($($arg),*).await }).await }};
 }
 
 macro_rules! implement_gated {
