@@ -10,6 +10,11 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ## [Unreleased]
 
 ### Added
+- **Act on a search result from the phone.** In the node search, hold a result to edit it, swipe it
+  left to see its card, or swipe it right to step its status, with the next status shown under the
+  row as you swipe. Rows are taller, toasts sit at the bottom of the screen while the search is open,
+  and the card fits the screen.
+
 - **On Agent in the List View.** A new option beside Unblock, Expectations and Review lists every
   task an agent holds, including blocked and backlogged ones, and nothing else. It is in the preset
   dropdown and the phone's preset sheet, and `Alt+G` selects it (again to go back).
