@@ -58,7 +58,7 @@ pub(super) async fn quiet(rig: &Rig) {
     }
 }
 
-pub(super) fn publications(rig: &Rig) -> usize {
+fn publications(rig: &Rig) -> usize {
     rig.published.lock().expect("lock").len()
 }
 

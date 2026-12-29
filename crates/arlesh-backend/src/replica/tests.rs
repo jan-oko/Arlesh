@@ -341,7 +341,7 @@ async fn origins_after(local: &SqliteBackend, seq: u64) -> Vec<Option<ChangeOrig
 /// on the server the user's.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_publication_says_who_made_the_change_on_the_server() {
-    let rig = Rig::start(|_| Vec::new()).await;
+    let rig = Rig::start_patient().await;
     rig.converge().await;
     let local = rig.local().await;
     // The first publication is nobody's: it is not one of those asked about.

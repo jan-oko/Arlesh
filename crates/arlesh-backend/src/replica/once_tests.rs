@@ -12,7 +12,7 @@ use chrono::Timelike;
 use serde_json::{json, Value};
 
 use super::{
-    stage_tests::{publications, quiet, rig_with_habit, rig_with_task, step},
+    stage_tests::{quiet, rig_with_habit, rig_with_task, step},
     tests::{first_project, task, Rig},
 };
 use crate::{
@@ -38,13 +38,34 @@ fn window() -> (chrono::NaiveDate, u32) {
     )
 }
 
+/// The number of the newest publication.
+async fn newest(rig: &Rig) -> u64 {
+    rig.local()
+        .await
+        .publisher()
+        .head()
+        .map_or(0, |head| head.seq)
+}
+
+/// How many boards writes have been published as after publication `since`. A board the publisher's
+/// minute tick asked for is not counted: a tick's derive under way as a press lands publishes the
+/// press too, whatever the server then says.
+async fn published_since(rig: &Rig, since: u64) -> usize {
+    let local = rig.local().await;
+    let events = local.publisher().after(since, Duration::ZERO).await;
+    events
+        .iter()
+        .filter(|event| !event.data.contains("\"origin\":\"time\""))
+        .count()
+}
+
 /// Makes `press` with the server held, and answers how many boards it was published as: the
 /// prediction's, and another when the server's rows were not the predicted ones. The server is
 /// let through more than a second later, so any clock of its own would show.
 macro_rules! published_by {
     ($rig:expr, $press:expr) => {{
         quiet(&$rig).await;
-        let before = publications(&$rig);
+        let before = newest(&$rig).await;
         $rig.gate.hold();
         $press.await.expect("a press");
         quiet(&$rig).await;
@@ -52,7 +73,7 @@ macro_rules! published_by {
         $rig.gate.release();
         $rig.converge().await;
         quiet(&$rig).await;
-        publications(&$rig) - before
+        published_since(&$rig, before).await
     }};
 }
 
@@ -284,13 +305,13 @@ async fn an_undo_of_a_confirmed_press_is_derived_once_and_takes_it_back() {
         rig.replica
             .step_task_status(made.id.clone(), StatusStep::Advance, None)
     );
-    let before = publications(&rig);
+    let before = newest(&rig).await;
 
     rig.replica.undo().await.expect("an undo");
     rig.converge().await;
     quiet(&rig).await;
 
-    assert_eq!(publications(&rig), before + 1);
+    assert_eq!(published_since(&rig, before).await, 1);
     let board = rig.local().await.publisher().latest().expect("a board");
     let task = board.load.tasks.iter().find(|task| task.id == made.id);
     let status = serde_json::to_value(task.map(|task| &task.status)).expect("a status");
@@ -318,7 +339,7 @@ async fn a_server_that_ignores_the_seed_is_derived_again_and_its_rows_kept() {
 async fn another_clients_change_arriving_with_the_confirmation_is_published() {
     let (rig, made) = rig_with_task().await;
     quiet(&rig).await;
-    let before = publications(&rig);
+    let before = newest(&rig).await;
     rig.gate.hold();
     step(&rig, &made.id).await;
     quiet(&rig).await;
@@ -333,7 +354,7 @@ async fn another_clients_change_arriving_with_the_confirmation_is_published() {
     rig.converge().await;
     quiet(&rig).await;
 
-    assert_eq!(publications(&rig), before + 2);
+    assert_eq!(published_since(&rig, before).await, 2);
     let board = rig.local().await.publisher().latest().expect("a board");
     assert!(board
         .load

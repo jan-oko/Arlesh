@@ -931,7 +931,7 @@ async fn every_board_write_paints_before_the_server_answers() {
 
 #[tokio::test]
 async fn replica_and_server_end_byte_identical_after_a_mixed_session() {
-    let rig = Rig::start(|_| Vec::new()).await;
+    let rig = Rig::start_patient().await;
     rig.server
         .sql("INSERT INTO agents (id, name, account, session_uuid, token_sha256, created_at) VALUES (1, 'painter', 'default', 's1', 'T1', 'x')")
         .await;
