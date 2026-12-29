@@ -10,8 +10,9 @@ const ICON_R = 9;
 
 interface Props {
   node: MindmapNode;
-  /** The kind's glyph, drawn in a `2 × ICON_R` square — the Commitment's verdict or the wait's state. */
-  renderGlyph: (r: number) => ReactNode;
+  /** The kind's glyph, drawn in a `2 × ICON_R` square — the Commitment's verdict or the wait's state.
+   * Draw it from the node it is given, never one held outside: a press shows there first. */
+  renderGlyph: (node: MindmapNode, r: number) => ReactNode;
   isSelected: boolean;
   isFocusExempt: boolean;
   onSelect: (nodeId: string) => void;
@@ -42,7 +43,7 @@ export default function ZenStripCard({ node: held, renderGlyph, isSelected, isFo
     >
       <StatusStepButton label={stepLabel} onStep={() => { onSelect(node.id); onStepGlyph(node.id); }}>
         <svg width={ICON_R * 2} height={ICON_R * 2} viewBox={`0 0 ${ICON_R * 2} ${ICON_R * 2}`} aria-hidden="true">
-          {renderGlyph(ICON_R)}
+          {renderGlyph(node, ICON_R)}
         </svg>
       </StatusStepButton>
       <span className={styles.title} dir="auto">{node.title}</span>

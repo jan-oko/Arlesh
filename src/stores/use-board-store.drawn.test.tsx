@@ -8,6 +8,8 @@ import type { MindmapLoad } from "@/api/mindmap";
 import type { ItemLifecycle } from "@/api/scope-lifecycle";
 import type { Verdict } from "@/api/verdict";
 import CardToast from "@/components/BoardSearch/CardToast";
+import ZenJudgedCard from "@/components/ZenView/ZenJudgedCard";
+import ZenStrip from "@/components/ZenView/ZenStrip";
 import { treeOfBoard } from "@/components/MindmapView/use-mindmap-data";
 import type { TreeInputs } from "@/components/MindmapView/use-mindmap-data";
 import { currentNodeNow } from "@/hooks/use-drawn-node";
@@ -161,6 +163,40 @@ describe("a press as the views draw it, before any board event", () => {
     expect(useBoardStore.getState().viewed).toBe(viewed);
     await waitFor(() => expect(useBoardStore.getState().viewed).toBe(useBoardStore.getState().board));
     expect(useBoardStore.getState().viewedIn).toBe("transition");
+  });
+
+  // The strip's and the large card's glyph is drawn by whoever owns them, who holds the tree's node:
+  // the pressed node has to be handed to the drawing, or the mark waits for the tree.
+  const glyph = (node: MindmapNode) => <text>{`glyph ${node.verdict}`}</text>;
+
+  it("draws a Zen strip card's glyph before any view's tree is rebuilt", async () => {
+    await holding("unresolved");
+    const node = drawn(`commitment-${PROMISE}`);
+    render(
+      <ZenStrip
+        label="Commitments" nodes={[node]} renderGlyph={glyph} selectedId={null} exemptedIds={new Set()}
+        onSelect={() => {}} onOpenEditor={() => {}} onStepGlyph={() => {}} stepLabel="Cycle"
+      />,
+    );
+
+    act(() => press(PROMISE, { verdict: "kept" }));
+
+    expect(screen.getByText("glyph kept")).toBeInTheDocument();
+  });
+
+  it("draws a large Commitment card's glyph before any view's tree is rebuilt", async () => {
+    await holding("unresolved");
+    const node = drawn(`commitment-${PROMISE}`);
+    render(
+      <ZenJudgedCard
+        node={node} path={[]} width={400} text={{ title: 22, path: 13, badge: 17, padding: 24, titleLines: 3 }}
+        renderGlyph={glyph} onStep={() => {}} stepLabel="Cycle" onOpenEditor={() => {}}
+      />,
+    );
+
+    act(() => press(PROMISE, { verdict: "kept" }));
+
+    expect(screen.getByText("glyph kept")).toBeInTheDocument();
   });
 
   it("steps from what is on screen, not from the tree the view still holds", async () => {

@@ -19,8 +19,9 @@ interface Props {
   path: readonly string[];
   width: number;
   text: ZenTextSize;
-  /** The kind's glyph in a `2 × r` square — the Commitment's verdict or the wait's state. */
-  renderGlyph: (r: number) => ReactNode;
+  /** The kind's glyph in a `2 × r` square — the Commitment's verdict or the wait's state. Draw it from
+   * the node it is given, never one held outside: a press shows there first. */
+  renderGlyph: (node: MindmapNode, r: number) => ReactNode;
   /** A tap on the glyph: judges the Commitment or releases the wait, as `Enter` does. */
   onStep: () => void;
   stepLabel: string;
@@ -56,7 +57,7 @@ export default function ZenJudgedCard({ node: held, path, width, text, renderGly
       <span className={styles.badges}>
         <StatusStepButton label={stepLabel} onStep={onStep}>
           <svg className={styles.statusIcon} viewBox={`0 0 ${ICON_BOX} ${ICON_BOX}`} aria-hidden="true">
-            {renderGlyph(ICON_BOX / 2)}
+            {renderGlyph(node, ICON_BOX / 2)}
           </svg>
         </StatusStepButton>
         <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />

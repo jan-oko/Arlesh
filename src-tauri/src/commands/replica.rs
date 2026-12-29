@@ -87,9 +87,12 @@ pub fn report_press_timing(seq: u64, ipc_apply_ms: u64) {
 }
 
 /// What a window reports of the node a press painted ahead of the board: how long from the
-/// `board-item` event reaching it to the frame that holds it having been drawn. `revision` joins it
-/// to the "press item shown" line. `press_ms` runs from the key or pointer press to the same frame:
-/// what the user waited.
+/// `board-item` event reaching it to the next frame having passed (`draw_ms`), and from the key or
+/// pointer press to that same frame (`press_ms`). `revision` joins it to the "press item shown" line.
+///
+/// It times the window's frame, not the screen: it cannot tell whether the frame painted the node's
+/// new mark, and read 17-51 ms while a Zen strip's glyph took 150-250 ms to change. What the user
+/// sees is measured by capturing the window.
 #[tauri::command]
 pub fn report_item_drawn(revision: u64, draw_ms: u64, press_ms: Option<u64>) {
     tracing::info!(
@@ -97,6 +100,6 @@ pub fn report_item_drawn(revision: u64, draw_ms: u64, press_ms: Option<u64>) {
         revision,
         draw_ms,
         press_ms,
-        "press item drawn in the window"
+        "press item taken in and a frame passed in the window"
     );
 }

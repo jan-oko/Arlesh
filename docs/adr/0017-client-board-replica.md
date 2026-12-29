@@ -129,6 +129,14 @@ windows with the snapshot and each event's `source` instead
     next frame, in a React transition when no node was added or removed. A second copy of the item
     in a store of its own was not used: the row in the one board cannot disagree with it.
 
+    **Everything that draws the node takes it from that read, a glyph passed in as a function too.**
+    The Zen strips and the large Commitment and wait card were given a drawing that closed over the
+    tree's node, so their mark changed only when the tree was rebuilt: 150 to 250 ms after the key on
+    screen, while the window's log said 17 to 51 ms. The drawing is now handed the node as read.
+    Captured from the window on 2026-12-29 (unoptimised box), the new glyph is on screen 100 ms after
+    the key in nearly every press in the Zen, List and Mindmap views; a Mindmap Commitment also waits
+    the 300 ms that tells Enter from Enter-Enter.
+
     The item is **not** ADR 0012's lane coming back. That lane predicted in the frontend, with a
     patch written by hand for each action and confirmed by hand. Here the real command has already
     run; the layer only shows part of its result early. It holds no rule, is outside the board's
