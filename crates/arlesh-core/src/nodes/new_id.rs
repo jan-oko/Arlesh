@@ -10,19 +10,27 @@
 //! module mints are a function of the seed and of how many were minted before, so two databases that
 //! run the same code over the same rows under the same seed mint the same ids. The client sends the
 //! seed as the `X-Arlesh-Request-Id` header, and the server runs the call under it.
+//!
+//! The seed is a UUIDv7, so it also says **when** the write was pressed: what the write stamps and
+//! the positions it gives come from that ([`write_instant`], [`insertion_position`]), within the
+//! bounds of [`write_time`](super::rules::write_time), so the two runs agree on those too.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use chrono::{DateTime, NaiveDateTime, Utc};
 
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::id::RowId;
+use super::{id::RowId, rules::write_time};
 
 /// The seed a write runs under, and how many ids it has minted so far.
 struct Seed {
     id: RowId,
     minted: AtomicU32,
+    positioned: AtomicU32,
 }
 
 tokio::task_local! {
@@ -44,6 +52,7 @@ pub async fn with_seed<F: Future>(seed: RowId, work: F) -> F::Output {
         Seed {
             id: seed,
             minted: AtomicU32::new(0),
+            positioned: AtomicU32::new(0),
         },
         work,
     )
@@ -55,7 +64,54 @@ pub fn current_seed() -> Option<RowId> {
     SEED.try_with(|seed| seed.id).ok()
 }
 
+/// The wall-clock instant the current write is stamped with, when the reader's clock says `now`:
+/// the moment it was pressed, when it runs under a seed that says so within bounds, else `now`.
+pub fn write_instant(now: NaiveDateTime) -> NaiveDateTime {
+    write_time::stamped(SEED.try_with(Seed::pressed_at).ok().flatten(), now)
+}
+
+/// The millisecond timestamp a freshly inserted row takes as its sort position: the moment of the
+/// press, and one more for each row after the first, when the write runs under an accepted seed.
+pub fn insertion_position() -> i64 {
+    SEED.try_with(Seed::next_position)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as i64
+        })
+}
+
 impl Seed {
+    /// The instant the seed was minted, in the host's wall clock. `None` for a seed that carries
+    /// no time.
+    fn pressed_at(&self) -> Option<NaiveDateTime> {
+        let instant = DateTime::<Utc>::from_timestamp_millis(self.milliseconds()?)?;
+        Some(crate::clock::wall_clock_at(
+            instant,
+            crate::clock::time_zone(),
+        ))
+    }
+
+    fn milliseconds(&self) -> Option<i64> {
+        let (seconds, nanos) = self.id.as_uuid().get_timestamp()?.to_unix();
+        i64::try_from(seconds)
+            .ok()?
+            .checked_mul(1000)?
+            .checked_add(i64::from(nanos / 1_000_000))
+    }
+
+    fn next_position(&self) -> Option<i64> {
+        let pressed = self.pressed_at()?;
+        if write_time::stamped(Some(pressed), crate::clock::now()) != pressed {
+            return None;
+        }
+        let later = self.positioned.fetch_add(1, Ordering::Relaxed);
+        Some(self.milliseconds()? + i64::from(later))
+    }
+
     /// The UUIDv7 with this seed's millisecond timestamp and random bits hashed from the seed and
     /// the count of ids minted before this one.
     fn next_id(&self) -> Uuid {
