@@ -43,6 +43,7 @@ export const GESTURES: readonly GestureEntry[] = [
   { id: "tabSwipe", scope: "all", gestureKey: "gestureTabSwipe", doesKey: "gestureTabSwipeDoes" },
   { id: "tabSwipeUp", scope: "all", gestureKey: "gestureTabSwipeUp", doesKey: "gestureTabSwipeUpDoes" },
   { id: "tabHold", scope: "all", gestureKey: "gestureTabHold", doesKey: "gestureTabHoldDoes" },
+  { id: "tabDrag", scope: "all", gestureKey: "gestureTabDrag", doesKey: "gestureTabDragDoes" },
   { id: "mindmapEnter", scope: "mindmap", gestureKey: "gestureMindmapEnter", doesKey: "gestureMindmapEnterDoes" },
   { id: "mindmapPan", scope: "mindmap", gestureKey: "gestureMindmapPan", doesKey: "gestureMindmapPanDoes" },
   { id: "mindmapMove", scope: "mindmap", gestureKey: "gestureMindmapMove", doesKey: "gestureMindmapMoveDoes" },

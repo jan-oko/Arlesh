@@ -58,7 +58,7 @@ export default function BottomSheet({ title, onClose, note, onEscape = onClose, 
           <button type="button" className={styles.close} aria-label={t("sheetClose")} onClick={onClose}>{CLOSE_GLYPH}</button>
         </header>
         {note !== undefined && <p className={styles.note}>{note}</p>}
-        <div className={styles.body}>{children}</div>
+        <div className={styles.body} data-sheet-body="">{children}</div>
       </div>
     </div>
   );

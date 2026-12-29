@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ActionIcon, { type ActionIconName } from "@/components/ActionIcon/ActionIcon";
 import { useHoldAndLift } from "@/hooks/use-hold-and-lift";
+import type { TabRowDrag } from "@/hooks/use-tab-drag";
 import TabRenameField from "./TabRenameField";
 import styles from "./PhoneTabs.module.css";
 
@@ -19,6 +20,10 @@ interface Props {
   root: string;
   current: boolean;
   editing: boolean;
+  /** The drag handle; absent with a single tab. */
+  grip?: ReactNode;
+  /** While some row is being dragged: how this one is drawn. */
+  drag?: TabRowDrag | undefined;
   onSwitch: () => void;
   /** Absent on the last tab, which cannot be closed from here. */
   onClose?: () => void;
@@ -41,7 +46,12 @@ export default function TabListRow(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const rowClass = current ? `${styles.row} ${styles.rowCurrent}` : styles.row;
+  const { drag } = props;
+  const rowClass = [
+    styles.row,
+    current ? styles.rowCurrent : "",
+    drag === undefined ? "" : drag.lifted ? styles.rowLifted : styles.rowShifting,
+  ].filter(Boolean).join(" ");
 
   if (editing) {
     return (
@@ -53,7 +63,8 @@ export default function TabListRow(props: Props) {
   }
 
   return (
-    <li ref={ref} className={rowClass}>
+    <li ref={ref} className={rowClass} style={drag?.style}>
+      {props.grip}
       <button type="button" className={styles.go} aria-current={current ? "true" : undefined} {...press}>
         <span className={styles.icon}><ActionIcon name={icon} /></span>
         <span className={styles.text}>

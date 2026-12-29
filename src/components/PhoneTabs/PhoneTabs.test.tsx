@@ -11,6 +11,7 @@ import { PHONE_LAYOUT_QUERY, TOUCH_ONLY_QUERY, TOUCH_QUERY } from "@/hooks/use-m
 import { LONG_PRESS_MS, TAB_SLIDE_MS } from "@/utils/touch/gestures";
 import { dismissTopSheet } from "@/utils/dismiss-sheet";
 import { surfaceCommand } from "@/test/surface-command";
+import { SCROLL_TICK_MS } from "@/utils/touch/edge-scroll";
 import { PEEK_MS } from "./TabPeek";
 
 const PORTRAIT_QUERY = "(orientation: portrait)";
@@ -520,5 +521,139 @@ describe("the view moving with a swipe on the bottom bars", () => {
     fireEvent.click(rowButton("Today"));
     expect(activeIndex()).toBe(0);
     expect(slides).toHaveLength(0);
+  });
+});
+
+describe("reordering the tab list by its handles", () => {
+  const ROW = 60;
+  beforeEach(() => {
+    threeTabs();
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(ROW);
+    render(<Phone />);
+    openList();
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const grip = (label: string) => within(sheet()).getByRole("button", { name: `tabsMove ${label}` });
+  const order = () => strip().tabs.map((tab) => tab.customTitle ?? tab.title);
+  const rows = () => within(sheet()).getAllByRole("listitem");
+  const down = (label: string) => fireEvent.pointerDown(grip(label), { pointerId: 1, clientY: 300 });
+  const moveBy = (dy: number) => { fireEvent.pointerMove(window, { pointerId: 1, clientY: 300 + dy }); };
+  const drop = () => { fireEvent.pointerUp(window, { pointerId: 1 }); };
+  const INITIAL = ["Today", "Weekend jobs", "Kitchen"];
+
+  it("gives each row a handle, none with a single tab", () => {
+    expect(within(sheet()).getAllByRole("button", { name: /^tabsMove/ })).toHaveLength(3);
+    act(() => { strip().closeTab(tabAt(2).id); strip().closeTab(tabAt(0).id); });
+    expect(within(sheet()).queryByRole("button", { name: /^tabsMove/ })).not.toBeInTheDocument();
+  });
+
+  it("lifts the row at once, makes room, and writes the order on the drop, the open tab still open", () => {
+    const move = vi.spyOn(useTabsStore.getState(), "moveTab");
+    down("Today");
+    expect(rows()[0]?.className).toMatch(/rowLifted/);
+    moveBy(2 * ROW);
+    expect(rows()[0]?.style.transform).toBe(`translateY(${2 * ROW}px)`);
+    expect(rows()[1]?.style.transform).toBe(`translateY(${-ROW}px)`);
+    expect(order()).toEqual(INITIAL);
+    const open = strip().activeTabId;
+    drop();
+    expect(order()).toEqual(["Weekend jobs", "Kitchen", "Today"]);
+    expect(strip().activeTabId).toBe(open);
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(rows()[0]?.style.transform).toBe("");
+    expect(sheet()).toBeInTheDocument();
+  });
+
+  it("keeps the order across a restart", () => {
+    down("Kitchen");
+    moveBy(-2 * ROW);
+    drop();
+    reloadTabs();
+    expect(order()).toEqual(["Kitchen", "Today", "Weekend jobs"]);
+  });
+
+  it("stays within the list", () => {
+    down("Today");
+    moveBy(-500);
+    expect(rows()[0]?.style.transform).toBe("translateY(-12px)");
+    moveBy(500);
+    expect(rows()[0]?.style.transform).toBe(`translateY(${2 * ROW + 12}px)`);
+  });
+
+  it.each([
+    ["a cancelled touch", () => { fireEvent.pointerCancel(window, { pointerId: 1 }); }],
+    ["Android's back", () => { act(() => { dismissTopSheet(); }); }],
+  ])("puts the row back after %s, leaving the list open", (_way, end) => {
+    down("Today");
+    moveBy(2 * ROW);
+    end();
+    drop();
+    expect(order()).toEqual(INITIAL);
+    expect(rows()[0]?.style.transform).toBe("");
+    expect(sheet()).toBeInTheDocument();
+  });
+
+  it("saves a rename under way before it starts, and the renamed row has no handle", () => {
+    hold(rowButton("Today"));
+    expect(within(sheet()).queryByRole("button", { name: "tabsMove Today" })).not.toBeInTheDocument();
+    fireEvent.change(within(sheet()).getByRole("textbox"), { target: { value: "Morning" } });
+    down("Weekend jobs");
+    expect(tabAt(0).customTitle).toBe("Morning");
+    moveBy(-ROW);
+    drop();
+    expect(order()).toEqual(["Weekend jobs", "Morning", "Kitchen"]);
+  });
+
+  it("moves the tab it took when another closes mid-drag", () => {
+    down("Kitchen");
+    moveBy(-2 * ROW);
+    act(() => { strip().closeTab(tabAt(0).id); });
+    drop();
+    expect(order()).toEqual(["Kitchen", "Weekend jobs"]);
+  });
+
+  it("writes nothing when the dragged tab itself closes mid-drag", () => {
+    down("Kitchen");
+    moveBy(-2 * ROW);
+    act(() => { strip().closeTab(tabAt(2).id); });
+    drop();
+    expect(order()).toEqual(["Today", "Weekend jobs"]);
+  });
+
+  it("scrolls the list while the finger is at its edge, the row going with it", () => {
+    const body = sheet().querySelector("[data-sheet-body]");
+    const list = body?.querySelector("ul");
+    if (!(body instanceof HTMLElement) || !list) throw new Error("no list");
+    body.getBoundingClientRect = () => new DOMRect(0, 200, 390, 200);
+    list.getBoundingClientRect = () => new DOMRect(0, 200 - body.scrollTop, 390, 180);
+    down("Today");
+    moveBy(80);
+    act(() => { vi.advanceTimersByTime(3 * SCROLL_TICK_MS); });
+    expect(body.scrollTop).toBe(30);
+    expect(rows()[0]?.style.transform).toBe("translateY(110px)");
+    drop();
+    act(() => { vi.advanceTimersByTime(3 * SCROLL_TICK_MS); });
+    expect(body.scrollTop).toBe(30);
+  });
+
+  it("moves the tab a place with the arrow keys, keeping the focus", () => {
+    grip("Today").focus();
+    fireEvent.keyDown(grip("Today"), { key: "ArrowDown" });
+    expect(order()).toEqual(["Weekend jobs", "Today", "Kitchen"]);
+    expect(grip("Today")).toHaveFocus();
+    fireEvent.keyDown(grip("Today"), { key: "ArrowUp" });
+    expect(order()).toEqual(INITIAL);
+  });
+
+  it("sets the order swipes follow", () => {
+    down("Kitchen");
+    moveBy(-2 * ROW);
+    drop();
+    act(() => { dismissTopSheet(); });
+    const bar = document.querySelector("nav[data-tab-swipe] button");
+    if (bar === null) throw new Error("no bar");
+    swipe(bar, 100, 0);
+    expect(tabAt(activeIndex()).customTitle).toBe("Today");
   });
 });

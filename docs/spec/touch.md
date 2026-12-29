@@ -199,7 +199,17 @@ for the tabs anywhere.
     finger and then changes the tab without the slide.
   - With reduced motion asked for, nothing moves. Choosing a tab in the list, opening or closing one,
     and the desktop layout do not animate.
-- **Not included:** reordering tabs, and switching them in Full screen.
+- **Reordering** (user: "Let's add a drag handle to the phone tabs"). With two or more tabs each row
+  starts with a grip, two short lines, 40 px wide and the row's height; the row being renamed has
+  none. Dragging it lifts the row at once, with no hold; the row follows the finger up and down
+  within the list, the others make room, and letting go drops it there. The list scrolls while the
+  finger is near its top or bottom. The order is written once, on the drop, and is the desktop's
+  order: it persists as the strip's does, the open tab stays open, and swipes follow it. A cancelled
+  touch, or Android's back during a drag, puts the row back. A drag never switches, renames or
+  closes a tab, and one begun while another row is being renamed saves that name first. Only the
+  grip keeps the list from scrolling; the rest of the row still scrolls it. On the grip, the arrow
+  keys up and down move the tab one place. With reduced motion the other rows jump into place.
+- **Not included:** switching tabs in Full screen.
 
 ### Back at the root, and small phone fixes
 
@@ -537,6 +547,7 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Swipe the bottom bars sideways | Left goes to the next tab, right to the previous, stopping at the ends |
 | Everywhere | Swipe the bottom bars up | Opens the tab list |
 | Everywhere | Long-press a tab in the tab list | Renames it, once the finger lifts |
+| Everywhere | Drag a tab's handle in the tab list | Moves it in the tab order |
 | Mindmap | Double-tap a node | Enters its subtree |
 | Mindmap | Drag the canvas | Pans the map |
 | Mindmap | Hold a node, then drag | Moves it under another parent or reorders it |

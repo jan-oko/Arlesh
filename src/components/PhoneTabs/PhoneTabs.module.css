@@ -60,6 +60,47 @@
   background: var(--node-bg-hover);
 }
 
+/* The drag handle: the row's full height, and the only part of the row that does not scroll. */
+.grip {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The grip's own width stands in for most of the row's start padding. */
+.grip + .go {
+  padding-inline-start: var(--space-1);
+}
+
+.rowLifted {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  border-top-color: transparent;
+  background: var(--node-bg-hover);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 50%);
+}
+
+.rowShifting {
+  transition: transform 0.16s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowShifting {
+    transition: none;
+  }
+}
+
 .go {
   flex: 1;
   min-width: 0;
