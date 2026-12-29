@@ -34,9 +34,37 @@
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
+  flex-direction: column;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* The open tab's name, tucked under the title inside the bar's height. Taps go through to the
+   title above it. */
+.tabName {
+  margin-top: -10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 13px;
+  pointer-events: none;
+}
+
+/* The portrait breadcrumb's chevron hangs left of the title's cell (`.backChevron`); this is where
+   its glyph starts. */
+.tabNameUnderChevron {
+  margin-inline-start: -13px;
 }
 
 .viewName {
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 700;

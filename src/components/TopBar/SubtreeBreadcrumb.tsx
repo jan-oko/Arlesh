@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import type { SubtreeCrumb } from "@/stores/use-mindmap-store";
@@ -15,6 +15,13 @@ interface Props {
    * chevron opens the same menu the `…` does, holding every level above — the full path.
    */
   compact?: boolean;
+  /**
+   * A control that stands directly after where you are (the phone's tabs button). With one, the
+   * chain starts at the start edge instead of being centred. It folds with its width counted.
+   */
+  trailing?: ReactNode;
+  /** Changes when `trailing`'s width does, so the chain is measured again. */
+  trailingKey?: number;
 }
 
 /**
@@ -45,7 +52,7 @@ function chainIdentity(ancestors: readonly SubtreeCrumb[], currentTitle: string)
  * the root comes back in its place (`root › …`), and last of all the current title truncates on its
  * own. Two cut titles side by side say less than one whole one next to a `…`.
  */
-export default function SubtreeBreadcrumb({ compact = false }: Props) {
+export default function SubtreeBreadcrumb({ compact = false, trailing, trailingKey = 0 }: Props) {
   const { t } = useTranslation("common");
   const subtreeNav = useMindmapStore((s) => s.subtreeNav);
   const exitSubtree = useMindmapStore((s) => s.exitSubtree);
@@ -59,7 +66,7 @@ export default function SubtreeBreadcrumb({ compact = false }: Props) {
   const [rootCrumb, ...middles] = ancestors;
   const { boxRef: chainRef, step } = useCrumbOverflow(
     lastFoldStep(middles.length),
-    chainIdentity(ancestors, currentTitle),
+    `${chainIdentity(ancestors, currentTitle)} | ${trailingKey}`,
   );
   const fold = crumbFold(step, middles.length);
   const foldedMiddles = middles.slice(0, fold.middlesFolded);
@@ -69,7 +76,7 @@ export default function SubtreeBreadcrumb({ compact = false }: Props) {
 
   // Nothing at the true root, and nothing while a view is still resolving the chain: a breadcrumb
   // with no root to open it would be a path starting mid-air.
-  if (subtreeNav === null || rootCrumb === undefined) return null;
+  if (subtreeNav === null || rootCrumb === undefined) return trailing ?? null;
 
   /**
    * The menu hangs under the `…` rather than under the breadcrumb's start edge, which are no longer
@@ -118,6 +125,7 @@ export default function SubtreeBreadcrumb({ compact = false }: Props) {
         >
           {currentTitle}
         </button>
+        {trailing}
         {menuOpen && <FoldedCrumbsMenu crumbs={ancestors} offset={0} onSelect={goTo} onClose={() => setMenuOpen(false)} />}
       </nav>
     );
@@ -128,7 +136,7 @@ export default function SubtreeBreadcrumb({ compact = false }: Props) {
   return (
     <nav className={styles.wrap} aria-label={t("insideSubtree")}>
       <div className={styles.chain} ref={chainRef}>
-        <div className={styles.row}>
+        <div className={trailing === undefined ? styles.row : `${styles.row} ${styles.rowStart}`}>
           {fold.rootShown && (
             <button
               type="button"
@@ -183,6 +191,7 @@ export default function SubtreeBreadcrumb({ compact = false }: Props) {
               </span>
             </>
           )}
+          {trailing}
         </div>
       </div>
       {/* A chain that has grown room again folds nothing — and then there is no menu to show, even

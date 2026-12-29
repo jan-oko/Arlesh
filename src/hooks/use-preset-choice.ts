@@ -4,7 +4,7 @@ import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { LIST_PRESET_VALUES, isListOnlyPreset } from "@/utils/list-filter";
 import type { ListPreset } from "@/utils/list-filter";
-import { lockedStatusMode } from "@/utils/view-preset";
+import { lockedStatusMode, presetInForce } from "@/utils/view-preset";
 
 /** The presets outside the List View: its Unblock, Expectations, Review and On Agent are its own. */
 const SHARED_PRESETS: readonly ListPreset[] = LIST_PRESET_VALUES.filter((preset) => !isListOnlyPreset(preset));
@@ -38,7 +38,7 @@ export function usePresetChoice(): PresetChoice {
   const setListPreset = useListFilterStore((s) => s.setPreset);
 
   const locked = lockedStatusMode(view);
-  const active: ListPreset = locked ?? (view === "list" && isListOnlyPreset(listPreset) ? listPreset : statusMode);
+  const active = presetInForce(view, statusMode, listPreset);
   const options = view === "list" ? LIST_PRESET_VALUES : SHARED_PRESETS;
   const lockedReason = view === "plan" ? t("planView:presetLocked") : view === "zen" ? t("zenView:presetLocked") : null;
 

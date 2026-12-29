@@ -1,0 +1,205 @@
+.control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.count {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Above the bottom bars, which are its positioned parent. */
+.peek {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: 80%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--node-border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--node-border);
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.rowCurrent {
+  background: var(--node-bg-hover);
+}
+
+/* The drag handle: the row's full height, and the only part of the row that does not scroll. */
+.grip {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The grip's own width stands in for most of the row's start padding. */
+.grip + .go {
+  padding-inline-start: var(--space-1);
+}
+
+.rowLifted {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  border-top-color: transparent;
+  background: var(--node-bg-hover);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 50%);
+}
+
+.rowShifting {
+  transition: transform 0.16s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowShifting {
+    transition: none;
+  }
+}
+
+.go {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 60px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  /* The list scrolls; a press that pans it is cancelled, and is no hold. */
+  touch-action: pan-y;
+}
+
+.icon {
+  flex: none;
+  display: flex;
+  color: var(--text-secondary);
+}
+
+.rowCurrent .icon {
+  color: var(--accent);
+}
+
+/* The editing row has no button to carry the start padding. */
+.row > .icon {
+  margin-inline: var(--space-4) var(--space-3);
+}
+
+.text {
+  min-width: 0;
+}
+
+.label,
+.detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.close,
+.done {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: var(--space-1);
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.done {
+  color: var(--accent);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: var(--space-2) 0;
+  padding: 0 10px;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  background: var(--canvas-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+  user-select: text;
+}
+
+.add {
+  width: 100%;
+  min-height: 52px;
+  border: none;
+  border-top: 1px solid var(--node-border);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

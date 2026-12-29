@@ -1,5 +1,6 @@
 import type { View } from "@/stores/use-view-store";
 import type { StatusMode } from "@/utils/filter-tree";
+import { isListOnlyPreset, type ListPreset } from "@/utils/list-filter";
 import { PLAN_VIEW_STATUS_MODE, ZEN_VIEW_STATUS_MODE } from "@/utils/filter-tree";
 
 /**
@@ -13,4 +14,12 @@ export function lockedStatusMode(view: View): StatusMode | null {
   if (view === "plan") return PLAN_VIEW_STATUS_MODE;
   if (view === "zen") return ZEN_VIEW_STATUS_MODE;
   return null;
+}
+
+/**
+ * The preset `view` reads under, given a tab's shared preset and its List View's own: the view's
+ * locked one, else the List View's own options while the List View is up, else the shared one.
+ */
+export function presetInForce(view: View, statusMode: StatusMode, listPreset: ListPreset): ListPreset {
+  return lockedStatusMode(view) ?? (view === "list" && isListOnlyPreset(listPreset) ? listPreset : statusMode);
 }

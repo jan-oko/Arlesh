@@ -1,5 +1,6 @@
 import type { Chord } from "@/utils/hotkeys/chord";
 import { matchesChord } from "@/utils/hotkeys/chord";
+import { inInertPanel } from "@/utils/inert-panel";
 
 /** Marks the text field of a question or the note field of a review (ADR 0021). */
 export const ANSWER_FIELD = "data-answer-field";
@@ -33,7 +34,8 @@ export function answerFieldKey(event: KeyboardEvent): AnswerFieldKey | null {
 
 /** Every answer field in the document, in the order they are shown. */
 export function answerFields(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(`[${ANSWER_FIELD}]`));
+  return Array.from(document.querySelectorAll<HTMLElement>(`[${ANSWER_FIELD}]`))
+    .filter((field) => !inInertPanel(field));
 }
 
 /** The answer field `from` is in or is, or `null` when it is in none. */
@@ -89,7 +91,7 @@ export function keepFocusAtEnd(field: HTMLTextAreaElement | null): void {
 /** The answer field of the open wait `waitId`, or `null` when no box of it is drawn. */
 export function answerFieldOfWait(waitId: string): HTMLElement | null {
   const wait = Array.from(document.querySelectorAll<HTMLElement>(`[${ANSWER_WAIT}]`))
-    .find((group) => group.getAttribute(ANSWER_WAIT) === waitId);
+    .find((group) => group.getAttribute(ANSWER_WAIT) === waitId && !inInertPanel(group));
   return wait?.querySelector<HTMLElement>(`[${ANSWER_FIELD}]`) ?? null;
 }
 

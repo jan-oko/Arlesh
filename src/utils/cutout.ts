@@ -145,9 +145,10 @@ const CLEARANCE_PROPERTIES = {
 /**
  * Writes an element's clearance to `--clear-left|right|top|bottom` on it, in px. It pads by them
  * with `max(its own padding, var(--clear-left, 0px))`, so no cutout leaves it exactly as it was.
- * Padding does not move the box, so measuring it again gives the same answer.
+ * Padding does not move the box, so measuring it again gives the same answer. `shiftX` is how far
+ * aside the element is drawn from where it will be read, as a panel beside the view in use is.
  */
-export function writeClearance(element: HTMLElement, bands: CutoutBands): void {
+export function writeClearance(element: HTMLElement, bands: CutoutBands, shiftX = 0): void {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   // A row marked `data-cutout-row="children"` is a wide strip whose own box spans the screen but
   // whose items do not (a scrolling strip of pills): it is cleared by where its items are, so a
@@ -155,8 +156,9 @@ export function writeClearance(element: HTMLElement, bands: CutoutBands): void {
   const boxes = element.dataset.cutoutRow === "children"
     ? Array.from(element.children, (child) => unpadded(child.getBoundingClientRect(), element))
     : [element.getBoundingClientRect()];
+  const inPlace = ({ left, right, top, bottom }: Box): Box => ({ left: left - shiftX, right: right - shiftX, top, bottom });
   const clearance = hasCutout(bands)
-    ? boxes.map((box) => clearanceFor(box, bands, viewport)).reduce(widest, NO_CLEARANCE)
+    ? boxes.map((box) => clearanceFor(inPlace(box), bands, viewport)).reduce(widest, NO_CLEARANCE)
     : NO_CLEARANCE;
   for (const side of SIDES) element.style.setProperty(CLEARANCE_PROPERTIES[side], `${clearance[side]}px`);
 }

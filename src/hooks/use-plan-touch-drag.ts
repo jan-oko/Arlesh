@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PlanPane } from "@/utils/hotkeys/plan/selection";
+import { SCROLL_TICK_MS, edgeScrollStep } from "@/utils/touch/edge-scroll";
 import { planDropPointAt } from "@/utils/plan-drag";
 import type { PlanDropPoint } from "@/utils/plan-drag";
-
-/** How near a pane's edge (px) a finger must be for the pane to scroll toward it. */
-const EDGE_PX = 48;
-/** How far (px) a scrolling pane moves each tick while the finger is at an edge. */
-const SCROLL_STEP_PX = 10;
-const SCROLL_TICK_MS = 16;
 
 interface Options {
   /** What a drag that began on this card carries: its pane and the ids, selecting it first as the mouse's does. */
@@ -58,7 +53,7 @@ export function usePlanTouchDrag({ begin, accepts, drop }: Options): PlanTouchDr
   }, []);
   useEffect(() => stopScrolling, [stopScrolling]);
 
-  /** Scrolls the list under the finger when it is within `EDGE_PX` of that list's top or bottom. */
+  /** Scrolls the list under the finger when it is near that list's top or bottom. */
   const scrollTick = useCallback(() => {
     const at = finger.current;
     if (at === null) return;
@@ -67,9 +62,7 @@ export function usePlanTouchDrag({ begin, accepts, drop }: Options): PlanTouchDr
     if (pane === null || pane === undefined || pane.querySelector("[data-plan-overlay]") !== null) return;
     const list = pane.querySelector("[data-plan-scroll]");
     if (!(list instanceof HTMLElement)) return;
-    const box = list.getBoundingClientRect();
-    if (at.y < box.top + EDGE_PX) list.scrollTop -= SCROLL_STEP_PX;
-    else if (at.y > box.bottom - EDGE_PX) list.scrollTop += SCROLL_STEP_PX;
+    list.scrollTop += edgeScrollStep(at.y, list.getBoundingClientRect());
   }, []);
 
   const start = useCallback((id: string) => {

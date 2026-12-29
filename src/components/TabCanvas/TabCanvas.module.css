@@ -1,0 +1,48 @@
+/* The phone's view area: the open tab's panel fills it, its neighbours lie beside it, out of sight
+   until the strip moves. `clip`, not `hidden`: nothing may scroll a neighbour into view. */
+.canvas {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: clip;
+}
+
+/* Has no transform at rest, so the fixed children and canvas measurements of the open view are as
+   they are with no canvas at all. */
+.strip {
+  position: absolute;
+  inset: 0;
+}
+
+/* The gap between two panels is `TAB_PANEL_GAP_PX` (`utils/touch/gestures.ts`). Left is previous in
+   every language: these are screen directions, never logical ones. */
+.panel {
+  --tab-panel-gap: 8px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel[data-tab-offset="-1"] {
+  left: calc(-100% - var(--tab-panel-gap));
+  right: calc(100% + var(--tab-panel-gap));
+  box-shadow: 1px 0 0 var(--color-border);
+}
+
+.panel[data-tab-offset="1"] {
+  left: calc(100% + var(--tab-panel-gap));
+  right: calc(-100% - var(--tab-panel-gap));
+  box-shadow: -1px 0 0 var(--color-border);
+}
+
+/* A neighbour keeps its styles, layout and painting to itself. Not the open panel: containment would
+   move its fixed children. Nothing about a neighbour changes when a drag begins, `visibility`
+   included — restyling its thousands of nodes held the first frame up by a quarter of a second on a
+   big board; the canvas's clip is what keeps it off the screen. */
+.panel:not([data-tab-offset="0"]) {
+  contain: strict;
+}

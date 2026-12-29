@@ -49,8 +49,8 @@ Below 700 px:
 
 - **Bottom navigation** for the views, in this order: **Zen, List, Plan, Steps, Map**. It replaces
   the top bar's view selector. `Ctrl+M/L/P/S/J` still switch views from a keyboard.
-- **The top bar** holds, in order: a **☰ menu**, the **title**, the **preset chip** and the agents'
-  status, then the [hot square](#the-top-bar-square). The title is **"Arlesh" at the board's
+- **The top bar** holds, in order: a **☰ menu**, the **title**, the [tabs
+  control](#tabs-in-the-touch-layout), the **preset chip** and the agents' status, then the [hot square](#the-top-bar-square). The title is **"Arlesh" at the board's
   root** (decided with the user, 2026-11-02: the view's name is not repeated, the bottom
   navigation's highlighted tab says which view this is), and the breadcrumb inside a subtree. **In portrait the breadcrumb is `‹ {current node}`**:
   the chevron **or the current node's name** opens the full path as the `…` of the long form does (a
@@ -143,10 +143,7 @@ Below 700 px:
   box's card, and the graph scrolls sideways on a narrow screen.
 - **No hover.** A tooltip's text moves into the editor or appears on a tap.
 - **Toasts** rise above the action bar rather than covering it.
-- **Tabs are not shown** in the touch layout: the tab strip is hidden and the active tab is the one
-  shown. The tab chords still work from a keyboard. *(Decided in implementation: the grill excluded
-  tabs on Android and did not say what a narrow desktop window does with them; hiding the strip is
-  the reversible choice.)*
+- **Tabs** have no strip in the touch layout; they are reached as under [Tabs](#tabs-in-the-touch-layout).
 - **Full screen** (`F11` / `F`, or a **three-finger tap** anywhere in a view) hides the top bar and
   the chips, as it does on the desktop, **and the action bar and bottom navigation too** (user,
   round 5; they used to stay as the way back). All that remains is the [hot
@@ -156,6 +153,76 @@ Below 700 px:
   way out). Because the action bar's Edit is gone with it, the [quick action menu](#gestures) has
   Edit. The square is drawn faint (70% opacity, a translucent fill) over the board's corner and is
   fixed above content, clear of the system gesture bar.
+
+### Tabs in the touch layout
+
+Designed with the user on a mock, 2026-12-29. A tab is the same thing as on the desktop
+([Tabs](tabs.md)): it keeps its own subtree, view, filters and preset, and the open tabs and their
+names are restored after a restart. The touch layout draws no strip, and **no segments, line or dots**
+for the tabs anywhere.
+
+- **The control** stands directly after the title: a grey stack-of-cards icon (18 px) with the tab
+  count beside it, on a touch target of at least 40 x 40 px. With one tab the icon stands alone,
+  with no number. The title shrinks and truncates; the control stays right after it, never pushed
+  off the bar. A tap opens the tab list. Inside a subtree in landscape it follows the whole chain,
+  which therefore starts at the start of the title's cell rather than being centred in it.
+- **The tab's name.** With several tabs, the open tab's own name (the one the user gave it, never
+  the derived label) is a small muted line under the title, starting at the title's left edge: in
+  portrait, under the `‹`. A tab with no name of its own has no second line, and with one tab no
+  name is shown. The breadcrumb's own taps are unchanged.
+- **The tab list** is a bottom sheet under the hint *Hold a tab to rename it*. A row is the view's
+  icon, the tab's label (its name, else its root; the whole tree is **Arlesh**, as in the title)
+  and beneath it `root · view · preset` (the root only for a named tab; the preset is the one the
+  chip would show for that tab). The open tab is highlighted. An **×** closes a tab; the only tab
+  has none. **+ New tab here** does what `Ctrl+T` does. A tap on a row switches to it and closes the
+  list. A long list scrolls, and opens with the current tab in view. Full screen closes the list.
+- **Rename.** A long-press on a row (the usual time and slop, with the short vibration) turns its
+  label into a text field **when the finger lifts**, focused with the text selected, the derived
+  label as the placeholder. A **tick** (Done) takes the ×'s place. The tick, the keyboard's Done and
+  tapping elsewhere save; **Android's back** cancels and leaves the list open, and the next back
+  closes it. An empty name takes the name off. The lift never also switches tabs.
+- **Swipes** on the action bar and the bottom navigation, with one finger: left goes to the next
+  tab and right to the previous, **stopping at the ends**; up opens the list. A swipe never also presses the button it began on or fires
+  its long-press; a finger held still for the long-press time is no swipe. With one tab a sideways
+  swipe does nothing. Android owns the bottom gesture strip, so a swipe starts above it.
+- **The tabs are panels of one wide canvas** (user: "actually show the other tab during the swipe,
+  like a big horizontal canvas you're moving through"). The open tab's view and its neighbours' lie
+  side by side, previous on the left and next on the right, 8 px apart with a hairline between. A
+  sideways drag on the bars moves them together under the finger, the neighbour showing what that tab
+  shows: its own view, subtree, filters and preset, and its own scroll and pan position while it
+  stays mounted. On release past the threshold the canvas settles on the neighbour in 200 ms; a swipe
+  that does not qualify, or is cancelled, settles back. The top and bottom bars stay still, and the
+  title, the tab's name and the preset change when the tab does. At the first or last tab (and with
+  one tab) the canvas follows only a quarter of the way, at most 48 px, and springs back. Left is
+  next in every language. There is no name pill: the canvas shows where the swipe goes, and the top
+  bar names it.
+  - The tab changes at once: the movement never delays it. A swipe may begin while the canvas is
+    settling, and takes it from where it is, so two quick swipes go two tabs along.
+  - **At most three tabs are mounted**: the open one and one on each side. A neighbour is prepared
+    ahead, once the board has loaded and the app is idle, so it is there when the finger moves; a
+    swipe that begins first mounts it then. The tab just left stays mounted. A tab further off is
+    mounted afresh when it comes beside, so its list starts at the top.
+  - **A neighbour is only drawn.** It is `inert` and hidden from assistive technology, takes no key,
+    publishes no command or selection, holds no keyboard capture, offers system back nothing, shows no
+    toast and writes no pan back. Coming into use changes none of what is drawn and renders neither
+    view.
+  - A neighbour does not render for each board change. It takes the board once the board has been
+    quiet for two seconds and the app is idle, and at once when a swipe begins.
+  - Where a tab's filter chips or name line differ, the view area's height changes with the bars as
+    the tab does.
+  - With reduced motion asked for, nothing moves and no neighbour is mounted. Choosing a tab in the
+    list, opening or closing one, and the desktop layout do not animate; the desktop mounts one view.
+- **Reordering** (user: "Let's add a drag handle to the phone tabs"). With two or more tabs each row
+  starts with a grip, two short lines, 40 px wide and the row's height; the row being renamed has
+  none. Dragging it lifts the row at once, with no hold; the row follows the finger up and down
+  within the list, the others make room, and letting go drops it there. The list scrolls while the
+  finger is near its top or bottom. The order is written once, on the drop, and is the desktop's
+  order: it persists as the strip's does, the open tab stays open, and swipes follow it. A cancelled
+  touch, or Android's back during a drag, puts the row back. A drag never switches, renames or
+  closes a tab, and one begun while another row is being renamed saves that name first. Only the
+  grip keeps the list from scrolling; the rest of the row still scrolls it. On the grip, the arrow
+  keys up and down move the tab one place. With reduced motion the other rows jump into place.
+- **Not included:** switching tabs in Full screen.
 
 ### Back at the root, and small phone fixes
 
@@ -517,6 +584,10 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Long-press Child on the action bar | Picks the kind of the new child: Task, Goal, Commitment, Info and so on |
 | Everywhere | Tap the hot square | Opens Open, the node search |
 | Everywhere | Long-press the hot square | Opens the command palette |
+| Everywhere | Swipe the bottom bars sideways | Left goes to the next tab, right to the previous, stopping at the ends |
+| Everywhere | Swipe the bottom bars up | Opens the tab list |
+| Everywhere | Long-press a tab in the tab list | Renames it, once the finger lifts |
+| Everywhere | Drag a tab's handle in the tab list | Moves it in the tab order |
 | Everywhere | Long-press a search result | Opens its editor over the search, once the finger lifts |
 | Everywhere | Swipe a search result right | Steps its status, as Alt+Enter does; the search stays open |
 | Everywhere | Swipe a search result left | Shows its card over the search, as Alt+S does |

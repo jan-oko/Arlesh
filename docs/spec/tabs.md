@@ -26,6 +26,10 @@ have to know that tabs exist. Each tab is labelled by the subtree it is rooted a
 whole tree is labelled **All** rather than left nameless. The strip offers a **+**, an **×** per
 tab, **middle-click** to close, and **drag** to reorder.
 
+**On the phone** there is no strip: the touch layout reaches tabs through a control after the top
+bar's title, a tab list and swipes on the bottom bars, and shows and renames them there — see [Phone
+Layout & Touch](touch.md#tabs-in-the-touch-layout).
+
 **Naming a tab.** A tab can be given a name of its own — right-click it for a small menu of
 **Rename tab** and **Close tab** (the second doing exactly what the × does, last tab included),
 along with the entries that move the tab to another window, described under *Tearing a tab off*.

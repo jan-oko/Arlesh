@@ -16,7 +16,7 @@ import { runGesture } from "@/api/multi-node-gestures";
 import type { GestureStep } from "@/api/multi-node-gestures";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useClipboardStore, CLIPBOARD_OP } from "@/stores/use-clipboard-store";
-import { useTabsStore } from "@/stores/use-tabs-store";
+import { usePanelTabId } from "@/hooks/use-panel";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { reparentScopeConflicts } from "@/api/tasks";
 import { getErrorMessage } from "@/api/errors";
@@ -173,15 +173,15 @@ export default function MindmapView() {
   // Entering a subtree recentres the canvas — but *arriving* in a tab must not, or switching to a
   // tab rooted somewhere else would throw away the pan and zoom that tab was holding. Only a change
   // of root within the same tab counts.
-  const activeTabId = useTabsStore((s) => s.activeTabId);
+  const tabId = usePanelTabId();
   const lastCentered = useRef<{ tabId: string; subtreeRootId: string | null } | null>(null);
   useEffect(() => {
     const previous = lastCentered.current;
-    lastCentered.current = { tabId: activeTabId, subtreeRootId };
-    if (previous === null || previous.tabId !== activeTabId) return;
+    lastCentered.current = { tabId, subtreeRootId };
+    if (previous === null || previous.tabId !== tabId) return;
     if (previous.subtreeRootId === subtreeRootId) return;
     if (subtreeRootId !== null) canvasRef.current?.centerOnRoot();
-  }, [subtreeRootId, activeTabId]);
+  }, [subtreeRootId, tabId]);
 
   const nodeEditor = useNodeEditor({ tree, allTasksAndGoals, settle });
   const {
