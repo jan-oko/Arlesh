@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { usePanel } from "@/hooks/use-panel";
 import { hasCutout, readCutoutBands, writeClearance, type CutoutBands } from "@/utils/cutout";
 
 /** The window event the Android activity fires after it has pushed new insets (`MainActivity.kt`). */
@@ -45,6 +46,7 @@ export const CUTOUT_ROW_SELECTOR = "[data-cutout-row]";
  * the cutout's span ends up with a clearance; with no cutout nothing is measured at all.
  */
 export function useRowCutoutClearance(ref: RefObject<HTMLElement | null>, scope: string): void {
+  const { inUse } = usePanel();
   useEffect(() => {
     const container = ref.current;
     if (container === null) return;
@@ -56,22 +58,28 @@ export function useRowCutoutClearance(ref: RefObject<HTMLElement | null>, scope:
       const bands = currentBands();
       if (!hasCutout(bands) && !written) return;
       written = hasCutout(bands);
-      for (const row of container.querySelectorAll<HTMLElement>(CUTOUT_ROW_SELECTOR)) writeClearance(row, bands);
+      // Zero but for a panel beside the view in use, which is measured where it will be read.
+      const left = container.getBoundingClientRect().left;
+      const shiftX = left - (container.closest("[data-tab-strip]")?.getBoundingClientRect().left ?? left);
+      for (const row of container.querySelectorAll<HTMLElement>(CUTOUT_ROW_SELECTOR)) writeClearance(row, bands, shiftX);
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(apply);
     };
     apply();
     const stopInsets = onInsetsChange(schedule);
+    // Measured again when a panel of the tab canvas comes into use.
+    const stopInUse = inUse.subscribe(schedule);
     // Scroll does not bubble, so it is caught on the way down: any scroller inside will do.
     container.addEventListener("scroll", schedule, true);
     const observer = new MutationObserver(schedule);
     observer.observe(container, { childList: true, subtree: true });
     return () => {
       stopInsets();
+      stopInUse();
       container.removeEventListener("scroll", schedule, true);
       observer.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);
     };
-  }, [ref, scope]);
+  }, [ref, scope, inUse]);
 }

@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect, useRef } from "react";
 import ActionBar from "@/components/ActionBar/ActionBar";
 import BottomNav from "@/components/BottomNav/BottomNav";
-import TabPeek from "@/components/PhoneTabs/TabPeek";
 import { useTabSlide } from "@/hooks/use-tab-slide";
 import { useTabSwipe } from "@/hooks/use-tab-swipe";
 import { useTabListStore } from "@/stores/use-tab-list-store";
 import { useTabsStore } from "@/stores/use-tabs-store";
-import { tabLabel } from "@/utils/tab-label";
 import { tabDragOffset } from "@/utils/touch/gestures";
 import styles from "./BottomChrome.module.css";
 
@@ -29,17 +26,11 @@ function neighbourTab(delta: 1 | -1) {
  * What sits under the view in the phone layout: the action bar above the bottom navigation. It
  * publishes its own height as `--bottom-chrome-height`, so a toast rises above it rather than
  * covering it (`docs/spec/touch.md`), and takes the property back when it goes. A swipe on either
- * bar moves between the tabs, the view following it, or opens their list.
+ * bar moves between the tabs, the tab canvas following it, or opens their list.
  */
 export default function BottomChrome({ showActionBar, showNav }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const { t } = useTranslation("common");
   const openTabList = useTabListStore((s) => s.open);
-  // The tab a swipe just went to, while its pill is up.
-  const [peekId, setPeekId] = useState<string | null>(null);
-  const peeked = useTabsStore((s) => s.tabs.find((tab) => tab.id === peekId));
-  const endPeek = useCallback(() => setPeekId(null), []);
-
   const slide = useTabSlide();
 
   useTabSwipe(ref, {
@@ -47,17 +38,12 @@ export default function BottomChrome({ showActionBar, showNav }: Props) {
     onDragCancel: slide.springBack,
     // Stops at the ends, unlike the keyboard's cycle.
     onStep: (delta) => {
-      if (neighbourTab(delta) === undefined) {
+      const next = neighbourTab(delta);
+      if (next === undefined) {
         slide.springBack();
         return;
       }
-      // Asked again inside: a second swipe may land before the first one's change has run.
-      slide.slide(delta, () => {
-        const next = neighbourTab(delta);
-        if (next === undefined) return;
-        useTabsStore.getState().activateTab(next.id);
-        setPeekId(next.id);
-      });
+      slide.slide(delta, () => useTabsStore.getState().activateTab(next.id));
     },
     onSwipeUp: openTabList,
   });
@@ -81,7 +67,6 @@ export default function BottomChrome({ showActionBar, showNav }: Props) {
     <div ref={ref} className={styles.chrome}>
       {showActionBar && <ActionBar />}
       {showNav && <BottomNav />}
-      {peeked !== undefined && <TabPeek key={peeked.id} label={tabLabel(peeked, t("appName"))} onDone={endPeek} />}
     </div>
   );
 }

@@ -182,23 +182,36 @@ for the tabs anywhere.
   tapping elsewhere save; **Android's back** cancels and leaves the list open, and the next back
   closes it. An empty name takes the name off. The lift never also switches tabs.
 - **Swipes** on the action bar and the bottom navigation, with one finger: left goes to the next
-  tab and right to the previous, **stopping at the ends**, with the tab's label in a pill above the
-  bars for a second; up opens the list. A swipe never also presses the button it began on or fires
+  tab and right to the previous, **stopping at the ends**; up opens the list. A swipe never also presses the button it began on or fires
   its long-press; a finger held still for the long-press time is no swipe. With one tab a sideways
   swipe does nothing. Android owns the bottom gesture strip, so a swipe starts above it.
-- **The view moves with a sideways swipe** (user: "add animation to the swipe tab changes"). Only
-  the view area moves; the top and bottom bars stay. It follows the finger, then on release slides
-  out that way while the new tab's view slides in from the other side, both starting where the
-  finger left off, in 200 ms. A swipe that does not qualify, or is cancelled, springs back. At the
-  first or last tab (and with one tab) the view follows only a quarter of the way, at most 48 px,
-  and springs back. Left is next in every language.
-  - The tab changes at once: the slide never delays it, a second swipe during a slide counts, and
-    any touch ends the slide.
-  - It is a view transition: the old view is a picture, so only one board is ever mounted, and the
-    slide begins once the new one can be painted. A WebView without view transitions follows the
-    finger and then changes the tab without the slide.
-  - With reduced motion asked for, nothing moves. Choosing a tab in the list, opening or closing one,
-    and the desktop layout do not animate.
+- **The tabs are panels of one wide canvas** (user: "actually show the other tab during the swipe,
+  like a big horizontal canvas you're moving through"). The open tab's view and its neighbours' lie
+  side by side, previous on the left and next on the right, 8 px apart with a hairline between. A
+  sideways drag on the bars moves them together under the finger, the neighbour showing what that tab
+  shows: its own view, subtree, filters and preset, and its own scroll and pan position while it
+  stays mounted. On release past the threshold the canvas settles on the neighbour in 200 ms; a swipe
+  that does not qualify, or is cancelled, settles back. The top and bottom bars stay still, and the
+  title, the tab's name and the preset change when the tab does. At the first or last tab (and with
+  one tab) the canvas follows only a quarter of the way, at most 48 px, and springs back. Left is
+  next in every language. There is no name pill: the canvas shows where the swipe goes, and the top
+  bar names it.
+  - The tab changes at once: the movement never delays it. A swipe may begin while the canvas is
+    settling, and takes it from where it is, so two quick swipes go two tabs along.
+  - **At most three tabs are mounted**: the open one and one on each side. A neighbour is prepared
+    ahead, once the board has loaded and the app is idle, so it is there when the finger moves; a
+    swipe that begins first mounts it then. The tab just left stays mounted. A tab further off is
+    mounted afresh when it comes beside, so its list starts at the top.
+  - **A neighbour is only drawn.** It is `inert` and hidden from assistive technology, takes no key,
+    publishes no command or selection, holds no keyboard capture, offers system back nothing, shows no
+    toast and writes no pan back. Coming into use changes none of what is drawn and renders neither
+    view.
+  - A neighbour does not render for each board change. It takes the board once the board has been
+    quiet for two seconds and the app is idle, and at once when a swipe begins.
+  - Where a tab's filter chips or name line differ, the view area's height changes with the bars as
+    the tab does.
+  - With reduced motion asked for, nothing moves and no neighbour is mounted. Choosing a tab in the
+    list, opening or closing one, and the desktop layout do not animate; the desktop mounts one view.
 - **Reordering** (user: "Let's add a drag handle to the phone tabs"). With two or more tabs each row
   starts with a grip, two short lines, 40 px wide and the row's height; the row being renamed has
   none. Dragging it lifts the row at once, with no hold; the row follows the finger up and down

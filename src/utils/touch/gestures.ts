@@ -143,9 +143,13 @@ export const TAB_SWIPE_MIN_PX = 40;
 /** …and a swipe up, which opens the tab list, more than this. */
 export const TAB_SWIPE_UP_MIN_PX = 30;
 
-/** How long a tab's view takes to slide in, out or back. */
+/** How long the tab canvas takes to settle on a tab, or back. */
 export const TAB_SLIDE_MS = 200;
-/** Where there is no further tab, the view moves this fraction of the finger's way… */
+/** The gap between two tabs' panels on the canvas, as `TabCanvas.module.css` draws it. */
+export const TAB_PANEL_GAP_PX = 8;
+/** How long after a tab changes its new neighbours are prepared: past the settling canvas. */
+export const TAB_PREPARE_MS = 300;
+/** Where there is no further tab, the canvas moves this fraction of the finger's way… */
 const TAB_PULL_RESISTANCE = 0.25;
 /** …and never further than this. */
 const TAB_PULL_MAX_PX = 48;

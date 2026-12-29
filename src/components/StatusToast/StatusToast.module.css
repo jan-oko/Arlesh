@@ -52,11 +52,6 @@
   animation: fadeout 0.4s ease 2.6s forwards;
 }
 
-/* A tab swipe pictures the view (`tab-slide.css`); a toast over it stays over it. */
-:global(html[data-tab-slide]) .stack {
-  view-transition-name: toast-stack;
-}
-
 @keyframes fadeout {
   to { opacity: 0; }
 }

@@ -1,5 +1,6 @@
 import type { PendingToast } from "@/stores/use-mindmap-store";
 import StatusToast from "@/components/StatusToast/StatusToast";
+import { usePanelLive } from "@/hooks/use-panel";
 
 interface Props {
   toast: PendingToast | null;
@@ -18,6 +19,8 @@ interface Props {
  * itself in the viewport, so there is no position to be missing or wrong.
  */
 export default function AnchoredToast({ toast, onDismiss }: Props) {
-  if (toast === null) return null;
+  // A toast leaves its view for the page's stack, so a view beside the one in use draws none.
+  const live = usePanelLive();
+  if (toast === null || !live) return null;
   return <StatusToast message={toast.message} onDismiss={onDismiss} />;
 }
