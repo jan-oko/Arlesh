@@ -1,3 +1,4 @@
+import { currentNodeNow } from "@/hooks/use-drawn-node";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { updateGoal } from "@/api/goals";
@@ -108,7 +109,7 @@ export function useStatusCycle({ findNode, showToast }: Options): StatusCycle {
 
   const cycleStatus = useCallback(
     (nodeId: string) => {
-      const node = findNode(nodeId);
+      const node = currentNodeNow(findNode(nodeId));
       if (node === undefined) return;
       // A wait's glyph releases it (or takes the release back). Its check task is a Task row, and
       // cycles like one: marking it done records the check, and taking it back reopens it.
@@ -134,7 +135,7 @@ export function useStatusCycle({ findNode, showToast }: Options): StatusCycle {
 
   const toggleStarted = useCallback(
     (nodeId: string) => {
-      const node = findNode(nodeId);
+      const node = currentNodeNow(findNode(nodeId));
       if (node?.kind !== "task") return;
       stepStatus(node, "alt");
     },

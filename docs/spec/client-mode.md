@@ -528,17 +528,36 @@ of one connection that never closes), and every command is served from it. The s
 - **A press shows in three stages.** The node it touched is painted first, before the board is
   derived: the shell emits `board-item {epoch, revision, items: [{id, fields}]}` with the fields of
   each node the command named that are held in a column the write changed, as the command answered
-  them. A Task's status among them is the one the board will serve, read from the Task's row or from
+  them. Deleting a Habit occurrence's overlay row (a verdict cleared, a status put back to To Do)
+  changes each column the row said something in; its key columns never count, and no other deleted
+  row does. A Task's status among them is the one the board will serve, read from the Task's row or from
   the Task and what is beneath it; it is left out for a Task with a Habit beneath, one hung on a
   Habit occurrence, one with something put away above it, and an occurrence with anything beneath
   it. Derived values, a created node and a write whose answer carries no
   node wait for the board. A window paints the fields over its copy without changing that copy, its
   digests or its stamp, and drops them on the first publication of that epoch at or past `revision`.
+  What a node is drawn with is its row where both the row and its lifecycle say it: a Commitment's
+  verdict is the row's, and a row that says it is archived is drawn archived, whatever the
+  not-yet-derived lifecycle holds. What only the derivation says (Timing, Resolution, Overdue,
+  coming back from the archive) waits for the board.
   The derived board follows, and then the server's answer, which is derived again only when a row
   ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
-  confirmation.
+  confirmation, nor for a publisher's board read: each derive reads a copy of the Replica's
+  database, taken in a few milliseconds, never the one connection writes are made on. A read a
+  window asks for is made on that connection, so **no view asks for a derived read when the board
+  changes**: what a view draws comes off the board it holds (the List, Plan and Zen Views take the
+  dependency edges from it). A read a gesture asks for (the dependency picker's) can still make a
+  press wait.
+- **The pressed node is drawn before the views are rebuilt.** Rebuilding a view's tree takes long
+  enough to be felt, so whatever draws one node (a Mindmap node, a row, a card, its toast) takes
+  that node's row from the window's board at once, over the tree it has (a glyph it is given to
+  draw is handed that same node), and the views take the
+  board after the next frame. A board that only says other things about the nodes already there is
+  taken in a React transition, so a key pressed meanwhile is not held up; one that adds or removes a
+  node is taken at once; a publication that changes nothing is not taken at all. A step (`Enter`
+  again) steps from what is on screen.
 - **A change that is not finished is marked.** A small turning ring sits beside each node the user
-  changed, from when the change shows until all three stages are done: the server's answer is taken
+  changed (on a card, in the card's top corner; in a List row, after its badges and in line with them), from when the change shows until all three stages are done: the server's answer is taken
   in and, if it differs, shown. It is drawn wherever a node is (the five views and their path
   headers, the `Ctrl+O` card and its toast, and the box that answers an agent's wait), by one
   component, takes no room, and stands still where motion is reduced.
@@ -624,7 +643,12 @@ publisher's read, derive, diff, serialize and emit; the window adds `ipc_apply_m
 `report_press_timing`. The line is logged whatever `RUST_LOG` says. On a phone it goes to the
 system log: `adb logcat -s arlesh`, one `press` and one `press applied in the window` per press,
 joined by `seq`; a desktop build prints both to standard output. A press that painted its node
-first also logs `press item shown` with `item_ms`, the time from the ask to the `board-item` event. A test reads the last presses from `ReplicaBackend::press_timings()`.
+first also logs `press item shown` with `item_ms`, the time from the ask to the `board-item` event
+being sent, and the window logs `press item taken in and a frame passed in the window` with
+`draw_ms`, the time from receiving it to the next frame having passed, and `press_ms`, the time from
+the window hearing the last key or pointer press to that same frame; the two lines are joined by
+`revision`. These time the window's frames, not the screen: they cannot tell whether that frame
+painted the node's new mark, which only a capture of the window shows. A test reads the last presses from `ReplicaBackend::press_timings()`.
 
 ## Offline
 

@@ -7,6 +7,7 @@ import { pressCommitmentVerdict } from "@/api/node-gestures";
 import { currentReadOnlyReason } from "@/hooks/use-board-read-only";
 import { getErrorMessage } from "@/api/errors";
 import { useReadOnlyNotice } from "@/hooks/use-read-only-notice";
+import { currentNodeNow } from "@/hooks/use-drawn-node";
 
 interface Options {
   findNode: (id: string) => MindmapNode | undefined;
@@ -40,7 +41,7 @@ export function useCommitmentVerdict({ findNode, showToast }: Options): Result {
 
   const record = useCallback(
     (nodeId: string, press: VerdictPress) => {
-      const node = findNode(nodeId);
+      const node = currentNodeNow(findNode(nodeId));
       if (node === undefined || node.kind !== "commitment") return;
       // A commitment Habit's iteration is an ordinary Commitment row (ADR 0008), so its verdict
       // is written like any other's; clearing it back to Unresolved leaves nothing recorded on

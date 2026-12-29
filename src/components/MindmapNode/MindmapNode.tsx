@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { useCallback, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MindmapNode as MindmapNodeData, NodeKind, Position } from "@/utils/tree-layout";
@@ -40,7 +41,8 @@ interface Props {
   onStatusClick?: (id: string) => void;
 }
 
-export default function MindmapNode({ node, parentKind, position, isSelected, isFocusExempt, isCollapsed, isDragTarget, isDragSource, hasClipboard, isEditing, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
+export default function MindmapNode({ node: held, parentKind, position, isSelected, isFocusExempt, isCollapsed, isDragTarget, isDragSource, hasClipboard, isEditing, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
+  const node = useDrawnNode(held);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const { width, height, fontSize, iconWidth, lineHeight, lineCount: displayLineCount } = computeNodeDimensions(position.depth, node.title);

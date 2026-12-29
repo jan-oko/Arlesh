@@ -522,9 +522,8 @@ impl Syncer {
             }
             return;
         };
-        // The Replica has one connection: the publisher gives it up rather than have a press wait
-        // for a derive.
-        let _quiet = backend.publisher().hold_reads();
+        // The write is made and painted in several steps: the board is not read between them.
+        let _held = backend.publisher().hold_copies();
         let Ok(after) = replica::journal_mark(&self.factory).await else {
             return;
         };
@@ -844,13 +843,7 @@ impl Syncer {
     async fn settle(&mut self) -> Result<(), WireError> {
         let buffer = std::mem::take(&mut self.queue.buffer);
         let mark = self.queue.mark;
-        let publisher = self
-            .shared
-            .local
-            .borrow()
-            .as_ref()
-            .map(|local| local.publisher().clone());
-        let quiet = publisher.as_ref().map(|publisher| publisher.hold_reads());
+        let held = self.hold_board();
         let applied = self.apply_settled(mark, buffer).await;
         let changed = *applied.as_ref().unwrap_or(&true);
         if let Err(error) = applied.map(|_| ()) {
@@ -897,7 +890,7 @@ impl Syncer {
         if changed || replayed || dropped > 0 {
             self.announce();
         }
-        drop(quiet);
+        drop(held);
         if dropped > 0 {
             (self.on_dropped)(Dropped {
                 count: dropped,

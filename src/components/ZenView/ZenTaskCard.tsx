@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { useEffect, useId, useRef } from "react";
 import NodePath from "@/components/NodePath/NodePath";
 import type { CSSProperties } from "react";
@@ -74,7 +75,7 @@ export default function ZenTaskCard({
   const inputRef = useRef<HTMLInputElement>(null);
   const { t } = useTranslation(["status", "listView"]);
   const overdueNoteId = useId();
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   const overdue = isOverdue(node);
   // The grid is work under way — In Progress, or an Agentic Task's Doing — so only a card that is
   // something else says its status: Started, Review (always, with a glyph of its own), On Agent

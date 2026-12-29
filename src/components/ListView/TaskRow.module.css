@@ -79,6 +79,12 @@
   flex-wrap: wrap;
 }
 
+/* With no badges the title is all there is to lay out, and a pending ring after a title that fills
+   the line must not drop to a line of its own, which would grow the row. */
+.titleRow:not(:has(> [role="group"])) {
+  flex-wrap: nowrap;
+}
+
 .title {
   background: none;
   border: none;
@@ -141,6 +147,13 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-1);
+    --pending-gap: var(--space-1);
+  }
+
+  /* With no badges there is no second line, and the pending ring stays beside the title. */
+  .titleRow:not(:has(> [role="group"])) {
+    flex-direction: row;
+    align-items: center;
   }
 
   .title {

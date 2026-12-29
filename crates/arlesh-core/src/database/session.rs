@@ -520,6 +520,32 @@ impl SessionFactory {
     }
 }
 
+impl Db<Pooled> {
+    /// Copies this session's database, as it stands now, into a new in-memory one of its own, and
+    /// gives this session's connection back before the copy is opened.
+    ///
+    /// For a database with one connection, such as a Replica's: a long read there would make
+    /// every write wait for it, and the copy takes milliseconds. Each copy is a new connection:
+    /// loading a second one into a connection that has read the first crashes SQLite in its next
+    /// prepare.
+    #[tracing::instrument(skip(self))]
+    pub async fn copy(mut self) -> Result<SessionFactory, sqlx::Error> {
+        let bytes = self.connection().serialize(None).await?;
+        let client = self.client.clone();
+        drop(self);
+        // No timeouts: a pool with them leaves a task sleeping for minutes after it is dropped,
+        // and a board is copied after every write.
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect("sqlite::memory:")
+            .await?;
+        pool.acquire().await?.deserialize(None, bytes, true).await?;
+        Ok(SessionFactory::with_client(pool, client))
+    }
+}
+
 /// Writes `client` into the ambient context, and returns the value it replaced.
 async fn stamp_client(
     connection: &mut SqliteConnection,

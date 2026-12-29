@@ -1,3 +1,4 @@
+import type { NodeRow } from "@/utils/row-fields";
 import { hierarchy, tree } from "d3-hierarchy";
 import type { HierarchyPointNode } from "d3-hierarchy";
 import type { TimeScope } from "@/api/time-scope";
@@ -211,6 +212,9 @@ export interface MindmapNode {
    * UUID (a Habit occurrence, ADR 0008). Absent exactly when the node draws no row: a `virtual`
    * node, or the synthetic tree root. */
   rowId?: RowId;
+  /** The row the node was built from, for the kinds a press paints ahead of the tree: see
+   * `current-node.ts`. */
+  sourceRow?: NodeRow;
   /** Where the row came from — made by hand, or a Habit's occurrence. The few rules that differ
    * for an occurrence (it stays in its iteration, keeps its kind, archives rather than deletes)
    * key off this. Absent on a node that draws no row. */
