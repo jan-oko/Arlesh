@@ -141,13 +141,17 @@ describe("useViewGestures", () => {
     expect(cycle.run).toHaveBeenCalledTimes(1);
   });
 
-  it("runs Started's binding on a swipe left, and the editor's on a flick up", () => {
+  it("runs Started's binding on a swipe left, and the editor's on a hold and flick up", () => {
     const started = surfaceCommand("listView.toggleStarted", "toggleStarted");
     const editor = surfaceCommand("listView.openEditor", "openEditor");
     useCommandSurfaceStore.setState({ tables: new Map([["list", [started, editor]]]), revision: 1 });
     const { getByTestId } = render(<Surface handlers={handlers()} />);
     stroke(getByTestId("row"), [200, 10], [90, 12]);
-    stroke(getByTestId("row"), [10, 300], [12, 240]);
+    const row = getByTestId("row");
+    fireEvent.touchStart(row, { touches: [touch(row, 10, 300)] });
+    act(() => { vi.advanceTimersByTime(500); });
+    fireEvent.touchMove(row, { touches: [touch(row, 12, 240)] });
+    fireEvent.touchEnd(row, { touches: [], changedTouches: [touch(row, 12, 240)] });
     act(() => { vi.runAllTimers(); });
     expect(started.run).toHaveBeenCalledTimes(1);
     expect(editor.run).toHaveBeenCalledTimes(1);

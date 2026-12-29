@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
-  DOUBLE_TAP_MS, LONG_PRESS_MS, SWIPE_MIN_PX, classifyRelease, isSecondTap, isStill, isTwoFingerSwipeUp,
+  DOUBLE_TAP_MS, LONG_PRESS_MS, SWIPE_MIN_PX, classifyRelease, isHeldFlickUp, isSecondTap, isStill, isTwoFingerSwipeUp,
   type TouchSample, type TwoFingers,
 } from "@/utils/touch/gestures";
 import { prefersReducedMotion } from "@/utils/prefers-reduced-motion";
@@ -10,10 +10,18 @@ import { FLY_OUT_MS, RETURN_AFTER_MS, slideOffset, slideOutcome } from "@/utils/
 export interface TouchGestureHandlers {
   onTap: (id: string | null) => void;
   onDoubleTap: (id: string | null) => void;
-  /** A finger held still on a node and lifted: the node is selected; its quick action menu is the webview's `contextmenu`. */
+  /**
+   * A finger held still on a node and lifted: the node is selected. Its quick action menu is the
+   * node's own `contextmenu`, which the webview raises while the finger is still down; it is kept
+   * from the node until the lift, since the hold may yet become a flick.
+   */
   onLongPress: (id: string) => void;
-  /** `target` is the element the finger went down on, for a view that asks where it was. */
-  onFlickUp: (id: string | null, target: Element) => void;
+  /**
+   * A finger held on a node and then flicked up, without lifting. Never where `holdDrag` takes the
+   * move, and a move up with no hold is the browser's scroll. `target` is the element the finger
+   * went down on, for a view that asks where it was.
+   */
+  onFlickUp: (id: string, target: Element) => void;
   onSwipe: (id: string | null, direction: "left" | "right", target: Element) => void;
   /**
    * Whether a tap on `id` waits out the double-tap window before it counts: the tap that deselects
@@ -28,7 +36,7 @@ export interface TouchGestureHandlers {
   flysOut?: (id: string, direction: "left" | "right") => boolean;
   /**
    * A finger held on a node and then moved: the Mindmap's drag. Absent, holding and moving is
-   * nothing. `start` is told where the finger went down; `move` and `end` where it is.
+   * the flick up or nothing. `start` is told where the finger went down; `move` and `end` where it is.
    */
   holdDrag?: {
     start: (id: string, x: number, y: number) => void;
@@ -75,6 +83,24 @@ interface Press {
   leaves: boolean;
   /** The axis a followed row's finger has taken, once it has moved. */
   axis: "x" | "y" | null;
+  /** When the finger first left the tap slop: a held flick is timed from here. */
+  movedAt: number | null;
+  /** The highest the finger has been since. */
+  highestY: number;
+  /** The quick action menu the webview asked for during this touch, waiting for the lift. */
+  menu: AskedMenu | null;
+}
+
+/** A `contextmenu` held back: where it was asked for, and on what. */
+interface AskedMenu {
+  target: EventTarget;
+  x: number;
+  y: number;
+}
+
+/** Raises the held-back `contextmenu` again, for the node's own handler to answer. */
+function raiseMenu({ target, x, y }: AskedMenu): void {
+  target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
 }
 
 /** A touch with two or more fingers in progress: a pinch, a two-finger swipe or a multi-finger tap. */
@@ -277,6 +303,7 @@ export function useTouchGestures(
         element: nodeElement instanceof HTMLElement ? nodeElement : null,
         target,
         held: false, dragging: false, leaves: false, axis: null,
+        movedAt: null, highestY: start.y, menu: null,
       };
       clearHold();
       if (id === null) return;
@@ -294,29 +321,48 @@ export function useTouchGestures(
       const touch = event.touches[0];
       if (press === null || touch === undefined || event.touches.length !== 1) return;
       press.last = sample(touch, event.timeStamp);
+      const follow = latest.current.follow;
+      // A held node's move is never the browser's scroll. The hold has not moved until now, so the
+      // browser has not begun to scroll and the move can still be cancelled — from the very first
+      // one, inside the slop too. A move that began without a hold is never cancelled.
+      if (press.held && follow === undefined && event.cancelable) event.preventDefault();
       if (isStill(press.start, press.last)) return;
       clearHold();
-      const follow = latest.current.follow;
       if (follow !== undefined) {
         trackFollowed(press, follow);
         return;
       }
+      press.movedAt ??= event.timeStamp;
+      press.highestY = Math.min(press.highestY, press.last.y);
       const drag = latest.current.holdDrag;
       if (press.held && drag !== undefined && press.id !== null) {
         if (!press.dragging) drag.start(press.id, press.start.x, press.start.y);
         press.dragging = true;
-        // The hold has not moved until now, so the browser has not begun to scroll and this move
-        // can still be cancelled: the finger carries the node and the list stays put.
-        if (event.cancelable) event.preventDefault();
         drag.move(press.last.x, press.last.y);
         return;
       }
+      // A held node that moves is a flick up or nothing: it does not slide as a swipe would.
+      if (press.held) return;
       const dx = press.last.x - press.start.x;
       if (Math.abs(dx) > 2 * Math.abs(press.last.y - press.start.y)) {
         const direction = dx > 0 ? "right" : "left";
         press.leaves = press.id !== null && latest.current.flysOut?.(press.id, direction) === true;
         slide(press.element, dx, press.leaves);
       }
+    }
+
+    /** The lift of a held node that was not dragged: the hold itself, a flick up, or nothing. */
+    function releaseHeld(current: Press, id: string, end: TouchSample) {
+      const on = latest.current;
+      const stayed = current.movedAt === null && isStill(current.start, end);
+      // A followed row does not move under a hold: however it is lifted, it was held.
+      if (on.follow !== undefined || stayed) {
+        if (current.menu !== null) raiseMenu(current.menu);
+        on.onLongPress(id);
+        return;
+      }
+      const from = { ...current.start, t: current.movedAt ?? end.t };
+      if (isHeldFlickUp(from, end, current.highestY)) on.onFlickUp(id, current.target);
     }
 
     function onTouchEnd(event: TouchEvent) {
@@ -344,9 +390,12 @@ export function useTouchGestures(
         on.holdDrag?.end(end.x, end.y);
         return;
       }
-      if (current.held && current.id !== null) {
+      // The webview's own long-press may be shorter than ours: its asking is a hold too, if the
+      // finger has stayed where it was.
+      const askedInPlace = current.menu !== null && current.movedAt === null && isStill(current.start, end);
+      if (current.id !== null && (current.held || askedInPlace)) {
         event.preventDefault();
-        on.onLongPress(current.id);
+        releaseHeld(current, current.id, end);
         return;
       }
 
@@ -354,7 +403,6 @@ export function useTouchGestures(
       // A tap on no node is the control's under it — a path header's segment, a pane's button.
       if (gesture.kind === "tap" && current.id === null) return;
       event.preventDefault();
-      if (gesture.kind === "flickUp") { on.onFlickUp(current.id, current.target); return; }
       if (gesture.kind === "swipe") {
         const { id, target } = current;
         const direction = gesture.direction;
@@ -388,9 +436,16 @@ export function useTouchGestures(
       press = null;
     }
 
-    // A long-press makes the webview raise its own context menu; a touch's gestures are ours.
+    // A long-press makes the webview raise its own context menu; a touch's gestures are ours. On a
+    // node it is held back from the node until the lift, so a hold that becomes a flick or a drag
+    // opens no menu. A followed row has none to hold back.
     function onContextMenu(event: Event) {
-      if (event.timeStamp - lastTouchAt < 2000) event.preventDefault();
+      if (event.timeStamp - lastTouchAt >= 2000) return;
+      event.preventDefault();
+      if (press === null || press.id === null || latest.current.follow !== undefined) return;
+      if (!(event instanceof MouseEvent) || event.target === null) return;
+      event.stopPropagation();
+      press.menu = { target: event.target, x: event.clientX, y: event.clientY };
     }
 
     const listeners: ReadonlyArray<[string, (event: Event) => void, AddEventListenerOptions]> = [

@@ -17,11 +17,11 @@ export const TAP_SLOP_PX = 10;
 export const LONG_PRESS_MS = 500;
 /** The window for the second tap of a double-tap. */
 export const DOUBLE_TAP_MS = 300;
-/** A flick up is quick: any slower and the move was a scroll. */
+/** A flick up, after a hold, is quick: any slower, from the first move, and it is nothing. */
 export const FLICK_MAX_MS = 250;
 /** A flick up covers at least this much… */
 export const FLICK_MIN_PX = 30;
-/** …and no more than this: a longer move was a scroll, however fast. */
+/** …and no more than this: a longer move is not a flick, however fast. */
 export const FLICK_MAX_PX = 160;
 /** A row swipe covers at least this much sideways. */
 export const SWIPE_MIN_PX = 60;
@@ -30,10 +30,9 @@ export const SWIPE_MAX_MS = 800;
 /** A move is along an axis when it is at least this many times longer along it than across. */
 const AXIS_RATIO = 2;
 
-/** What a single finger's touch, released without a long-press, amounts to. */
+/** What a single finger's touch, released without a long-press, amounts to. A move up is never one: it is the scroll. */
 export type SingleFingerGesture =
   | { kind: "tap" }
-  | { kind: "flickUp" }
   | { kind: "swipe"; direction: "left" | "right" }
   | { kind: "none" };
 
@@ -43,24 +42,33 @@ export function isStill(start: TouchSample, now: TouchSample): boolean {
 }
 
 /**
- * Classifies a released single touch. A tap stays still; a flick up is quick, short and upward;
- * a swipe is long enough sideways. Anything else — a slow or long vertical move — was a scroll,
- * which the browser has already handled.
+ * Classifies a released single touch that was not held. A tap stays still; a swipe is long enough
+ * sideways. Anything else — any vertical move, at any speed — was a scroll, which the browser has
+ * already handled.
  */
 export function classifyRelease(start: TouchSample, end: TouchSample): SingleFingerGesture {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const duration = end.t - start.t;
   if (isStill(start, end)) return { kind: "tap" };
-  const vertical = Math.abs(dy) >= AXIS_RATIO * Math.abs(dx);
   const horizontal = Math.abs(dx) >= AXIS_RATIO * Math.abs(dy);
-  if (vertical && dy < 0 && duration <= FLICK_MAX_MS && -dy >= FLICK_MIN_PX && -dy <= FLICK_MAX_PX) {
-    return { kind: "flickUp" };
-  }
   if (horizontal && Math.abs(dx) >= SWIPE_MIN_PX && duration <= SWIPE_MAX_MS) {
     return { kind: "swipe", direction: dx > 0 ? "right" : "left" };
   }
   return { kind: "none" };
+}
+
+/**
+ * Whether a finger that held still and then moved was flicked up: quick, short, upward, and not
+ * brought back down. `from` is where it went down, timed from when it **started moving** — the hold
+ * before that is longer than a flick may take — and `highestY` the highest it reached since.
+ */
+export function isHeldFlickUp(from: TouchSample, end: TouchSample, highestY: number): boolean {
+  const dx = end.x - from.x;
+  const rise = from.y - end.y;
+  if (end.y - highestY > TAP_SLOP_PX) return false;
+  if (end.t - from.t > FLICK_MAX_MS) return false;
+  return rise >= AXIS_RATIO * Math.abs(dx) && rise >= FLICK_MIN_PX && rise <= FLICK_MAX_PX;
 }
 
 /** Whether a second tap at `now` completes a double-tap begun by a tap at `previous`. */

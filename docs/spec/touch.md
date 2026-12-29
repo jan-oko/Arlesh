@@ -443,7 +443,11 @@ Whenever a touchscreen is present, at any width.
   round 5): full screen hides the action bar's Edit, and one consistent menu is simpler than one
   that changes with the mode. Edit selects the node and runs the editor binding. The List's row menu
   now opens on every row (it used to open only where the archive applied).
-- A quick **flick up** on a node opens its editor. Scrolling wins when the move is slow or long.
+- **Long-press a node, then flick up** without lifting: its editor opens (user, 2026-12-29: a plain
+  flick up disrupted scrolling). A flick up **without a hold** does nothing on a node, at any speed:
+  the move is the browser's scroll. After a hold, any other move (sideways, down, slow, long, or up
+  and back) opens nothing, and the surface does not scroll. Not in the **Mindmap** or the **Plan
+  View**, where holding and moving drags.
 - **Tap a node's status icon** to step its status, exactly as the status-cycle key does (a
   Commitment's icon its verdict, a wait's its release). The tap **selects the node** and steps it,
   and a second quick tap does not open its editor. The icon is a control of its
@@ -484,15 +488,21 @@ button, a tag pill, a collapse dot), is left to that control.
 - **A long-press selects the node when the finger lifts**, with a short vibration at the moment the
   hold registers; the quick action menu is the webview's own `contextmenu` for that hold, handled
   by the node. (An earlier build also opened the palette on lift, so one hold opened two things.)
-  Holding then moving is what lets the Mindmap's hold-and-drag start from the same hold.
+  The webview raises that event while the finger is still down, so `useTouchGestures` holds it back
+  and raises it again **at the lift**, only for a finger that did not move: a hold that becomes a
+  flick or a drag opens no menu. A webview whose own long-press is shorter than 500 ms still opens
+  the menu on a lift before 500 ms. Holding then moving is what lets the Mindmap's hold-and-drag and
+  the flick up start from the same hold.
+- **The flick up is timed from the first move**, not from the finger going down: at most 250 ms,
+  30 to 160 px, mostly upward. Every move of a held node is cancelled, so the surface does not
+  scroll under it; a move that began without a hold is never cancelled.
 - **The tap that deselects waits out the double-tap window** (300 ms), so a double-tap on the
   selected node goes into it without deselecting it on the way. A tap on an unselected node selects
   at once.
 - **The Zen View's "open in List"** switches to the List View narrowed Under the card, the List
   View's own double-tap.
 - **The Plan View has no scope swipe.** An earlier build stepped the scope with a sideways swipe on
-  the planned pane and climbed to the parent with a swipe up; the header's buttons do that now, and a
-  flick up on a planned card opens its editor like any other.
+  the planned pane and climbed to the parent with a swipe up; the header's buttons do that now.
 - **The two-finger swipe** turns the same way: left to the next preset, right to the previous. In
   the Plan and Zen Views, which lock their preset, it says why.
 - **The Mindmap's collapse dot** is drawn on every node with children on a touchscreen — filled
@@ -537,7 +547,7 @@ mock, 2026-12-28. The desktop's search is unchanged, and so is the Agents page's
   swiped. In the Plan View a swipe is therefore never a row's advance or Started; a card that cannot
   cross (no take-out target) swipes as any row. With the planned pane split into buckets there is no
   "the scope itself" to plan a to-plan card into, so on the phone its swipe opens the drop overlay's
-  tiles in pick mode (see *The Plan View stacks its panes*) instead of moving it. A vertical swipe is the flick up, the editor's. The acting card is
+  tiles in pick mode (see *The Plan View stacks its panes*) instead of moving it. A vertical swipe is the list's scroll. The acting card is
   selected first, like every other per-node action. Both directions run the same
   `planView.moveAcross` command (`usePlanMove`); only the gesture mapping in `PlanView` changed.
   **Hold a card, then drag** it (the Mindmap's hold-and-drag, from `useTouchGestures`' `holdDrag`;
@@ -575,7 +585,7 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Tap a status icon | Selects the node and steps its status, as Enter does |
 | Everywhere | Double-tap | Goes into the node (the Mindmap enters a leaf too; elsewhere a node with nothing beneath it opens its editor); what that means is each view's, below |
 | Everywhere | Long-press | Opens the node's quick action menu |
-| Everywhere | Flick up | Opens the node's editor |
+| Everywhere | Long-press, then flick up | Opens the node's editor, except in the Mindmap and the Plan View, where holding and moving drags |
 | Everywhere | Swipe right | Advances the status: a Task's, a Commitment's verdict, a wait's release |
 | Everywhere | Swipe left | Sets Started |
 | Everywhere | Two-finger swipe | Left shows the next preset, right the previous |
