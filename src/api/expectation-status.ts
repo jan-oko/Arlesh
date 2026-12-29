@@ -17,3 +17,8 @@ export const EXPECTATION_ARCHIVAL = {
 } as const;
 
 export type ExpectationArchival = (typeof EXPECTATION_ARCHIVAL)[keyof typeof EXPECTATION_ARCHIVAL];
+
+/** What the wait's glyph makes of its status: released, or the release taken back. */
+export function toggledExpectationStatus(status: string | undefined): ExpectationStatus {
+  return status === EXPECTATION_STATUS.RELEASED ? EXPECTATION_STATUS.PENDING : EXPECTATION_STATUS.RELEASED;
+}

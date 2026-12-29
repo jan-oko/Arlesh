@@ -4,7 +4,7 @@ import type { MindmapNode } from "@/utils/tree-layout";
 import { rowIdOf } from "@/utils/node-identity";
 import { isDelegationWait } from "@/utils/derived-wait";
 import { updateExpectation } from "@/api/expectations";
-import { EXPECTATION_STATUS } from "@/api/expectation-status";
+import { toggledExpectationStatus } from "@/api/expectation-status";
 import { currentReadOnlyReason } from "@/hooks/use-board-read-only";
 import { useReadOnlyNotice } from "@/hooks/use-read-only-notice";
 import { getErrorMessage } from "@/api/errors";
@@ -41,7 +41,7 @@ export function useExpectationActions({ findNode, showToast }: Options): Result 
         showToast({ nodeId, message: t("delegationWaitReleasedByTask") });
         return;
       }
-      const status = node.status === EXPECTATION_STATUS.RELEASED ? EXPECTATION_STATUS.PENDING : EXPECTATION_STATUS.RELEASED;
+      const status = toggledExpectationStatus(node.status);
       if (currentReadOnlyReason() !== null) {
         showToast({ nodeId, message: t("actionFailed", { message: readOnlyNotice() }) });
         return;
