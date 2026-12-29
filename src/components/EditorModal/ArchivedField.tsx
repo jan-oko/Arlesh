@@ -9,8 +9,9 @@ interface Props {
 
 /**
  * The **Archived** switch under Advanced (Task 269): the hand archive of a stored Task or
- * Commitment. On, the node is put away with everything beneath it; off, it is Live again and its
- * subtree comes back as it was. Saved with the rest of the form, so it is one undo step.
+ * Commitment, or a Habit's own archive. On, the node is put away with everything beneath it (a
+ * Habit: its unfinished occurrences, and it recurs no further); off, it is Live again and comes
+ * back as it was. Saved with the rest of the form, so it is one undo step.
  */
 export default function ArchivedField({ checked, onChange }: Props) {
   const { t } = useTranslation("editor");

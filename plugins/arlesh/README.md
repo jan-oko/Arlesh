@@ -34,7 +34,10 @@ environment variables:
 
 ## What it does
 
-- **Attaches the session as an agent**, with no action from the agent. Arlesh's MCP endpoint lets
+- **Attaches the session as an agent**, with no action from the agent, when it has something to
+  attach as: a stored token, or an `ARLESH_CLAIM` to claim. A session with neither is left
+  unattached (a session that never claims would only leave an agent behind), and its start-of-session
+  context says how to attach when it needs the board. Arlesh's MCP endpoint lets
   an unattached session call only `arlesh_agents.attach`, so at session start the mod asks for a
   one-time PIN from the PIN door (`POST /agents/pin`): the Arlesh server's own origin when that is
   this machine (the desktop app's local endpoint), else the desktop app's loopback door on
@@ -43,7 +46,8 @@ environment variables:
   the subtree to claim. The agent token the server answers is kept per session (30 days), so
   `claude --resume` and a server restart attach again with the token, not a PIN. If no door answers
   the session stays unattached and its start-of-session context says so and what to do: ask for a
-  PIN in Settings → Agents and call `arlesh_agents.attach` with it.
+  PIN in Settings → Agents and call `arlesh_agents.attach` with it. A PIN attach by a session that
+  already has an agent makes it that agent again, not a second one.
 - **Attaches again when the server forgets the session** (a restart or a deploy). Any Arlesh call
   the server turns away as "not attached", `arlesh_agents` calls included (an `attach` itself
   excepted), makes the mod attach again with the stored token (the PIN door if the token is

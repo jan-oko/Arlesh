@@ -18,8 +18,6 @@ import { takeOutTarget } from "@/utils/plan-take-out";
 import { useScopeWindows } from "@/hooks/use-scope-windows";
 import { useScopeRows } from "@/hooks/use-scope-rows";
 import { useSubscopeLabel } from "@/hooks/use-subscope-label";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useSubtreeNav } from "@/hooks/use-subtree-nav";
 import { useUndo } from "@/hooks/use-undo";
 import { useIsInputCaptured } from "@/hooks/use-input-capture";
@@ -33,7 +31,8 @@ import type { FilterState } from "@/utils/filter-tree";
 import { PLAN_VIEW_STATUS_MODE } from "@/utils/filter-tree";
 import type { TaskListRow } from "@/utils/list-filter";
 import { DEFAULT_LIST_FILTER, filterTaskList } from "@/utils/list-filter";
-import { effectivePlan, partitionForScope, referencedScopeIds } from "@/utils/plan-triage";
+import { effectivePlan, referencedScopeIds } from "@/utils/plan-triage";
+import { usePlanPanes } from "@/hooks/use-plan-panes";
 import { scopeKeyText } from "@/utils/scope-key";
 import { buildPlanSections } from "@/utils/plan-sections";
 import type { PlanSection } from "@/utils/plan-sections";
@@ -44,10 +43,9 @@ import {
   EMPTY_PLAN_SELECTION, navigateSelection, pruneSelection, selectOnly, selectRange, selectedInOrder,
   toggleSelected,
 } from "@/utils/plan-selection";
-import type { PlanPanes } from "@/utils/plan-triage";
 import type { PlanPane as PlanPaneSide } from "@/utils/hotkeys/plan-bindings";
 import AnchoredToast from "@/components/AnchoredToast/AnchoredToast";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import TaskEditorModal from "@/components/TaskEditorModal/TaskEditorModal";
 import PlanScopeBar from "./PlanScopeBar";
 import PlanPane from "./PlanPane";
@@ -64,7 +62,6 @@ const UP_TOAST_ANCHOR = "planView:up";
 /** The same, for a status preset key pressed where the preset cannot change. */
 const PRESET_TOAST_ANCHOR = "planView:preset";
 
-const NO_PANES: PlanPanes = { unplanned: [], planned: [], parentPlanned: [] };
 
 /**
  * The **Plan View**: one scope at a time, as a two-pane triage.
@@ -86,7 +83,6 @@ export default function PlanView() {
   const toggleFullscreen = useFullscreenStore((s) => s.toggle);
   // Ctrl+O is a global binding; the flag it raises is read here, where the loaded tree already is.
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const pendingToast = useMindmapStore((s) => s.pendingToast);
   const showToast = useMindmapStore((s) => s.showToast);
@@ -94,9 +90,6 @@ export default function PlanView() {
   const isInputCaptured = useIsInputCaptured();
   // Publishes the tab's subtree descriptor for the top bar; the exits are global bindings.
   useSubtreeNav(tree);
-  // Ctrl+O offers archived nodes only when Settings says to (see `useSearchableNodes`).
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
   const { onUndo, onRedo } = useUndo({ settle, showToast });
 
   const scope = usePlanScope();
@@ -146,10 +139,7 @@ export default function PlanView() {
   const windows = useScopeWindows(scopeIds);
   const targetWindow = targetScopeId === null ? null : windows.get(scopeKeyText(targetScopeId)) ?? null;
 
-  const panes = useMemo(
-    () => (targetScopeId === null ? NO_PANES : partitionForScope(visibleRows, targetScopeId, parents.parent?.key ?? null)),
-    [visibleRows, targetScopeId, parents.parent],
-  );
+  const panes = usePlanPanes(visibleRows, targetScopeId, parents.parent?.key ?? null);
 
   const { planInto, planIntoSubscope, takeOut } = usePlanMove({
     targetScopeId, targetWindow, targetLabel: scope.label, showToast,
@@ -726,14 +716,12 @@ export default function PlanView() {
         </div>
       )}
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); }}
+      />
 
       {editorModal !== null && editorModal.node.kind === "task" && (
         <TaskEditorModal

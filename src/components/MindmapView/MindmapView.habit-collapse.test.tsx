@@ -7,10 +7,10 @@ import { useTabsStore } from "@/stores/use-tabs-store";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useDisplayStore } from "@/stores/use-display-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { DEFAULT_HABIT_COLLAPSE_THRESHOLD, habitRunId } from "@/utils/habit-collapse";
 import type { HabitIterationMeta, MindmapNode } from "@/utils/tree-layout";
 import { mockGestureProtocol } from "@/test/command-mock";
+import { ALL_FILTER } from "@/test/all-filter";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./use-mindmap-data");
@@ -129,7 +129,7 @@ beforeEach(() => {
     updateFlow: vi.fn(),
     settle: vi.fn(),
   } as unknown as ReturnType<typeof useMindmapData>);
-  useFilterStore.setState({ filter: DEFAULT_FILTER });
+  useFilterStore.setState({ filter: ALL_FILTER });
   useDisplayStore.setState({ habitCollapseThreshold: DEFAULT_HABIT_COLLAPSE_THRESHOLD });
   // Horizontal, so parent↔child runs left/right and siblings up/down — which is what the arrow
   // expectations below are written in.
@@ -385,5 +385,48 @@ describe("collapsing a subtree with the same chord", () => {
     expect(container.querySelector(`[data-node-id='goal-${storedRowId(5)}']`)).not.toBeNull();
     expect(container.querySelector(`[data-node-id='task-${storedRowId(9)}']`)).toBeNull();
     expect(container.querySelector(`[data-node-id='${RUN}']`)).toBeNull();
+  });
+});
+
+describe("several Habits under one host", () => {
+  const OTHER = storedRowId(8);
+  const THIRD = storedRowId(11);
+  const DATES = ["2026-09-14", "2026-09-15", "2026-09-16"];
+
+  /** Another Habit's copy of an iteration: a commitment one, `archived` when its Habit is. */
+  function otherHabit(node: MindmapNode, flowId: string, archived: boolean): MindmapNode {
+    const meta = node.habitIteration!;
+    return {
+      ...node, id: `habit-${flowId}-${meta.index}-virtual`, kind: "commitment", archived,
+      habitIteration: { ...meta, flowId },
+    };
+  }
+
+  beforeEach(() => {
+    // As the board loads them: ordered by position, which is each Habit's own iteration index.
+    const interleaved = DATES.flatMap((date, index) => {
+      const own = iteration(date, index);
+      return [own, otherHabit(own, OTHER, true), otherHabit(own, THIRD, false)];
+    });
+    const goal = TREE.children[0]!;
+    vi.mocked(useMindmapData).mockReturnValue({
+      ...vi.mocked(useMindmapData)(),
+      tree: { ...TREE, children: [{ ...goal, children: interleaved }] },
+    });
+  });
+
+  it("draws one folded run per Habit and no loose iteration", () => {
+    const { container } = render(<MindmapView />);
+    const drawn = [...container.querySelectorAll("[data-node-id^='habit']")].map((el) => el.getAttribute("data-node-id"));
+    expect(new Set(drawn)).toEqual(new Set([RUN, habitRunId(OTHER), habitRunId(THIRD)]));
+  });
+
+  it("arrows from one Habit's run to the next", () => {
+    render(<MindmapView />);
+    select(RUN);
+
+    press("ArrowDown");
+
+    expect(selected()).toBe(habitRunId(OTHER));
   });
 });

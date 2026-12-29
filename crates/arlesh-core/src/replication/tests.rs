@@ -583,11 +583,23 @@ fn scan(directory: &std::path::Path, found: &mut Vec<String>) {
         if !name.ends_with(".rs") || name == "tests.rs" || name.ends_with("_tests.rs") {
             continue;
         }
+        // The Replica's own apply: capture is off and the journal suppressed there, so nothing
+        // needs to see the row it replaces (and foreign keys are off, so nothing cascades).
+        if path.ends_with("replication/mod.rs") {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
         for (number, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("").to_uppercase();
+            // `VACUUM INTO` writes another file and leaves every row of this one as it was
+            // (`database::snapshot`, whose tests hold the copy to the same rowids).
+            let code = line
+                .split("//")
+                .next()
+                .unwrap_or("")
+                .to_uppercase()
+                .replace("VACUUM INTO", "");
             if ["VACUUM", "INSERT OR REPLACE", "REPLACE INTO"]
                 .iter()
                 .any(|banned| code.contains(banned))

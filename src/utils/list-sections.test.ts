@@ -2,9 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { MindmapNode } from "@/utils/tree-layout";
 import type { TaskListRow } from "@/utils/list-filter";
 import type { ListRowEntry } from "@/utils/list-data";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import { showsOverdueSection, showsReviewSection, withListSections } from "./list-sections";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 /** `o*` (and `oa*`) is Overdue; nothing else is. */
 function node(id: string): MindmapNode {
@@ -202,42 +201,49 @@ describe("withListSections with the Overdue section", () => {
 });
 
 describe("showsOverdueSection", () => {
-  const start = { ...DEFAULT_FILTER, statusMode: "start" as const };
+  const start = { ...ALL_FILTER, statusMode: "start" as const };
 
   it("draws it under Start while the setting is on", () => {
-    expect(showsOverdueSection(true, start, { ...DEFAULT_LIST_FILTER, preset: "start" })).toBe(true);
+    expect(showsOverdueSection(true, start, { ...ALL_LIST_FILTER, preset: "start" })).toBe(true);
   });
 
   it("does not draw it with the setting off", () => {
-    expect(showsOverdueSection(false, start, { ...DEFAULT_LIST_FILTER, preset: "start" })).toBe(false);
+    expect(showsOverdueSection(false, start, { ...ALL_LIST_FILTER, preset: "start" })).toBe(false);
   });
 
   it("does not draw it under any other preset", () => {
     for (const statusMode of ["all", "plan", "do", "backlog"] as const) {
-      expect(showsOverdueSection(true, { ...DEFAULT_FILTER, statusMode }, { ...DEFAULT_LIST_FILTER, preset: statusMode }))
+      expect(showsOverdueSection(true, { ...ALL_FILTER, statusMode }, { ...ALL_LIST_FILTER, preset: statusMode }))
         .toBe(false);
     }
   });
 
   it("always draws it under the Review option, whatever the shared preset is", () => {
     for (const statusMode of ["all", "plan", "start", "do", "backlog"] as const) {
-      expect(showsOverdueSection(true, { ...DEFAULT_FILTER, statusMode }, { ...DEFAULT_LIST_FILTER, preset: "review" })).toBe(true);
+      expect(showsOverdueSection(true, { ...ALL_FILTER, statusMode }, { ...ALL_LIST_FILTER, preset: "review" })).toBe(true);
     }
-    expect(showsOverdueSection(false, start, { ...DEFAULT_LIST_FILTER, preset: "review" })).toBe(false);
+    expect(showsOverdueSection(false, start, { ...ALL_LIST_FILTER, preset: "review" })).toBe(false);
+  });
+
+  it("always draws it under the On Agent option, as under Review", () => {
+    for (const statusMode of ["all", "plan", "start", "do", "backlog"] as const) {
+      expect(showsOverdueSection(true, { ...ALL_FILTER, statusMode }, { ...ALL_LIST_FILTER, preset: "on_agent" })).toBe(true);
+    }
+    expect(showsOverdueSection(false, start, { ...ALL_LIST_FILTER, preset: "on_agent" })).toBe(false);
   });
 
   it("does not draw it under the Unblock or Expectations option, which replace Start's question", () => {
     for (const preset of ["unblock", "expectations"] as const) {
-      expect(showsOverdueSection(true, start, { ...DEFAULT_LIST_FILTER, preset })).toBe(false);
+      expect(showsOverdueSection(true, start, { ...ALL_LIST_FILTER, preset })).toBe(false);
     }
   });
 });
 
 describe("the Review section", () => {
   it("is not drawn under the List-View-only options, Review included", () => {
-    const start = { ...DEFAULT_FILTER, statusMode: "start" as const };
-    for (const preset of ["unblock", "expectations", "review"] as const) {
-      expect(showsReviewSection(start, { ...DEFAULT_LIST_FILTER, preset })).toBe(false);
+    const start = { ...ALL_FILTER, statusMode: "start" as const };
+    for (const preset of ["unblock", "expectations", "review", "on_agent"] as const) {
+      expect(showsReviewSection(start, { ...ALL_LIST_FILTER, preset })).toBe(false);
     }
   });
 

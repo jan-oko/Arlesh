@@ -123,7 +123,7 @@ builds (`cargo test`) agree too, except for the dev-only features (`arlesh-rules
 Tauri's `test`), which are separate units by design. Three things stay outside hakari's reach and
 are done by hand: the hack names `quote`'s default features itself (a line above hakari's section in
 its Cargo.toml, with the reason), `arlesh-py` names `arlesh-backend`'s `sqlite` feature (a workspace crate's own feature is not
-a third-party one), and `arlesh-rules` has no hack dependency (it compiles to wasm and may not
+a third-party one), and `arlesh-rules` has no hack dependency (it is a pure crate and may not
 name tokio) and gets the unified features through whatever depends on it. Tauri and the crates only
 it reaches are excluded from the hack, so the server's module does not compile them. CI
 (`scripts/check-workspace-hack.sh`, with `scripts/check-shared-features.py`, which compares the unit
@@ -2160,6 +2160,10 @@ def start_vite(name: str, wt: Path) -> None:
     )
 
 
+# Read by the app (`src-tauri/src/icon.rs`) to draw a square around its tray icon.
+APP_BOX_ENV = "ARLESH_BOX"
+
+
 def launch_desktop(name: str) -> None:
     inst = instance_dir(name)
     kill_pidfile(inst / "run.pid", "app", name)  # a rebuilt window replaces the old one
@@ -2168,7 +2172,11 @@ def launch_desktop(name: str) -> None:
         inst / "run.pid",
         inst / "run.log",
         None,
-        {"XDG_DATA_HOME": str(inst / "data"), "XDG_CONFIG_HOME": str(inst / "config")},
+        {
+            "XDG_DATA_HOME": str(inst / "data"),
+            "XDG_CONFIG_HOME": str(inst / "config"),
+            APP_BOX_ENV: name,
+        },
     )
     print(f"  {name:<28} app pid {pid:<8} port {port_for(name):<6} logs {inst}/")
 

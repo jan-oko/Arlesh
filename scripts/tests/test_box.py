@@ -906,6 +906,22 @@ CORE = box.Crate("arlesh-core", "crates/arlesh-core")
 APP = box.Crate("arlesh", "src-tauri", ("arlesh-core",))
 
 
+class LaunchDesktop(unittest.TestCase):
+    def test_the_app_is_told_which_box_it_is(self):
+        """The app reads ARLESH_BOX to draw a square around its tray icon."""
+        with (
+            mock.patch.object(box, "instance_dir", lambda name: Path("/nowhere") / name),
+            mock.patch.object(box, "port_for", return_value=14200),
+            mock.patch.object(box, "kill_pidfile"),
+            mock.patch.object(box, "spawn_detached", return_value=1) as spawn,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            box.launch_desktop("some-branch")
+
+        env = spawn.call_args.args[4]
+        self.assertEqual(env["ARLESH_BOX"], "some-branch")
+
+
 class SharedTargetOwnership(IsolatedEnv):
     """Worktrees share one cargo target; cargo's fingerprints cannot tell their crates apart, so
     each crate's records are kept only when built from this tree's content key."""
@@ -2148,6 +2164,8 @@ class StopServer(IsolatedEnv):
         with (
             mock.patch.object(box, "stop_pid", fake_stop),
             mock.patch.object(box, "read_pid", return_value=100),
+            # The real one asks the machine about pid 100, which some CI runners have.
+            mock.patch.object(box, "pid_alive", return_value=False),
             mock.patch.object(
                 box,
                 "lock_holders",

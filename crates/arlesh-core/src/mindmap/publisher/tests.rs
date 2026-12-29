@@ -286,6 +286,32 @@ async fn a_publications_revision_never_counts_a_write_its_board_lacks() {
 }
 
 #[tokio::test]
+async fn a_publisher_of_copies_reads_nothing_while_a_copy_is_held() {
+    let rig = rig(TestClock::at(13, 12), &[]).await;
+    let publisher = BoardPublisher::start_reading_copies(
+        rig.factory.clone(),
+        ChangeFeed::new(),
+        rig.clock.clone(),
+        Arc::new(|_| {}),
+        &tokio::runtime::Handle::current(),
+    );
+    publisher.current().await;
+
+    let held = publisher.hold_copies();
+    sqlx::query(TASK).execute(&rig.pool).await.unwrap();
+    publisher.record_write(WriteOrigin::User);
+    assert!(publisher
+        .after(1, Duration::from_millis(300))
+        .await
+        .is_empty());
+    drop(held);
+
+    let events = publisher.after(1, Duration::from_secs(5)).await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(publisher.current().await.load.tasks.len(), 1);
+}
+
+#[tokio::test]
 async fn the_head_names_the_latest_publication() {
     let rig = rig(TestClock::at(13, 12), &[TASK]).await;
     let publication = rig.publisher.current().await;
@@ -333,3 +359,5 @@ async fn a_tick_that_changes_something_is_the_work_of_time() {
     assert_eq!(events[0]["origin"], "time");
     assert_eq!(rig.publisher.current().await.origin, ChangeOrigin::Time);
 }
+
+mod capacity_tests;

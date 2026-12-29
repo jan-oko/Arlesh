@@ -7,13 +7,12 @@ import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useViewStore } from "@/stores/use-view-store";
 import { useDisplayStore } from "@/stores/use-display-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { flattenCommitmentRows, flattenExpectationRows, flattenTaskRows } from "@/utils/list-data";
 import { fixtureRowId } from "@/test/node-fixture";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { useListData } from "@/hooks/use-list-data";
 import { TOUCH_QUERY } from "@/hooks/use-media-query";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -116,11 +115,11 @@ function withArea(width: number, height: number): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "all" } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "all" } });
   useMindmapStore.setState({ subtreeRootId: null, pendingToast: null, searchOpen: false });
   useViewStore.setState({ view: "zen", zenCommitments: true, zenExpectations: true });
   useDisplayStore.setState({ zenShowBadges: true, zenShowOverdueBorder: true, startHidesCheckedWaits: false, zenShowsStarted: false, doShowsStarted: false });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
   mockBoard(standardBoard());
 });
 
@@ -216,7 +215,7 @@ describe("the tab's own switches", () => {
       n("task-2", "task", { status: "in_progress" }),
     ]);
     useListFilterStore.setState({
-      filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "all" }] } },
+      filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills, agentic: [{ value: "agentic", mode: "all" }] } },
     });
     render(<ZenViewInApp />);
     expect(taskCards()).toEqual(["task-1"]);
@@ -451,26 +450,5 @@ describe("ZenView — double-tap on a touchscreen", () => {
     expect(useViewStore.getState().view).toBe("list");
     expect(useListFilterStore.getState().filter.pills.antecedent).toEqual([]);
     expect(openEditor).not.toHaveBeenCalled();
-  });
-});
-
-describe("the pending-write cue", () => {
-  it("marks a task card and a strip card whose node has an unanswered write, and clears it on the answer", () => {
-    const withPending = standardBoard();
-    const goal = withPending[0];
-    const commitment = withPending[1];
-    if (goal === undefined || commitment === undefined) throw new Error("fixture");
-    const task = goal.children[0];
-    if (task === undefined) throw new Error("fixture");
-    mockBoard([{ ...goal, children: [{ ...task, pending: true }, ...goal.children.slice(1)] }, { ...commitment, pending: true }, ...withPending.slice(2)]);
-    const { rerender } = render(<ZenViewInApp />);
-    expect(document.querySelector('[data-row-id="task-1"]')).toHaveAttribute("data-pending");
-    expect(document.querySelector('[data-row-id="task-2"]')).not.toHaveAttribute("data-pending");
-    expect(document.querySelector('[data-row-id="commitment-1"]')).toHaveAttribute("data-pending");
-
-    mockBoard(standardBoard());
-    rerender(<ZenViewInApp />);
-    expect(document.querySelector('[data-row-id="task-1"]')).not.toHaveAttribute("data-pending");
-    expect(document.querySelector('[data-row-id="commitment-1"]')).not.toHaveAttribute("data-pending");
   });
 });

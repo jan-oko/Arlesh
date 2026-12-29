@@ -7,8 +7,6 @@ import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useDisplayStore } from "@/stores/use-display-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import type { ExpectationListRow, CommitmentListRow, TaskListRow } from "@/utils/list-filter";
 import { fixtureRowId } from "@/test/node-fixture";
 import { TOUCH_QUERY } from "@/hooks/use-media-query";
@@ -18,6 +16,7 @@ import { useListData } from "@/hooks/use-list-data";
 import { LIST_SCROLL_STEP_PX } from "@/hooks/use-list-scroll";
 import { DERIVED_WAIT_CAPABILITIES } from "@/test/capabilities";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -155,8 +154,8 @@ function listData(overrides: Partial<ReturnType<typeof useListData>> = {}) {
 const mockUseListData = vi.mocked(useListData);
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
   mockUseListData.mockReturnValue(listData());
   useMindmapStore.setState({ subtreeRootId: null, subtreeNav: null });
   useDisplayStore.setState({
@@ -319,7 +318,7 @@ describe("ListView — Asynchronous first", () => {
 
   it("keeps a focus-exempt asynchronous row in the section rather than dropping it", () => {
     useDisplayStore.setState({ asynchronousFirst: true });
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
     const todo = n("task-wait", "task", { status: "todo", asynchronous: true });
     const done = n("task-wait", "task", { status: "done", asynchronous: true });
     const waiting = (node: MindmapNode) =>
@@ -436,8 +435,8 @@ describe("ListView — Overdue first", () => {
   }
 
   function underStart() {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "start" } });
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "start", pills: { ...DEFAULT_LIST_FILTER.pills } } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "start", pills: { ...ALL_LIST_FILTER.pills } } });
   }
 
   it("under Start, lifts the Overdue row into a section above the Asynchronous one", () => {
@@ -538,7 +537,7 @@ describe("ListView", () => {
   });
 
   it("respects the Unblock preset when set externally (e.g. from the TopBar dropdown)", () => {
-    useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "unblock" } });
+    useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "unblock" } });
     mockUseListData.mockReturnValue(listData({
       rows: [
         row({ node: n("task-open", "task", { status: "todo" }), isBlocked: false }),
@@ -580,7 +579,7 @@ describe("ListView", () => {
   });
 
   it("names an ancestor task the active filter hides, so an orphaned subtask still reads in context", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     const parent = n("task-parent", "task", { status: "todo" });
     mockUseListData.mockReturnValue(listData({
       rows: [
@@ -630,7 +629,7 @@ describe("ListView", () => {
     });
 
     it("sits a subtask flush when the filter hides its parent, rather than indenting under nothing", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
       mockUseListData.mockReturnValue(listData({ rows: nestedRows() }));
       const { container } = render(<ListViewInApp />);
       // Do drops the to-do eldest, so the child it leaves at the top of the run indents under nothing.
@@ -685,8 +684,8 @@ describe("ListView", () => {
     const [aspectSegment] = screen.getAllByTitle("pathSegmentActions");
     if (aspectSegment === undefined) throw new Error("expected a path header segment");
     fireEvent.click(aspectSegment);
-    expect(useListFilterStore.getState().filter).toEqual(DEFAULT_LIST_FILTER);
-    expect(useFilterStore.getState().filter.statusMode).toBe(DEFAULT_FILTER.statusMode);
+    expect(useListFilterStore.getState().filter).toEqual(ALL_LIST_FILTER);
+    expect(useFilterStore.getState().filter.statusMode).toBe(ALL_FILTER.statusMode);
   });
 
   // Plain click re-roots, modifier click narrows. The two are not variations on one action: entering
@@ -750,7 +749,7 @@ describe("ListView", () => {
 
     it("leaves the shared filter and the status preset alone", () => {
       fireEvent.click(firstSegment(), { altKey: true });
-      expect(useFilterStore.getState().filter).toEqual(DEFAULT_FILTER);
+      expect(useFilterStore.getState().filter).toEqual(ALL_FILTER);
     });
   });
 
@@ -808,7 +807,7 @@ describe("ListView", () => {
       return input;
     }
 
-    /** A live project and an archived one holding a live-looking child. */
+    /** A live project and an archived one holding work in progress, which stays live. */
     function withArchived() {
       return listData({
         tree: n("root", "domain", {
@@ -816,7 +815,7 @@ describe("ListView", () => {
             n("project-1", "project", { title: "Shelf live" }),
             n("project-4", "project", {
               title: "Shelf archived", status: "archived",
-              children: [n("goal-9", "goal", { title: "Shelf inner", status: "active" })],
+              children: [n("task-9", "task", { title: "Shelf inner", status: "in_progress" })],
             }),
           ],
         }),
@@ -866,8 +865,8 @@ describe("ListView", () => {
       render(<ListViewInApp />);
       openSearch("arlesh");
       fireEvent.mouseDown(screen.getByText("ARLESH"));
-      expect(useListFilterStore.getState().filter).toEqual(DEFAULT_LIST_FILTER);
-      expect(useFilterStore.getState().filter.statusMode).toBe(DEFAULT_FILTER.statusMode);
+      expect(useListFilterStore.getState().filter).toEqual(ALL_LIST_FILTER);
+      expect(useFilterStore.getState().filter.statusMode).toBe(ALL_FILTER.statusMode);
     });
 
     it("entering a subtree publishes the chain the top bar's breadcrumb renders from", () => {
@@ -1257,7 +1256,7 @@ describe("ListView", () => {
 
     /** Selects task-1 under Plan, then completes it — the edit that used to make it vanish. */
     function completeSelectedTaskUnderPlan() {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
       mockUseListData.mockReturnValue(listData({ rows: [todo(), neighbour()] }));
       const view = render(<ListViewInApp />);
       fireEvent.click(screen.getByText("task-1"));
@@ -1306,7 +1305,7 @@ describe("ListView", () => {
 
       function keepSelectedCommitmentUnderPlan() {
         useDisplayStore.setState({ listBands: bands });
-        useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+        useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
         const open = n("commitment-1", "commitment", { verdict: "unresolved", timing: "active" });
         const kept = n("commitment-1", "commitment", { verdict: "kept", timing: "active" });
         const rows = [neighbour()];
@@ -1341,7 +1340,7 @@ describe("ListView", () => {
       }
 
       function releaseSelectedWait() {
-        useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "expectations" } });
+        useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "expectations" } });
         const other = waitRowFor("pending");
         const otherRow = { ...other, node: n("wait-2", "expectation", { status: "pending" }) };
         mockUseListData.mockReturnValue(listData({ expectationRows: [waitRowFor("pending"), otherRow], rows: [] }));
@@ -1589,8 +1588,8 @@ describe("ListView — creating tasks", () => {
   describe("holding the new row visible", () => {
     /** Creates a To Do child under the **Do** preset — the filter that wants it gone — and names it. */
     async function createToDoUnderDo() {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
-      useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "do" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
+      useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "do" } });
       const handles = setup();
       const view = render(<ListViewInApp />);
       await gestureFromAnchor("Tab");
@@ -1815,7 +1814,7 @@ describe("ListView — expectations", () => {
   });
 
   it("selects the Expectations option on Alt+W without touching the shared preset", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "start" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
     render(<ListViewInApp />);
     fireEvent.keyDown(window, { key: "w", code: "KeyW", altKey: true });
     expect(useListFilterStore.getState().filter.preset).toBe("expectations");
@@ -1823,7 +1822,7 @@ describe("ListView — expectations", () => {
   });
 
   it("selects the Review option on Alt+E, and clears it back to the shared preset on a second press", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "start" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
     render(<ListViewInApp />);
     fireEvent.keyDown(window, { key: "e", code: "KeyE", altKey: true });
     expect(useListFilterStore.getState().filter.preset).toBe("review");
@@ -1833,8 +1832,33 @@ describe("ListView — expectations", () => {
     expect(useFilterStore.getState().filter.statusMode).toBe("start");
   });
 
+  it("selects the On Agent option on Alt+G, and clears it back to the shared preset on a second press", () => {
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
+    render(<ListViewInApp />);
+    fireEvent.keyDown(window, { key: "g", code: "KeyG", altKey: true });
+    expect(useListFilterStore.getState().filter.preset).toBe("on_agent");
+    expect(useFilterStore.getState().filter.statusMode).toBe("start");
+    fireEvent.keyDown(window, { key: "g", code: "KeyG", altKey: true });
+    expect(useListFilterStore.getState().filter.preset).toBe("start");
+  });
+
+  it("shows no On Agent task after leaving the On Agent option for Start", () => {
+    const held = row({
+      node: n("task-held", "task", { title: "Held by an agent", status: "on_agent", taskStatus: { kind: "agentic", status: "on_agent" } }),
+      isAgentic: true,
+    });
+    mockUseListData.mockReturnValue(listData({ rows: [held] }));
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
+    useListFilterStore.getState().setPreset("on_agent");
+    render(<ListViewInApp />);
+    expect(screen.getByText("Held by an agent")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "s", code: "KeyS", altKey: true });
+    expect(useListFilterStore.getState().filter.preset).toBe("start");
+    expect(screen.queryByText("Held by an agent")).toBeNull();
+  });
+
   it("clears the Expectations option the same way on a second Alt+W", () => {
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
     render(<ListViewInApp />);
     fireEvent.keyDown(window, { key: "w", code: "KeyW", altKey: true });
     fireEvent.keyDown(window, { key: "w", code: "KeyW", altKey: true });

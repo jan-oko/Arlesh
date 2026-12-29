@@ -7,9 +7,13 @@
 //! The stream is reconnected for as long as the app runs, with `Last-Event-ID`, and the server
 //! replays the events this device missed while it was away. The id is kept across a suspend and a
 //! resume, so a phone that comes back to the front is caught up instead of reloading.
+//! A follower whose task ends by itself (a panic, say) is started again, and announces a reload.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+
+use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 use super::HttpBackend;
 use crate::revision::{BoardChange, BoardHead};
@@ -113,6 +117,8 @@ pub struct Follower {
     runtime: tokio::runtime::Handle,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     last_event_id: LastEventId,
+    /// Held by the task reading the stream for as long as it lives, so there is never a second.
+    reading: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Follower {
@@ -130,6 +136,7 @@ impl Follower {
             runtime,
             task: Mutex::new(None),
             last_event_id: Arc::new(Mutex::new(None)),
+            reading: Arc::default(),
         }
     }
 
@@ -139,10 +146,13 @@ impl Follower {
         if task.is_some() {
             return;
         }
-        let backend = Arc::clone(&self.backend);
-        let announce = Arc::clone(&self.announce);
-        let last_event_id = Arc::clone(&self.last_event_id);
-        *task = Some(self.runtime.spawn(follow(backend, announce, last_event_id)));
+        let stream = Stream {
+            backend: Arc::clone(&self.backend),
+            announce: Arc::clone(&self.announce),
+            last_event_id: Arc::clone(&self.last_event_id),
+            reading: Arc::clone(&self.reading),
+        };
+        *task = Some(self.runtime.spawn(supervise(stream)));
     }
 
     /// Drops the connection and stops reconnecting, until [`resume`](Self::resume).
@@ -161,6 +171,55 @@ impl Follower {
         self.task
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// What one run of the follower's task works with.
+#[derive(Clone)]
+struct Stream {
+    backend: Arc<HttpBackend>,
+    announce: Announce,
+    last_event_id: LastEventId,
+    reading: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Stream {
+    /// Follows the stream, alone. A task that takes over from one that ended by itself first
+    /// announces a reload: the event that one was passing on may not have arrived.
+    async fn run(self, took_over: bool) {
+        // A task just aborted may still be running; wait until it is gone.
+        let _alone = self.reading.lock_owned().await;
+        if took_over {
+            (self.announce)(reload());
+        }
+        follow(self.backend, self.announce, self.last_event_id).await;
+    }
+}
+
+/// Runs the stream's task and starts it again whenever it ends by itself, waiting longer each time
+/// up to [`MAX_BACKOFF`]. Aborting this task stops the stream's too: the [`JoinSet`] goes with it.
+async fn supervise(stream: Stream) {
+    let mut task = JoinSet::new();
+    let mut backoff = Duration::from_secs(1);
+    let mut took_over = false;
+    loop {
+        let started = Instant::now();
+        task.spawn(stream.clone().run(took_over));
+        match task.join_next().await {
+            // Only the runtime shutting down cancels it while this task still runs.
+            Some(Err(error)) if error.is_cancelled() => return,
+            Some(Err(error)) => {
+                tracing::error!(error = %error, "the change stream's follower failed; restarting");
+            }
+            _ => tracing::error!("the change stream's follower ended; restarting"),
+        }
+        // One that had run for a while has earned a quick restart.
+        if started.elapsed() > MAX_BACKOFF {
+            backoff = Duration::from_secs(1);
+        }
+        tokio::time::sleep(backoff).await;
+        backoff = (backoff * 2).min(MAX_BACKOFF);
+        took_over = true;
     }
 }
 
@@ -256,19 +315,24 @@ async fn stream_once(
 fn relay(backend: &HttpBackend, announce: &Announce, event: &Event) {
     let change = event.board_change().unwrap_or_else(|| {
         tracing::warn!("a board-changed event could not be read; its windows will reload");
-        BoardChange {
-            epoch: String::new(),
-            seq: None,
-            revision: 0,
-            now: None,
-            hash: None,
-            changes: None,
-            reload: true,
-            origin: None,
-        }
+        reload()
     });
     backend.note_change(&change);
     announce(change);
+}
+
+/// A change that names nothing and says to load the whole board.
+fn reload() -> BoardChange {
+    BoardChange {
+        epoch: String::new(),
+        seq: None,
+        revision: 0,
+        now: None,
+        hash: None,
+        changes: None,
+        reload: true,
+        origin: None,
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,4 @@
 import { useJumpToWaiting } from "@/hooks/use-jump-to-waiting";
-import { useStableKeys } from "@/hooks/use-temporary-ids";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useListData } from "@/hooks/use-list-data";
@@ -19,8 +18,6 @@ import { useUndo } from "@/hooks/use-undo";
 import { useFocusExemption } from "@/hooks/use-focus-exemption";
 import { useIsInputCaptured } from "@/hooks/use-input-capture";
 import { useSubtreeNav } from "@/hooks/use-subtree-nav";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useZenGrid } from "@/hooks/use-zen-grid";
 import { useKeyboardZenView } from "@/hooks/use-keyboard-zen-view";
 import { useNodeEditor } from "@/components/MindmapView/use-node-editor";
@@ -39,7 +36,7 @@ import type { ListEdge } from "@/utils/hotkeys/list-bindings";
 import CommitmentIcon from "@/components/NodeIcon/CommitmentIcon";
 import ExpectationIcon from "@/components/NodeIcon/ExpectationIcon";
 import NodeEditorModals from "@/components/NodeEditorModals/NodeEditorModals";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import AnchoredToast from "@/components/AnchoredToast/AnchoredToast";
 import QuickPlanPicker from "@/components/QuickPlanPicker/QuickPlanPicker";
 import QuickDependencyPicker from "@/components/QuickDependencyPicker/QuickDependencyPicker";
@@ -70,7 +67,6 @@ const PHONE_REFERENCE_CARD_HEIGHT_PX = 96;
  * hooks, on a selection of its own.
  */
 export default function ZenView() {
-  const stableKey = useStableKeys();
   const { t } = useTranslation(["common", "zenView", "listView"]);
   const {
     tree, rows, commitmentRows, expectationRows, toggleRelease, allTasksAndGoals, isLoading, error, settle,
@@ -81,7 +77,6 @@ export default function ZenView() {
   const { subtreeRootId } = useSubtreeNav(tree);
 
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const pendingToast = useMindmapStore((s) => s.pendingToast);
   const showToast = useMindmapStore((s) => s.showToast);
@@ -109,8 +104,6 @@ export default function ZenView() {
   const openAsyncTemplate = useOpenAsyncTemplate(tree, setEditorModal);
   const { markBroken, cycleVerdict } = useCommitmentVerdict({ findNode: find, showToast });
   const { onUndo, onRedo } = useUndo({ settle, showToast });
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
 
   // Renaming only: the Zen View creates nothing, so `createTaskUnder` is never called and the
   // "Escape discards a new task" half of this hook never has a new task to discard.
@@ -312,7 +305,7 @@ export default function ZenView() {
           <div className={`${styles.grid}${isPhone ? ` ${styles.gridStacked}` : ""}`} role="list" aria-label={t("zenView:gridLabel")} style={{ gap: ZEN_GAP_PX }}>
             {contents.tasks.rows.map((row, index) => (
               <ZenTaskCard
-                key={stableKey(row.node.id)}
+                key={row.node.id}
                 row={row}
                 corners={zenCardCorners(index, contents.tasks.rows.length, layout.columns)}
                 width={layout.cardWidth}
@@ -335,14 +328,12 @@ export default function ZenView() {
         )}
       </div>
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); }}
+      />
 
       <NodeEditorModals tree={tree} editor={nodeEditor} />
 

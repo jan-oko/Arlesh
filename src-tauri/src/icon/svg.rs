@@ -1,9 +1,9 @@
-//! A very small SVG reader: enough for `icons/tray.svg`, and deliberately no more.
+//! A very small SVG reader: enough for `icons/tray.svg` and `icons/tray-box.svg`, and deliberately no more.
 //!
 //! The tray wants a flat white mark at whatever size the panel asks for, and the true description
 //! of that mark is a vector — so it is rasterised from one rather than resampled from a PNG
 //! somebody exported once at one size, which is what makes a tray icon soft. A general SVG
-//! renderer would be a large dependency for a file that is three `<polygon>` elements, so this
+//! renderer would be a large dependency for files that are a few `<polygon>` elements, so this
 //! reads exactly that and names anything else as an error rather than quietly drawing a blank.
 
 #[cfg(test)]
@@ -159,8 +159,8 @@ fn encloses(polygon: &[Point], point: Point) -> bool {
 
 /// Reads the `viewBox` and every `<polygon points="…">` out of `svg`.
 ///
-/// Attribute scanning rather than XML parsing: the input is one committed file in this repository,
-/// and everything it does not contain is an error rather than something to interpret.
+/// Attribute scanning rather than XML parsing: the inputs are committed files in this repository,
+/// and everything they do not contain is an error rather than something to interpret.
 pub fn parse(svg: &str) -> Result<Silhouette, SvgError> {
     let svg = strip_comments(svg);
     let raw_box = attribute(&svg, "viewBox").ok_or(SvgError::MissingViewBox)?;

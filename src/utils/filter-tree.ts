@@ -127,7 +127,7 @@ export interface FilterState {
 
 /** The neutral, indicator-off filter — shows everything except nodes marked private. */
 export const DEFAULT_FILTER: FilterState = {
-  statusMode: "all",
+  statusMode: "plan",
   modeIncludeFlows: true,
   tagFilters: [],
   showInfo: true,
@@ -141,11 +141,6 @@ export const DEFAULT_FILTER: FilterState = {
 
 /** Goal statuses that read as resolved/inactive (hidden by Plan/Start). */
 const RESOLVED_GOAL = new Set(["achieved", "frozen", "archived"]);
-
-/** Project statuses that shelve the whole subtree in Plan/Start: the work is deliberately off the
- * table, so unresolved items inside it are neither plannable nor startable. **Achieved** is
- * deliberately absent — finished work can still hold unfinished items worth surfacing. */
-const SHELVED_PROJECT = new Set(["frozen", "archived"]);
 
 const FLOW_KINDS = new Set(["flow", "flow_goal", "flow_task", "flow_commitment", "flow_expectation"]);
 /** Container kinds with no status of their own — shown only as ancestors of a content match. */
@@ -162,6 +157,10 @@ function flowHardHidden(node: MindmapNode, f: FilterState): boolean {
   if (!f.showFlow) return true;
   if (node.kind === "flow") {
     if (f.statusMode === "do") return true;
+    // An archived Habit leaves Plan and Start as any archived node does, unless the pill includes it.
+    if (node.archived === true && f.archivedMode !== "include" && (f.statusMode === "plan" || f.statusMode === "start")) {
+      return true;
+    }
     if ((f.statusMode === "plan" || f.statusMode === "start") && !f.modeIncludeFlows) return true;
     if (f.statusMode === "start" && node.flow?.isHabit === true) return true;
   }
@@ -331,20 +330,15 @@ export function isOutsidePlanScope(node: MindmapNode, f: FilterState, inheritedT
 }
 
 /**
- * Whether `node` is a container that Plan/Start shelve along with everything inside it: a Frozen or
- * Archived Project, or an archived Domain (Task bd3), which takes a Project's archive and nothing
- * else of its vocabulary. The Mindmap gets the subtree removal from tree-pruning; List View has no
- * tree to prune, so it applies this to each row's ancestors itself (as it already does for
- * blocked/private ancestors).
+ * Whether `node` is a Frozen Project, which Plan/Start shelve along with everything inside it:
+ * **achieved** is deliberately absent, since finished work can still hold unfinished items worth
+ * surfacing, and an archived one is put away instead (see {@link putsAwayBelow}). The Mindmap gets
+ * the subtree removal from tree-pruning; List View has no tree to prune, so it applies this to each
+ * row's ancestors itself.
  */
 export function isShelvedContainer(node: MindmapNode, f: FilterState): boolean {
   if (f.statusMode !== "plan" && f.statusMode !== "start") return false;
-  const shelved =
-    (node.kind === "project" && SHELVED_PROJECT.has(node.status ?? ""))
-    || (node.kind === "domain" && node.status === "archived");
-  if (!shelved) return false;
-  // The Archived pill's Include still wins for the Archived case, as it does everywhere else.
-  return !(f.archivedMode === "include" && isArchived(node));
+  return node.kind === "project" && node.status === "frozen";
 }
 
 /**
@@ -391,11 +385,33 @@ export function isHeldByBlock(node: MindmapNode, gate: BlockGate, f: FilterState
   return f.statusMode === "start" && (isNodeBlocked(node) || !isAdmittedBy(node, gate));
 }
 
-/** Whether the Archived pill's Exclude hides `node` — and, since it gates, everything beneath it.
- * The List View asks it of each row's ancestors, so the rows inside an archived container drop as
- * they do in the Mindmap (Task bd3). */
+/** Whether the Archived pill's Exclude hides `node`. */
 export function isExcludedArchived(node: MindmapNode, f: FilterState): boolean {
   return f.archivedMode === "exclude" && isArchived(node);
+}
+
+/** A Task being worked on — In Progress, or Doing — which no archive above it reaches (ruled
+ * 2026-12-28). One that reads archived is archived on its own. */
+function isWorkInProgress(node: MindmapNode): boolean {
+  return node.kind === "task" && !isArchived(node) && (node.status === "in_progress" || node.status === "doing");
+}
+
+/** An archived Project or Domain whose branch Plan and Start put away. */
+function isArchivedContainer(node: MindmapNode, f: FilterState): boolean {
+  if (f.statusMode !== "plan" && f.statusMode !== "start") return false;
+  if (f.archivedMode === "include") return false;
+  return (node.kind === "project" || node.kind === "domain") && node.status === "archived";
+}
+
+/**
+ * Whether `node`, and what lies beneath it, is **put away**: it matches nothing on its own account,
+ * and stays on screen only as the ancestor of work that does. `above` says whether an ancestor put
+ * it away already. The Archived pill's Exclude puts away an archived node's branch, and Plan and
+ * Start an archived Project's or Domain's; work in progress ends either one, for itself and what it
+ * holds. Mirrors `puts_away_below` in `filters/rules.rs`.
+ */
+export function putsAwayBelow(node: MindmapNode, above: boolean, f: FilterState): boolean {
+  return !isWorkInProgress(node) && (above || isExcludedArchived(node, f) || isArchivedContainer(node, f));
 }
 
 /** Kinds hidden outright (their subtree is removed, not kept as an ancestor). */
@@ -403,16 +419,12 @@ export function typeHardHidden(node: MindmapNode, f: FilterState): boolean {
   // Outside Private Mode, a private node and everything beneath it are dropped, regardless of kind.
   if (!f.privateMode && node.isPrivate === true) return true;
   if (node.kind === "info" && !f.showInfo) return true;
-  // archivedMode Exclude gates the whole subtree, same as blocked/private above — otherwise an excluded
-  // Habit-instance goal with one still-undone (also-excluded) item and one already-`done` item would
-  // stay visible anyway, kept as an ancestor of that unrelated, ordinarily-visible done sibling.
-  if (isExcludedArchived(node, f)) return true;
   // A backlogged Task gates its subtree the same way a shelved Project does — the work is
   // deliberately not on the table, so nothing under it is plannable or startable either.
   if (isHiddenBacklog(node, f)) return true;
   // The Delegated pill's Exclude gates the subtree too, under every preset, Do included.
   if (delegatedModeOf(f) === "exclude" && isDelegated(node)) return true;
-  // A Frozen/Archived Project gates its subtree the same way: hide it outright rather than keeping it
+  // A Frozen Project gates its subtree the same way: hide it outright rather than keeping it
   // as the ancestor of unresolved work that is, by its status, not on the table.
   if (isShelvedContainer(node, f)) return true;
   // A habit occurrence whose window has not opened: hidden by every preset but All, subtree and all.
@@ -424,7 +436,7 @@ export function typeHardHidden(node: MindmapNode, f: FilterState): boolean {
 
 /** Forces an archived-like node to self-match when archivedMode is `include`, overriding whatever the
  * active preset would otherwise decide (e.g. Plan/Start's bundled hiding of Archived goals). `exclude`
- * needs no handling here — it hard-hides the whole subtree earlier, in `typeHardHidden`. Shared with
+ * needs no handling here — `putsAwayBelow` answers it earlier. Shared with
  * List View's own preset predicate so both surfaces read `archived` the same way. */
 export function withArchivedOverride(node: MindmapNode, f: FilterState, base: boolean): boolean {
   if (f.archivedMode === "include" && isArchived(node)) return true;
@@ -468,7 +480,7 @@ function passesStatus(
   switch (f.statusMode) {
     case "all":
       // archivedMode `exclude` hides an archived/lapsed item under All too, but that's handled by
-      // the hard-hide in typeHardHidden (run before this); `include` is a no-op since All already
+      // `putsAwayBelow` (run before this); `include` is a no-op since All already
       // shows everything.
       return true;
     case "plan":
@@ -509,7 +521,9 @@ function passesStatus(
     case "backlog":
       // The inverse of every other preset: only what was deliberately set aside, plus everything
       // beneath it. Structural containers already dropped to ancestor-only above.
-      return underBacklog || isBacklogged(node);
+      // Archived work is not set aside any more, however it came to be archived (ruled
+      // 2026-12-28); the Archived pill's Include brings it back.
+      return withArchivedOverride(node, f, !isArchived(node) && (underBacklog || isBacklogged(node)));
   }
 }
 
@@ -695,6 +709,7 @@ function pruneTree(root: MindmapNode, f: FilterState, exempt: ReadonlySet<string
     underBacklog: boolean,
     inheritedTimeScope: TimeScope | undefined,
     gate: BlockGate,
+    putAwayAbove: boolean,
   ): MindmapNode | null {
     const isExempt = exempt.has(node.id);
     const hardHidden = typeHardHidden(node, f);
@@ -712,12 +727,13 @@ function pruneTree(root: MindmapNode, f: FilterState, exempt: ReadonlySet<string
     // through; it and everything it holds back can still stand as the ancestors of those.
     const gateForChildren = gateBelow(node, gate, f);
     const held = isHeldByBlock(node, gate, f);
+    const putAway = putsAwayBelow(node, putAwayAbove, f);
     const children: MindmapNode[] = [];
     let hasContentMatch = false;
     for (const child of node.children) {
       // A hard-hidden node is on screen only to carry the focused node: nothing else beneath it returns.
       if (hardHidden && !exempt.has(child.id)) continue;
-      const pruned = prune(child, inheritedForChildren, backlogForChildren, timeScopeForChildren, gateForChildren);
+      const pruned = prune(child, inheritedForChildren, backlogForChildren, timeScopeForChildren, gateForChildren, putAway);
       if (pruned === null) continue;
       children.push(pruned);
       // A child kept only by the exemption is not a match, so it must not keep its parent either —
@@ -729,8 +745,8 @@ function pruneTree(root: MindmapNode, f: FilterState, exempt: ReadonlySet<string
       return { ...node, children };
     }
     // Info is carried by its parent's decision (visibility already handled by typeHardHidden above).
-    if (node.kind === "info") return { ...node, children };
-    const matches = !held
+    if (node.kind === "info" && !putAway) return { ...node, children };
+    const matches = !held && !putAway
       && selfMatches(node, f, inheritedStatus, underBacklog)
       && !isPlannedAhead(node, f)
       && !isOutsidePlanScope(node, f, inheritedTimeScope);
@@ -742,5 +758,5 @@ function pruneTree(root: MindmapNode, f: FilterState, exempt: ReadonlySet<string
     return null;
   }
 
-  return { root: prune(root, UNSET_STATUS, false, undefined, undefined) ?? { ...root, children: [] }, exemptedIds };
+  return { root: prune(root, UNSET_STATUS, false, undefined, undefined, false) ?? { ...root, children: [] }, exemptedIds };
 }

@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { Fragment, useId } from "react";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import TaskRowBadges from "@/components/ListView/TaskRowBadges";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import styles from "./PlanTaskCard.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 9;
 const PATH_SEPARATOR = " › ";
@@ -58,7 +60,7 @@ export default function PlanTaskCard({
   row, isSelected, direction, showPath, onSelect, onMove, onOpenEditor, nativeDrag, onDragStart,
 }: Props) {
   const { t } = useTranslation("planView");
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   const overdueNoteId = useId();
   const overdue = isOverdue(node);
   const indicators = deriveStatusIndicators(node);
@@ -112,6 +114,7 @@ export default function PlanTaskCard({
         )}
         <span className={styles.title} dir={isRtlText(node.title) ? "rtl" : "ltr"}>{node.title}</span>
       </span>
+      <PendingMark rowId={node.rowId} placement="corner" />
       <TaskRowBadges node={node} indicators={indicators} />
       {direction !== null && (
         <button

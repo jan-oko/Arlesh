@@ -2,6 +2,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  /* The gap a zero-width pending ring at the end takes back. */
+  --pending-gap: var(--space-1);
 }
 
 .badge {

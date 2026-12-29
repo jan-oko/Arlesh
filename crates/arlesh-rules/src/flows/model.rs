@@ -1,6 +1,7 @@
 //! Flow (template) resource models.
 
 use crate::nodes::id::RowId;
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::scopes::key::ScopeKey;
@@ -111,6 +112,11 @@ pub struct Flow {
     pub verdict_window_kind: Option<String>,
     /// Whether this flow is a Habit (has a Recurrence) — derived, not stored on the flows row.
     pub is_habit: bool,
+    /// The Day the Habit was **archived** on, or `None` while it is not. An archived Habit reads
+    /// Archived, so does every occurrence of it that is not finished, and it draws no iteration
+    /// after that Day.
+    #[serde(default)]
+    pub archived_on: Option<NaiveDate>,
     /// Sort position among siblings.
     pub position: i64,
     /// Whether this flow is private (hidden unless Private Mode is on).
@@ -250,7 +256,7 @@ pub struct FlowExpectation {
 }
 
 /// Request body for creating a flow.
-#[derive(Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
 pub struct CreateFlowRequest {
     /// The new row's id, chosen by the caller (a client that has already shown the row under it);
     /// the server mints one when it is absent. Must be a UUID that is not a derived node's.
@@ -314,7 +320,7 @@ pub struct CreateFlowRequest {
 }
 
 /// Request body for updating a flow (fields left `None` are unchanged; `Some(None)` clears).
-#[derive(Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
 pub struct UpdateFlowRequest {
     /// New title.
     pub title: Option<String>,
@@ -420,7 +426,7 @@ pub struct UpdateFlowRequest {
 }
 
 /// Request body for creating a flow item (goal or task).
-#[derive(Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
 pub struct CreateFlowItemRequest {
     /// The new row's id, chosen by the caller (a client that has already shown the row under it);
     /// the server mints one when it is absent. Must be a UUID that is not a derived node's.
@@ -503,7 +509,7 @@ impl FlowItemType {
 }
 
 /// Request body for updating a flow item (fields left `None` are unchanged; `Some(None)` clears).
-#[derive(Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema, serde::Serialize)]
 pub struct UpdateFlowItemRequest {
     /// New title.
     pub title: Option<String>,
@@ -592,7 +598,7 @@ pub struct FlowCycleInput {
 }
 
 /// Request body for starting a flow (materialising it under a target).
-#[derive(Debug, Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema, serde::Serialize)]
 pub struct StartFlowRequest {
     /// Title of the materialised root node.
     pub title: String,

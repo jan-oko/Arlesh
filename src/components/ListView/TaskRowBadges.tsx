@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isOccurrence } from "@/utils/node-identity";
 import type { MindmapNode } from "@/utils/tree-layout";
@@ -33,18 +34,20 @@ const ACCENT = "var(--accent)";
 interface Props {
   node: MindmapNode;
   indicators: StatusIndicator[];
+  /** Drawn at the end of the badges' line; alone where there are no badges. */
+  children?: ReactNode;
 }
 
 /** HTML port of the Mindmap's StatusIconRow (same derivation, same icon glyphs, same tooltips),
  * laid out inline for a List View row instead of positioned in SVG canvas coordinates. */
-export default function TaskRowBadges({ node, indicators }: Props) {
+export default function TaskRowBadges({ node, indicators, children }: Props) {
   const { t } = useTranslation("statusIcons");
   const scopeLabel = useScopeRangeLabel(node.timeScope);
   const planBadge = usePlanBadge(node);
   const tagNames = useTagNames();
   const tagsValue = node.tagIds.map((id) => tagNames.get(id) ?? `#${id}`).join(", ");
 
-  if (indicators.length === 0) return null;
+  if (indicators.length === 0) return <>{children}</>;
 
   const render = (indicator: StatusIndicator) => {
     switch (indicator.type) {
@@ -117,6 +120,7 @@ export default function TaskRowBadges({ node, indicators }: Props) {
           </span>
         );
       })}
+      {children}
     </span>
   );
 }

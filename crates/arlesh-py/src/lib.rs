@@ -26,6 +26,7 @@ mod request;
 mod rules;
 mod schema;
 mod shared;
+mod snapshot;
 mod tokens;
 
 use std::path::PathBuf;
@@ -540,6 +541,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(rule, module)?)?;
     module.add_function(wrap_pyfunction!(token_call, module)?)?;
     module.add_function(wrap_pyfunction!(push_call, module)?)?;
+    module.add_function(wrap_pyfunction!(snapshot::snapshot_database, module)?)?;
     module.add_function(wrap_pyfunction!(json_schema, module)?)?;
     module.add("NativeError", module.py().get_type::<NativeError>())?;
     Ok(())

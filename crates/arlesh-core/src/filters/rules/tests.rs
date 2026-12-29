@@ -502,63 +502,58 @@ fn the_delegated_pill_on_include_keeps_a_delegated_task_and_on_exclude_hides_it_
 }
 
 #[test]
-fn a_frozen_or_archived_project_shelves_its_subtree_in_plan_and_start_only() {
-    for status in ["frozen", "archived"] {
-        let node = project(status);
-        assert!(
-            is_shelved_container(&node, &BoardFilter::preset(Preset::Plan)),
-            "{status}"
-        );
-        assert!(
-            is_shelved_container(&node, &BoardFilter::preset(Preset::Start)),
-            "{status}"
-        );
-        assert!(
-            !is_shelved_container(&node, &BoardFilter::preset(Preset::All)),
-            "{status}"
-        );
-    }
-    // Achieved keeps the ordinary ancestor-keeping.
-    assert!(!is_shelved_container(
-        &project("achieved"),
-        &BoardFilter::preset(Preset::Plan)
-    ));
-}
-
-#[test]
-fn an_archived_domain_shelves_its_subtree_in_plan_and_start_and_the_pill_brings_it_back() {
-    let mut archived = NodeFacts::new("domain-2", NodeKind::Domain);
-    archived.status = Some("archived".to_string());
+fn a_frozen_project_shelves_its_subtree_in_plan_and_start_only() {
+    let node = project("frozen");
     for preset in [Preset::Plan, Preset::Start] {
-        assert!(is_shelved_container(
-            &archived,
-            &BoardFilter::preset(preset)
-        ));
+        assert!(is_shelved_container(&node, &BoardFilter::preset(preset)));
     }
     assert!(!is_shelved_container(
-        &archived,
+        &node,
         &BoardFilter::preset(Preset::All)
     ));
-    let include = BoardFilter {
-        archived: OverrideMode::Include,
-        ..BoardFilter::preset(Preset::Plan)
-    };
-    assert!(!is_shelved_container(&archived, &include));
-    let live = NodeFacts::new("domain-3", NodeKind::Domain);
-    assert!(!is_shelved_container(
-        &live,
-        &BoardFilter::preset(Preset::Plan)
-    ));
+    // Achieved keeps the ordinary ancestor-keeping, and an archived one is put away instead.
+    for status in ["achieved", "archived"] {
+        assert!(!is_shelved_container(
+            &project(status),
+            &BoardFilter::preset(Preset::Plan)
+        ));
+    }
 }
 
 #[test]
-fn the_archived_pill_include_rescues_an_archived_project_but_not_a_frozen_one() {
-    let filter = BoardFilter {
-        archived: OverrideMode::Include,
-        ..BoardFilter::preset(Preset::Plan)
+fn an_archived_container_puts_its_branch_away_under_plan_and_start_but_not_the_work_in_progress() {
+    let mut domain = NodeFacts::new("domain-2", NodeKind::Domain);
+    domain.status = Some("archived".to_string());
+    for node in [domain, project("archived")] {
+        for preset in [Preset::Plan, Preset::Start] {
+            let filter = BoardFilter::preset(preset);
+            assert!(puts_away_below(&node, false, &filter));
+            assert!(puts_away_below(&task("todo"), true, &filter));
+            assert!(!puts_away_below(&task("in_progress"), true, &filter));
+        }
+        assert!(!puts_away_below(
+            &node,
+            false,
+            &BoardFilter::preset(Preset::All)
+        ));
+        let include = BoardFilter {
+            archived: OverrideMode::Include,
+            ..BoardFilter::preset(Preset::Plan)
+        };
+        assert!(!puts_away_below(&node, false, &include));
+    }
+}
+
+#[test]
+fn exclude_spares_work_in_progress_but_not_one_archived_itself() {
+    let exclude = BoardFilter {
+        archived: OverrideMode::Exclude,
+        ..BoardFilter::preset(Preset::All)
     };
-    assert!(!is_shelved_container(&project("archived"), &filter));
-    assert!(is_shelved_container(&project("frozen"), &filter));
+    assert!(!puts_away_below(&task("in_progress"), true, &exclude));
+    let mut by_hand = task("in_progress");
+    by_hand.archived = true;
+    assert!(puts_away_below(&by_hand, false, &exclude));
 }
 
 #[test]
@@ -1053,4 +1048,21 @@ fn doing_drops_from_start_with_nothing_left_to_start() {
 fn an_ordinary_status_spelled_like_an_agentic_one_is_not_read_as_it() {
     // The model is read off the fact, not guessed from the spelling.
     assert!(!matches(&task("review"), Preset::Do));
+}
+
+#[test]
+fn an_archived_habit_leaves_plan_start_and_do_unless_the_archived_pill_includes_it() {
+    let mut habit = NodeFacts::new("flow-1", NodeKind::Flow);
+    habit.archived = true;
+    for preset in [Preset::Plan, Preset::Start, Preset::Do] {
+        let mut filter = BoardFilter::preset(preset);
+        assert!(type_hard_hidden(&habit, &filter), "{preset:?}");
+        filter.archived = OverrideMode::Include;
+        assert_eq!(
+            type_hard_hidden(&habit, &filter),
+            preset == Preset::Do,
+            "{preset:?}"
+        );
+    }
+    assert!(!type_hard_hidden(&habit, &BoardFilter::default()));
 }

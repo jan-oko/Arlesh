@@ -31,7 +31,7 @@ pub mod template;
 use std::collections::{HashMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::{Duration, NaiveDate, NaiveDateTime};
+use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::access::model::NodeTable;
 use crate::database::session::{Db, SessionMode, Transactional};
@@ -268,7 +268,8 @@ impl<'session> FlowOperator<'session> {
         &mut self,
         mut goals: Vec<FlowGoal>,
     ) -> Result<Vec<FlowGoal>, FlowError> {
-        let mut fields = self.templates().all(TemplateTable::FlowGoal).await?;
+        let ids: Vec<RowId> = goals.iter().map(|goal| goal.id).collect();
+        let mut fields = self.templates().of(TemplateTable::FlowGoal, &ids).await?;
         for goal in &mut goals {
             goal.template = fields.remove(&goal.id).unwrap_or_default();
         }
@@ -280,7 +281,8 @@ impl<'session> FlowOperator<'session> {
         &mut self,
         mut tasks: Vec<FlowTask>,
     ) -> Result<Vec<FlowTask>, FlowError> {
-        let mut fields = self.templates().all(TemplateTable::FlowTask).await?;
+        let ids: Vec<RowId> = tasks.iter().map(|task| task.id).collect();
+        let mut fields = self.templates().of(TemplateTable::FlowTask, &ids).await?;
         for task in &mut tasks {
             task.template = fields.remove(&task.id).unwrap_or_default();
         }
@@ -599,7 +601,11 @@ impl<'session> FlowOperator<'session> {
         .into_iter()
         .map(FlowCommitment::from)
         .collect();
-        let mut fields = self.templates().all(TemplateTable::FlowCommitment).await?;
+        let ids: Vec<RowId> = items.iter().map(|item| item.id).collect();
+        let mut fields = self
+            .templates()
+            .of(TemplateTable::FlowCommitment, &ids)
+            .await?;
         for item in &mut items {
             item.template = fields.remove(&item.id).unwrap_or_default();
         }
@@ -620,7 +626,11 @@ impl<'session> FlowOperator<'session> {
         .into_iter()
         .map(FlowExpectation::from)
         .collect();
-        let mut fields = self.templates().all(TemplateTable::FlowExpectation).await?;
+        let ids: Vec<RowId> = items.iter().map(|item| item.id).collect();
+        let mut fields = self
+            .templates()
+            .of(TemplateTable::FlowExpectation, &ids)
+            .await?;
         for item in &mut items {
             item.template = fields.remove(&item.id).unwrap_or_default();
         }
@@ -1399,28 +1409,14 @@ impl<'session> FlowOperator<'session> {
         Ok(recurrence.map(FlowRecurrence::from))
     }
 
-    /// Moves a Habit's Recurrence end to `end_scope_id`, leaving the rest of the Recurrence as it
-    /// was. [`archive_and_fork`] is its only caller.
-    async fn set_recurrence_end(
-        &mut self,
-        flow_id: FlowId,
-        end_scope_id: ScopeKey,
-    ) -> Result<(), FlowError> {
-        sqlx::query("UPDATE flow_recurrences SET end_scope_id = ? WHERE flow_id = ?")
-            .bind(DbScopeKey(end_scope_id))
-            .bind(flow_id.0)
-            .execute(&mut *self.connection)
-            .await?;
-        Ok(())
-    }
-
     /// Deletes a flow's Recurrence, demoting the Habit back to a plain flow.
     pub async fn delete_recurrence(&mut self, flow_id: FlowId) -> Result<(), FlowError> {
         sqlx::query("DELETE FROM flow_recurrences WHERE flow_id = ?")
             .bind(flow_id.0)
             .execute(&mut *self.connection)
             .await?;
-        Ok(())
+        // A plain flow has no archive of its own, and no switch to take one back with.
+        self.clear_archived(flow_id).await
     }
 
     /// The value key a scope-anchored instance reference names: the template item, the
@@ -2131,6 +2127,29 @@ impl<'session> FlowOperator<'session> {
     /// entry point and this method's only caller.
     async fn fork_flow(&mut self, flow_id: FlowId) -> Result<Flow, FlowError> {
         Ok(self.clone_template(flow_id, None).await?.flow)
+    }
+
+    /// Records that the Habit was archived at `now`.
+    async fn mark_archived(
+        &mut self,
+        flow_id: FlowId,
+        now: NaiveDateTime,
+    ) -> Result<(), FlowError> {
+        sqlx::query("UPDATE flows SET archived_at = ? WHERE id = ? AND archived_at IS NULL")
+            .bind(now.format(rows::ARCHIVED_AT_FORMAT).to_string())
+            .bind(flow_id.0)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
+    }
+
+    /// Takes the Habit's archive off.
+    async fn clear_archived(&mut self, flow_id: FlowId) -> Result<(), FlowError> {
+        sqlx::query("UPDATE flows SET archived_at = NULL WHERE id = ?")
+            .bind(flow_id.0)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
     }
 
     /// Copies one template item's privacy flag onto its clone.
@@ -2986,12 +3005,8 @@ pub async fn fork_flow(db: &mut Db<Transactional>, flow_id: FlowId) -> Result<Fl
 }
 
 /// The habit editor's **Archive & new**: forks the flow's template (see [`fork_flow`]) and archives
-/// the original Habit, in one transaction.
+/// the original Habit (see [`set_habit_archived`]), in one transaction.
 ///
-/// Archiving a Habit means it **stops recurring**, and nothing else: its Recurrence is ended on the
-/// Day holding `now` (by the 02:00 day boundary), so an iteration that has already begun — today's,
-/// or this week's for a weekly Habit — still stands with its history, and no later one is ever
-/// generated. An end that is already on or before that Day is left alone rather than pushed later.
 /// A flow with no Recurrence is only forked.
 ///
 /// One transaction, and so, called from one command, one Gesture: a single `Ctrl+Z` takes back the
@@ -3003,35 +3018,28 @@ pub async fn archive_and_fork(
     now: NaiveDateTime,
 ) -> Result<Flow, FlowError> {
     let clone = db.flows().fork_flow(flow_id).await?;
-    stop_recurring(db, flow_id, now).await?;
+    set_habit_archived(db, flow_id, true, now).await?;
     Ok(clone)
 }
 
-/// Archives a Habit: it **stops recurring** after the Day holding `now` (by the 02:00 day
-/// boundary), so an iteration that has already begun still stands with its history and no later
-/// one is generated. An end already on or before that Day is left alone rather than pushed later,
-/// and a flow with no Recurrence has nothing to stop.
-pub(crate) async fn stop_recurring(
+/// Archives a Habit at `now`, or brings it back.
+///
+/// Archived, it reads Archived, its unfinished occurrences with it, and it draws no iteration after
+/// the Day holding `now`. The Recurrence is not written, so bringing it back restores exactly what
+/// was there. A Habit already archived keeps the Day it was first archived on, and a flow with no
+/// Recurrence is not a Habit, so has nothing to archive.
+pub(crate) async fn set_habit_archived(
     db: &mut Db<Transactional>,
     flow_id: FlowId,
+    archived: bool,
     now: NaiveDateTime,
 ) -> Result<(), FlowError> {
-    let Some(recurrence) = db.flows().get_recurrence(flow_id).await? else {
-        return Ok(());
-    };
-    let today = if now < day_boundary(now.date()) {
-        now.date() - Duration::days(1)
-    } else {
-        now.date()
-    };
-    if let Some(end) = recurrence.end_scope_id {
-        if end.start_date() <= today {
-            return Ok(());
-        }
+    if !archived {
+        return db.flows().clear_archived(flow_id).await;
     }
-    db.flows()
-        .set_recurrence_end(flow_id, ScopeKey::day(today))
-        .await?;
+    if db.flows().get_recurrence(flow_id).await?.is_some() {
+        db.flows().mark_archived(flow_id, now).await?;
+    }
     Ok(())
 }
 

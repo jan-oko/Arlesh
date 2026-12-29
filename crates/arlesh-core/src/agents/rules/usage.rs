@@ -23,12 +23,17 @@ pub struct Window {
     pub resets_at: NaiveDateTime,
 }
 
+/// Whether a window this much used is full: nothing more can be done on it until it resets.
+pub fn is_full(percent_used: f64) -> bool {
+    percent_used >= 100.0
+}
+
 /// The window, if any, that keeps an account out of capacity at `now`: full, and not yet reset.
 /// When several are, the one that resets last decides when the account is free.
 pub fn full_until(windows: &[Window], now: NaiveDateTime) -> Option<&Window> {
     windows
         .iter()
-        .filter(|window| window.percent_used >= 100.0 && window.resets_at > now)
+        .filter(|window| is_full(window.percent_used) && window.resets_at > now)
         .max_by_key(|window| window.resets_at)
 }
 

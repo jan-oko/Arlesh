@@ -3,15 +3,14 @@ import corpusJson from "@conformance/list-sections.json";
 import type { CorpusNode } from "@/test/conformance-board";
 import { dependencyEdges, fail, ids, parseNode, record, str, toMindmapNode } from "@/test/conformance-board";
 import type { FilterState, StatusMode } from "@/utils/filter-tree";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { ListFilterState } from "@/utils/list-filter";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import type { ListRowEntry, MixedListRow } from "@/utils/list-data";
 import {
   flattenCommitmentRows, flattenExpectationRows, flattenTaskRows, mergeInTreeOrder, preOrderIndex,
 } from "@/utils/list-data";
 import type { ListSections } from "@/utils/list-sections";
 import { showsOverdueSection, showsReviewSection, withListSections } from "@/utils/list-sections";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 /**
  * The List View's lifted sections have two evaluators: `list-sections.ts`, which the List View calls
@@ -41,6 +40,7 @@ interface DrawnCase {
   unblock: boolean;
   expectations: boolean;
   reviewOption: boolean;
+  onAgentOption: boolean;
   overdueSetting: boolean;
   review: boolean;
   overdue: boolean;
@@ -92,6 +92,7 @@ function parseDrawnCase(value: unknown, index: number): DrawnCase {
     unblock: bool(filter.unblock, `${name}.filter.unblock`),
     expectations: bool(filter.expectations, `${name}.filter.expectations`),
     reviewOption: bool(filter.review, `${name}.filter.review`),
+    onAgentOption: bool(filter.onAgent, `${name}.filter.onAgent`),
     overdueSetting: bool(raw.overdueSetting, `${name}.overdueSetting`),
     review: bool(raw.review, `${name}.review`),
     overdue: bool(raw.overdue, `${name}.overdue`),
@@ -162,12 +163,13 @@ describe("list sections conformance corpus", () => {
 
   for (const testCase of drawn) {
     it(testCase.name, () => {
-      const shared: FilterState = { ...DEFAULT_FILTER, statusMode: testCase.preset };
+      const shared: FilterState = { ...ALL_FILTER, statusMode: testCase.preset };
       const listFilter: ListFilterState = {
-        ...DEFAULT_LIST_FILTER,
+        ...ALL_LIST_FILTER,
         preset: testCase.unblock ? "unblock"
           : testCase.expectations ? "expectations"
-            : testCase.reviewOption ? "review" : testCase.preset,
+            : testCase.reviewOption ? "review"
+              : testCase.onAgentOption ? "on_agent" : testCase.preset,
       };
       expect(showsReviewSection(shared, listFilter)).toBe(testCase.review);
       expect(showsOverdueSection(testCase.overdueSetting, shared, listFilter)).toBe(testCase.overdue);

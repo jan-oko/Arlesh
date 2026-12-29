@@ -11,8 +11,7 @@ import { LONG_PRESS_MS } from "@/utils/touch/gestures";
 import { usePaletteStore } from "@/stores/use-palette-store";
 import { useHelpStore } from "@/stores/use-help-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -23,8 +22,8 @@ vi.mock("@/components/TopBar/AgentStatus", () => ({ default: () => null }));
 vi.mock("@/components/FilterPopover/FilterPopover", () => ({ default: () => <div data-testid="filter-menu" /> }));
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "start" }, searchOpen: false, popoverOpen: false });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "start" } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" }, searchOpen: false, popoverOpen: false });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "start" } });
   useMindmapStore.setState({ subtreeRootId: null, subtreeNav: null });
   useViewStore.setState({ view: "list" });
   usePaletteStore.setState({ isOpen: false });
@@ -50,6 +49,17 @@ describe("PhoneTopBar", () => {
     expect(useFilterStore.getState().filter.statusMode).toBe("do");
     expect(useListFilterStore.getState().filter.preset).toBe("do");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("offers On Agent in the preset sheet, writing the List View's own preset alone", () => {
+    useViewStore.setState({ view: "list" });
+    render(<PhoneTopBar />);
+    const shared = useFilterStore.getState().filter.statusMode;
+    fireEvent.click(screen.getByRole("button", { name: "touch:presetChipLabel" }));
+    const sheet = screen.getByRole("dialog", { name: "touch:presetSheetTitle" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "listView:preset.on_agent" }));
+    expect(useListFilterStore.getState().filter.preset).toBe("on_agent");
+    expect(useFilterStore.getState().filter.statusMode).toBe(shared);
   });
 
   it("locks the Plan View's preset and says why", () => {

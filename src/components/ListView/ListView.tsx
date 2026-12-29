@@ -1,5 +1,4 @@
 import { useJumpToWaiting } from "@/hooks/use-jump-to-waiting";
-import { useStableKeys } from "@/hooks/use-temporary-ids";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTabStores } from "@/stores/tab-stores-context";
@@ -24,14 +23,13 @@ import { useFilterStore } from "@/stores/use-filter-store";
 import { useBoardFilter } from "@/hooks/use-board-filter";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { filterCommitmentListWithFocus, filterExpectationListWithFocus, filterTaskListWithFocus } from "@/utils/list-filter";
+import type { ListOnlyPreset } from "@/utils/list-filter";
 import type { StatusMode } from "@/utils/filter-tree";
 import type { ListEdge } from "@/utils/hotkeys/list-bindings";
 import type { MindmapNode } from "@/utils/tree-layout";
 import type { MixedListRow } from "@/utils/list-data";
 import { mergeInTreeOrder, preOrderIndex } from "@/utils/list-data";
 import { showsOverdueSection, showsReviewSection, withListSections } from "@/utils/list-sections";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useNodeEditor } from "@/components/MindmapView/use-node-editor";
 import { useKeyboardListView } from "./use-keyboard-list-view";
 import { useUndo } from "@/hooks/use-undo";
@@ -41,7 +39,7 @@ import ExpectationEditorModal from "@/components/ExpectationEditorModal/Expectat
 import WaitEditors from "@/components/ExpectationEditorModal/WaitEditors";
 import { useWaitEditor } from "@/hooks/use-wait-editor";
 import { useOpenAsyncTemplate } from "@/hooks/use-open-async-template";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import TaskRow from "./TaskRow";
 import CommitmentRow from "./CommitmentRow";
 import ExpectationRow from "./ExpectationRow";
@@ -72,7 +70,6 @@ import { OPEN_EDITOR_IDS } from "@/utils/touch/command-ids";
 import touchStyles from "@/styles/touch-surface.module.css";
 
 export default function ListView() {
-  const stableKey = useStableKeys();
   const { t } = useTranslation(["common", "listView", "editor", "expectation", "touch"]);
   const { tree, rows, commitmentRows, expectationRows, listRoot: flattenRoot, toggleRelease,
     allTasksAndGoals, isLoading, error, settle, onCycleStatus, onToggleStarted, renameNode,
@@ -90,8 +87,6 @@ export default function ListView() {
 
   // Subtree entry is shared state, not a filter: the Mindmap and the List View re-root together.
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  // Ctrl+O is global; the flag it raises is read here, where the loaded tree is.
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const asynchronousFirst = useDisplayStore((s) => s.asynchronousFirst);
   const overdueFirst = useDisplayStore((s) => s.overdueFirst);
@@ -198,10 +193,6 @@ export default function ListView() {
     showToast,
   });
 
-  // Every node kind, exactly as the Mindmap's Ctrl+O searches them, and over the whole board
-  // rather than the subtree you are standing in — the point of the chord is to get somewhere else.
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
 
   // The focus exemption: the selected row stays in the list even once your own edit stops it matching
   // — cycling a task to Done under Plan no longer drops it out from under the cursor. It ends when the
@@ -361,10 +352,10 @@ export default function ListView() {
     setListPreset(mode);
   }
 
-  // A chord for a List-View-only option (Unblock, Expectations, Review) that would select the option
+  // A chord for a List-View-only option (Unblock, Expectations, Review, On Agent) that would select the option
   // already selected clears it instead, back to the shared preset the Mindmap holds — as an Alt+click
   // on a filter already set that way removes it (ruled by the user, 2026-11-20).
-  function toggleListOption(option: "unblock" | "expectations" | "review") {
+  function toggleListOption(option: ListOnlyPreset) {
     setListPreset(listFilter.preset === option ? sharedFilter.statusMode : option);
   }
 
@@ -441,6 +432,7 @@ export default function ListView() {
     onSetStatusMode: handleSetStatusPreset,
     onSetUnblockPreset: () => toggleListOption("unblock"),
     onSetReviewPreset: () => toggleListOption("review"),
+    onSetOnAgentPreset: () => toggleListOption("on_agent"),
     onToggleBacklog: toggleBacklog,
     onToggleAgentic: toggleAgentic,
     onToggleAsynchronous: toggleAsynchronous,
@@ -618,7 +610,7 @@ export default function ListView() {
             }
             return (
               <TaskRow
-                key={stableKey(entry.row.node.id)}
+                key={entry.row.node.id}
                 row={entry.row}
                 visibleDepth={entry.visibleDepth}
                 isSelected={entry.row.node.id === activeSelectedId}
@@ -639,14 +631,12 @@ export default function ListView() {
         </div>
       )}
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); }}
+      />
 
       {editorModal !== null && editorModal.node.kind === "task" && (
         <TaskEditorModal

@@ -1,6 +1,8 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { onBoardChanged } from "@/api/board";
-import type { BoardChange } from "@/api/board";
+import { onBoardChanged, onBoardItem, onBoardPending } from "@/api/board";
+import type { BoardChange, BoardItem, PendingNodes } from "@/api/board";
+import { reportItemDrawn, reportPressTiming } from "@/api/replica";
+import { sincePress } from "@/utils/press-clock";
 
 /** How often a mounted, visible window looks at the producer's head. */
 export const HEAD_CHECK_MS = 60_000;
@@ -15,6 +17,12 @@ export const RECOMPUTE_MS = 600_000;
 export interface BoardWatch {
   /** An event arrived (`null` for one that could not be read: the board is then loaded whole). */
   applyChange: (change: BoardChange | null) => void;
+  /** A press's node arrived ahead of the board that will hold it. */
+  paintItem: (item: BoardItem) => void;
+  /** Which nodes have changes that are not finished changed. */
+  receivePending: (pending: PendingNodes) => void;
+  /** Ask which nodes are unfinished, for what was not heard. */
+  askPending: () => Promise<void>;
   /** Compare the board with the producer's head. */
   checkHead: () => Promise<void>;
   /** Work the digests out again from the values held, and compare them. */
@@ -23,6 +31,15 @@ export interface BoardWatch {
 
 function visible(): boolean {
   return typeof document === "undefined" || document.visibilityState === "visible";
+}
+
+/** Calls `drawn` once the next frame has been painted: the task after its animation frame. */
+export function afterNextFrame(drawn: () => void): void {
+  if (typeof requestAnimationFrame !== "function") {
+    setTimeout(drawn, 0);
+    return;
+  }
+  requestAnimationFrame(() => { setTimeout(drawn, 0); });
 }
 
 /**
@@ -56,13 +73,37 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
   };
 
   void onBoardChanged((change) => {
+    const received = performance.now();
     watch.applyChange(change);
+    // How long the window took to hold what the event brought: the press timing the backend cannot see.
+    if (change?.seq !== undefined) reportPressTiming(change.seq, performance.now() - received);
     afterEvent();
   }).then((stop) => {
     // The window can drop the board while the subscription is still being set up, in which case
     // there is nothing to keep and the listener has to be taken straight back down.
     if (subscribed) unlisten = stop;
     else stop();
+  });
+
+  let unpaint: UnlistenFn | null = null;
+  void onBoardItem((item) => {
+    const received = performance.now();
+    watch.paintItem(item);
+    afterNextFrame(() => reportItemDrawn(item.revision, performance.now() - received, sincePress()));
+  }).then((stop) => {
+    if (subscribed) unpaint = stop;
+    else stop();
+  });
+
+  let unmark: UnlistenFn | null = null;
+  void onBoardPending((pending) => watch.receivePending(pending)).then((stop) => {
+    if (!subscribed) {
+      stop();
+      return;
+    }
+    unmark = stop;
+    // Asked once the listener is up, so a change between the two is not missed.
+    void watch.askPending();
   });
 
   const heads = setInterval(check, HEAD_CHECK_MS);
@@ -79,6 +120,8 @@ export function watchBoardChanges(watch: BoardWatch): () => void {
   return () => {
     subscribed = false;
     unlisten?.();
+    unpaint?.();
+    unmark?.();
     if (idle !== null) clearTimeout(idle);
     clearInterval(heads);
     clearInterval(recomputes);

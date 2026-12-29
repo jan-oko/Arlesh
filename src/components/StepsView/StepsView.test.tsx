@@ -6,12 +6,11 @@ import StepsView from "./StepsView";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { useMindmapData } from "@/components/MindmapView/use-mindmap-data";
 import { fixtureRowId } from "@/test/node-fixture";
 import { ordinary } from "@/utils/status-mapping";
-import { usePendingWritesStore } from "@/stores/use-pending-writes-store";
+import { ALL_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -40,7 +39,6 @@ vi.mock("@/components/MindmapView/use-node-editor", () => ({
 const updateTask = vi.fn((_id: string, _request: unknown) => Promise.resolve());
 const stepTaskStatus = vi.fn((_id: string, _step: string) => Promise.resolve({ outcome: "written", backlog_cleared: null }));
 const addTaskDependency = vi.fn((_id: string, _dependency: unknown) => Promise.resolve());
-const listAllTaskDependencies = vi.fn(() => Promise.resolve([]));
 // What the backend offers as prerequisites (`tasks::rules::dependencies::candidates`).
 const fetchDependencyCandidates = vi.fn((_id: string) => Promise.resolve([{ type: "expectation", id: storedRowId(7) }]));
 
@@ -66,7 +64,6 @@ vi.mock("@/api/tasks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/tasks")>()),
   updateTask: (id: string, request: unknown) => updateTask(id, request),
   addTaskDependency: (id: string, dependency: unknown) => addTaskDependency(id, dependency),
-  listAllTaskDependencies: () => listAllTaskDependencies(),
   fetchDependencyCandidates: (id: string) => fetchDependencyCandidates(id),
   // Nothing below the cards holds a Plan of its own, so the clamp prompt has nothing to ask.
   planContainmentConflicts: () => Promise.resolve([]),
@@ -129,9 +126,8 @@ function press(code: string): void {
 }
 
 beforeEach(() => {
-  usePendingWritesStore.getState().reset();
   vi.clearAllMocks();
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER } });
   useMindmapStore.setState({
     subtreeRootId: null, pendingToast: null, searchOpen: false,
     selectedNodeId: null, selectedNodeIds: new Set(),
@@ -162,7 +158,7 @@ describe("a Step", () => {
     const hidden = n(`task-${storedRowId(2)}`, "task", { status: "done" });
     mockTree([n(`goal-${storedRowId(1)}`, "goal", { status: "active", children: [shown, hidden] })]);
     useMindmapStore.setState({ subtreeRootId: `goal-${storedRowId(1)}` });
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     render(<StepsView />);
 
     expect(cardIds()).toEqual([`goal-${storedRowId(1)}`, `task-${storedRowId(1)}`]);
@@ -361,7 +357,7 @@ describe("a card's glyph and kind line", () => {
 describe("a card's Private badge", () => {
   it("badges a card marked Private itself, and not an unmarked one beside it", () => {
     mockTree([n(`goal-${storedRowId(1)}`, "goal", { status: "active", isPrivate: true }), n(`goal-${storedRowId(3)}`, "goal", { status: "active" })]);
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, privateMode: true } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, privateMode: true } });
     render(<StepsView />);
 
     expect(document.querySelector(`[data-step-card="goal-${storedRowId(1)}"] [title="private"]`)).not.toBeNull();
@@ -488,7 +484,7 @@ describe("an empty Step", () => {
   it("says the filter emptied it, rather than offering a child it already has", () => {
     mockTree([n(`goal-${storedRowId(1)}`, "goal", { status: "active", children: [n(`task-${storedRowId(1)}`, "task", { status: "done" })] })]);
     useMindmapStore.setState({ subtreeRootId: `goal-${storedRowId(1)}` });
-    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+    useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
     render(<StepsView />);
 
     expect(screen.getByText("stepsView:emptyStepFiltered")).toBeTruthy();
@@ -943,18 +939,5 @@ describe("an Overdue card", () => {
     expect(selectedCardId()).toBe(`task-${storedRowId(1)}`);
     expect(stepCard(`task-${storedRowId(1)}`).className).toMatch(/overdue/);
     expect(stepCard(`task-${storedRowId(1)}`).className).toMatch(/selected/);
-  });
-});
-
-describe("the pending-write cue", () => {
-  it("marks a card whose node has an unanswered write, and clears it on the answer", () => {
-    mockTree([n(`task-${storedRowId(1)}`, "task", { pending: true }), n(`task-${storedRowId(2)}`, "task")]);
-    const { rerender } = render(<StepsView />);
-    expect(document.querySelector(`[data-step-card="task-${storedRowId(1)}"]`)).toHaveAttribute("data-pending");
-    expect(document.querySelector(`[data-step-card="task-${storedRowId(2)}"]`)).not.toHaveAttribute("data-pending");
-
-    mockTree([n(`task-${storedRowId(1)}`, "task"), n(`task-${storedRowId(2)}`, "task")]);
-    rerender(<StepsView />);
-    expect(document.querySelector(`[data-step-card="task-${storedRowId(1)}"]`)).not.toHaveAttribute("data-pending");
   });
 });

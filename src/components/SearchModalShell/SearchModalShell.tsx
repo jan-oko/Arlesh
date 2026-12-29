@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./SearchModalShell.module.css";
 
@@ -16,6 +16,11 @@ interface Props {
   /** The listbox the box drives and its highlighted option, when there is one. */
   listId?: string;
   activeOptionId?: string;
+  /** The search box, for a modal that has to hand the keyboard back to it. */
+  inputRef?: Ref<HTMLInputElement>;
+  /** A sheet whose rows take their own touch gestures: the view it is drawn in leaves its touches
+   * alone, and toasts sit on the page's bottom edge while it is up (`StatusToast.module.css`). */
+  touchSheet?: boolean;
   children: ReactNode;
 }
 
@@ -29,11 +34,15 @@ interface Props {
  * (`dismissTopSheet`) — so the dialog itself answers an Escape aimed at it, not only the box does.
  */
 export default function SearchModalShell({
-  label, placeholder, query, onQueryChange, onKeyDown, onClose, listId, activeOptionId, children,
+  label, placeholder, query, onQueryChange, onKeyDown, onClose, listId, activeOptionId, inputRef, touchSheet = false, children,
 }: Props) {
   const { t } = useTranslation("touch");
   return (
-    <div className={styles.overlay} onClick={onClose}>
+    <div
+      className={styles.overlay}
+      onClick={onClose}
+      {...(touchSheet ? { "data-touch-sheet": "", "data-gesture-skip": "" } : {})}
+    >
       <div
         className={styles.modal}
         role="dialog"
@@ -46,6 +55,7 @@ export default function SearchModalShell({
       >
         <div className={styles.head}>
           <input
+            ref={inputRef}
             autoFocus
             type="text"
             className={styles.input}

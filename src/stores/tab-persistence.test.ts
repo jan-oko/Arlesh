@@ -10,6 +10,7 @@ import { reloadTabs, useTabsStore } from "./use-tabs-store";
 import { DEFAULT_TAB_STATE } from "./tab-stores";
 import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 beforeEach(() => {
   localStorage.clear();
@@ -95,7 +96,7 @@ describe("reading one tab's stored state", () => {
 
     // Not merely hidden: nothing is left narrowing the list that no chip shows and no control
     // clears — and nothing throws on the key either, since it is simply never read.
-    expect(state.listFilter).toEqual(DEFAULT_LIST_FILTER);
+    expect(state.listFilter).toEqual(ALL_LIST_FILTER);
   });
 
   it("keeps the pills that still exist while dropping the retired one", () => {
@@ -114,10 +115,33 @@ describe("reading one tab's stored state", () => {
       .toEqual({ ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] });
   });
 
+  /** What an unreadable saved tab reads as: the defaults, on the preset it was saved under. */
+  const SAVED_TAB_FALLBACK = { ...DEFAULT_TAB_STATE, filter: ALL_FILTER, listFilter: ALL_LIST_FILTER };
+
+  it("keeps the preset a saved tab is on", () => {
+    for (const preset of ["all", "plan", "start", "do", "backlog"] as const) {
+      const state = parseTabState({ filter: { statusMode: preset }, listFilter: { preset, pills: {} } });
+      expect(state.filter.statusMode).toBe(preset);
+      expect(state.listFilter.preset).toBe(preset);
+    }
+  });
+
+  it("restores a tab saved on the On Agent option, the shared preset where it was", () => {
+    const state = parseTabState({ filter: { statusMode: "start" }, listFilter: { preset: "on_agent", pills: {} } });
+    expect(state.filter.statusMode).toBe("start");
+    expect(state.listFilter.preset).toBe("on_agent");
+  });
+
+  it("reads a saved tab that names no preset as All, the default it was saved under", () => {
+    const state = parseTabState({ filter: {}, listFilter: { pills: {} } });
+    expect(state.filter.statusMode).toBe("all");
+    expect(state.listFilter.preset).toBe("all");
+  });
+
   it("falls back to the defaults for a tab whose stored state is missing or nonsense", () => {
-    expect(parseTabState(undefined)).toEqual(DEFAULT_TAB_STATE);
-    expect(parseTabState("not an object")).toEqual(DEFAULT_TAB_STATE);
-    expect(parseTabState({ view: 7, filter: null, listFilter: [], subtreeRootId: 42 })).toEqual(DEFAULT_TAB_STATE);
+    expect(parseTabState(undefined)).toEqual(SAVED_TAB_FALLBACK);
+    expect(parseTabState("not an object")).toEqual(SAVED_TAB_FALLBACK);
+    expect(parseTabState({ view: 7, filter: null, listFilter: [], subtreeRootId: 42 })).toEqual(SAVED_TAB_FALLBACK);
   });
 });
 

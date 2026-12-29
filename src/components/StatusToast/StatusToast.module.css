@@ -8,12 +8,32 @@
  * edge, where `overflow: hidden` cut it. `position: fixed` plus a centred, width-capped box makes
  * "fully on screen" a property of the CSS rather than arithmetic that can be wrong.
  */
-.toast {
+.stack {
   position: fixed;
   left: 50%;
   /* Above the phone layout's action bar and bottom navigation, which publish their height. */
   bottom: calc(var(--bottom-chrome-height, 0px) + var(--space-6));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-4));
+  pointer-events: none;
+  /* Above every modal: a refusal said while the search is open has to be read over it. */
+  z-index: 320;
+}
+
+/* While the phone's node search is up its keyboard shrinks the page and the bars are hidden behind
+   it: the toasts sit on the page's bottom edge, not above the room kept for the bars. */
+:global(body:has([data-touch-sheet])) .stack {
+  bottom: var(--space-3);
+}
+
+.toast {
+  /* Under a card toast, when both are up. */
+  order: 2;
   /* Bounded by the viewport itself, so the box can never reach either edge however long the
      message is — the refusal messages name a kind and every parent it would have been legal
      under, which is far too long for one line. */
@@ -26,10 +46,8 @@
   font-size: var(--text-sm);
   font-family: var(--font-sans);
   text-align: center;
-  pointer-events: none;
   /* Wraps instead of running off: `nowrap` was what turned a long message into a cut one. */
   overflow-wrap: anywhere;
-  z-index: 30;
   opacity: 1;
   animation: fadeout 0.4s ease 2.6s forwards;
 }

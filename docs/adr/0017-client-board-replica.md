@@ -10,9 +10,17 @@ drift from the server, and the port's traits make it impossible to add a write t
 
 ## Status
 
-proposed (2026-11-05, Task `ccc`). Settled with the user. It supersedes ADR 0012 once the Replica
-lands. Timings for the press cycle, `invoke` and the phone are still being taken, and they gate the
-third step of the delivery below.
+accepted, built (PR 3 of Task `ccc`, 2026-11). Settled with the user. It supersedes ADR 0012. Two
+answers were taken while building it: **plan triage** answers the Plan View through a pure command
+keyed on the target and the board's `seq` (the scope the view is filling is window state, so it
+cannot ride the board), with the parenting and take-out tables loaded once; and the Replica copies
+`agent_account_usage` from `list_agents` into its own unreplicated table, since capacity blocks read
+it. The press is built without a preview publication; its timing log (`arlesh::press`) is the
+instrument to decide one from a real phone.
+
+Corrected 2026-12-28: the copy from `list_agents` was never built. The server sends the full usage
+windows with the snapshot and each event's `source` instead
+([client mode](../spec/client-mode.md#the-replica)).
 
 ## Decisions
 
@@ -80,6 +88,69 @@ third step of the delivery below.
     corrects the prediction.
 14. **No wasm.** Rust sends what the UI needs as data, so the frontend holds no rules and the build
     step goes. The `arlesh-rules` crate stays.
+15. **A press shows in three stages** (the user, 2026-12-28: a press "should feel instant", and
+    "the individual item show first, then the whole in-memory re-derive, then the real server
+    results"). Deriving the board takes long enough to be felt, above all on a phone.
+    - **The item.** As soon as the write commits on the Replica, and before any derive, Rust sends
+      the window the touched node's own changed fields (`board-item`), which it paints over its
+      board. Nothing is written per command: the values come from the write's answer, and which
+      fields to send from the columns its journal range changed (a deleted overlay row changes the
+      columns it said something in). A Task's status is sent as the
+      board will serve it, read as a press reads it: from the row for a leaf, and otherwise by
+      running the board's own derivation over the Task and what is beneath it. Where that cannot
+      speak for a Task (a Habit beneath it, a node hung on an occurrence, something put away above
+      it, or an occurrence with something beneath it) the status waits for the board. So do a
+      create, a move to somewhere new, and every other value the board derives.
+    - **The board**, derived on the device as before.
+    - **The server's answer.** When every row the settle touched ends as the prediction had it,
+      nothing is derived again; otherwise it is.
+
+    No stage waits for the one before. The Replica's database has one connection, so the publisher
+    does not read the board on it: each turn copies the database (SQLite's serialize, 1 to 2 ms for
+    a 3 MB board) and reads the copy on a connection of its own. A write waits for the copy at most.
+    While the actor changes the rows in more than one step (a prediction, a settle and its replay,
+    a server event) it holds the publisher off the copy, so no board is read half changed.
+
+    Until 2026-12-29 the publisher read on the one connection and gave its read up to a writer,
+    at most twice a turn so that a held key could not stop the board from ever being derived. The
+    actor's own events and settles used up both, so a press made while an earlier one was being
+    derived or settled waited the whole read out, 0.4 to 2.5 s in the dev box.
+
+    **The windows' reads are on that one connection.** Also until 2026-12-29 the List, Plan and Zen
+    Views asked for every dependency edge each time their tree changed, which derives the whole
+    board again, on the connection, in a write transaction: about a second in the dev box, started
+    by the press's own item paint, so the next press waited it out (up to 2.1 s). The edges are on
+    the board the window already holds, and the views read them there. A view asks for no derived
+    read when the board changes; a read a gesture asks for can still hold a press up.
+
+    In the window the item is drawn **before the views rebuild their trees** (2026-12-29: rebuilding
+    and rendering a view took 200 to 500 ms in the dev box). What draws one node reads that node's
+    row from the held board, over the node its view's tree has; the views take the board after the
+    next frame, in a React transition when no node was added or removed. A second copy of the item
+    in a store of its own was not used: the row in the one board cannot disagree with it.
+
+    **Everything that draws the node takes it from that read, a glyph passed in as a function too.**
+    The Zen strips and the large Commitment and wait card were given a drawing that closed over the
+    tree's node, so their mark changed only when the tree was rebuilt: 150 to 250 ms after the key on
+    screen, while the window's log said 17 to 51 ms. The drawing is now handed the node as read.
+    Captured from the window on 2026-12-29 (unoptimised box), the new glyph is on screen 100 ms after
+    the key in nearly every press in the Zen, List and Mindmap views; a Mindmap Commitment also waits
+    the 300 ms that tells Enter from Enter-Enter.
+
+    The item is **not** ADR 0012's lane coming back. That lane predicted in the frontend, with a
+    patch written by hand for each action and confirmed by hand. Here the real command has already
+    run; the layer only shows part of its result early. It holds no rule, is outside the board's
+    digests, `seq` and stamp, and is dropped by the first publication that holds its write, so a
+    refusal is taken back by the same publication that takes back the prediction.
+
+16. **A change that is not finished is marked** (the user, 2026-12-28: "add a small loading
+    indicator next to the changed node until the three steps are finished"). This replaces showing a
+    prediction with nothing to say it is one. The queue's own contents say which nodes are
+    unfinished: each queued write holds the nodes it changes, and a node the queue lets go is told
+    with the revision whose board shows the outcome, since a settle returns before that board is
+    derived. The windows hold no bookkeeping of their own, so no way a write ends (answered,
+    refused, abandoned, replayed, cancelled) can leave a mark behind. See
+    [client mode](../spec/client-mode.md#the-replica).
 
 ## Considered Options
 

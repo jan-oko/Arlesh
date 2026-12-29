@@ -64,6 +64,8 @@ struct DrawnFilter {
     expectations: bool,
     #[serde(default)]
     review: bool,
+    #[serde(default, rename = "onAgent")]
+    on_agent: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,6 +129,7 @@ fn every_case_draws_the_sections_the_corpus_says() {
             unblock: case.filter.unblock,
             expectations: case.filter.expectations,
             review: case.filter.review,
+            on_agent: case.filter.on_agent,
             ..BoardFilter::preset(case.filter.preset)
         };
         assert_eq!(

@@ -79,6 +79,12 @@
   flex-wrap: wrap;
 }
 
+/* With no badges the title is all there is to lay out, and a pending ring after a title that fills
+   the line must not drop to a line of its own, which would grow the row. */
+.titleRow:not(:has(> [role="group"])) {
+  flex-wrap: nowrap;
+}
+
 .title {
   background: none;
   border: none;
@@ -141,6 +147,13 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-1);
+    --pending-gap: var(--space-1);
+  }
+
+  /* With no badges there is no second line, and the pending ring stays beside the title. */
+  .titleRow:not(:has(> [role="group"])) {
+    flex-direction: row;
+    align-items: center;
   }
 
   .title {
@@ -148,27 +161,5 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-  }
-}
-
-/* A write on this node the server has not answered (ADR 0012, decision 10): a faint pulse, or a
-   dotted outline under reduced motion. It starts after a delay, so an answer within it never shows. */
-@keyframes pendingPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: var(--pending-cue-low-opacity); }
-}
-
-@keyframes pendingDotted {
-  from { outline: 0 dotted transparent; }
-  to { outline: 2px dotted var(--pending-cue-color); outline-offset: 2px; }
-}
-
-.card[data-pending] {
-  animation: pendingPulse var(--pending-cue-duration) ease-in-out var(--pending-cue-delay) infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card[data-pending] {
-    animation: pendingDotted 1ms linear var(--pending-cue-delay) both;
   }
 }

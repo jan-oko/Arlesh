@@ -124,13 +124,21 @@ function readViewState(value: unknown): ViewState {
 }
 
 /**
+ * What a **saved** tab's missing fields are filled from. It is today's defaults except for the
+ * preset: a new tab starts under Plan, but a tab already saved keeps what it was on, and one saved
+ * without a preset was on All.
+ */
+const SAVED_FILTER_FALLBACK: FilterState = { ...DEFAULT_FILTER, statusMode: "all" };
+const SAVED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER, preset: "all" };
+
+/**
  * A stored mindmap filter, with every field this build knows about present. The Plan preset's
  * scope is read back through the key's own validator, so a malformed one narrows nothing rather
  * than reaching the filter; how it matches is an app-wide setting, never the tab's, so a stored one
  * is dropped.
  */
 function readFilterState(value: unknown): FilterState {
-  const merged: FilterState = { ...mergeFilterDefaults(value, DEFAULT_FILTER) };
+  const merged: FilterState = { ...mergeFilterDefaults(value, SAVED_FILTER_FALLBACK) };
   delete merged.scopeMatch;
   delete merged.startHidesCheckedWaits;
   delete merged.startShowsStarted;
@@ -158,8 +166,8 @@ function readTagFilters(value: unknown): TagFilter[] {
  * `undefined` and a retired one would keep narrowing the list with no chip to clear it.
  */
 function readListFilterState(value: unknown): ListFilterState {
-  const merged = mergeFilterDefaults(value, DEFAULT_LIST_FILTER);
-  const preset = isListPreset(merged.preset) ? merged.preset : DEFAULT_LIST_FILTER.preset;
+  const merged = mergeFilterDefaults(value, SAVED_LIST_FILTER_FALLBACK);
+  const preset = isListPreset(merged.preset) ? merged.preset : SAVED_LIST_FILTER_FALLBACK.preset;
   const pills = isRecord(merged.pills) ? merged.pills : {};
   return withCurrentPillDimensions({ preset, kinds: merged.kinds, pills });
 }

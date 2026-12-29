@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { CommitmentListRow } from "@/utils/list-filter";
@@ -8,6 +9,7 @@ import { useTagNames } from "@/hooks/use-tag-names";
 import CommitmentIcon from "@/components/NodeIcon/CommitmentIcon";
 import TaskRowBadges from "./TaskRowBadges";
 import taskStyles from "./TaskRow.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 10;
 
@@ -40,7 +42,7 @@ export default function CommitmentRow({
 }: Props) {
   const { t } = useTranslation("listView");
   const tagNames = useTagNames();
-  const { node } = row;
+  const node = useDrawnNode(row.node);
 
   // Washed in its aspect's colour, exactly as a Task row is — see `TaskRow`.
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
@@ -55,7 +57,6 @@ export default function CommitmentRow({
       // Same marker the task rows carry, so a selected Commitment is scrolled into view by the
       // same code.
       data-row-id={node.id}
-      data-pending={node.pending === true ? "" : undefined}
       style={cardStyle}
       onClick={() => onSelect(node.id)}
       onDoubleClick={() => onOpenEditor(node.id)}
@@ -82,7 +83,9 @@ export default function CommitmentRow({
           <button type="button" className={taskStyles.title} onClick={() => onOpenEditor(node.id)}>
             {node.title}
           </button>
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
 
         {node.tagIds.length > 0 && (

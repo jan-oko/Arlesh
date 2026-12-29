@@ -16,10 +16,11 @@ import type { MindmapLoad } from "@/api/mindmap";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { isNodeBlocked } from "@/utils/tree-layout";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
-import { usePendingWritesStore } from "@/stores/use-pending-writes-store";
 import { useAgentActivityStore } from "@/stores/use-agent-activity-store";
 import { currentBoard } from "@/test/current-board";
 import { storedRowId } from "@/test/stored-id";
+import { findNode, collectSearchableNodes } from "@/utils/mindmap-tree";
+import { DEFAULT_FILTER, isArchived, isExcludedArchived } from "@/utils/filter-tree";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -77,7 +78,7 @@ function mkFlow(overrides: Partial<Flow> = {}): Flow {
     id: storedRowId(1), title: "Flow", instance_type: "task", parent_type: "domain", parent_id: storedRowId(1),
     target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week",
     flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null,
-    is_habit: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
+    is_habit: false, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
     verdict_window_n: null, verdict_window_kind: null,
     position: 0, is_private: false,
     ...overrides,
@@ -427,7 +428,7 @@ describe("buildTree", () => {
 
   it("wires flow items under their flow with cycles, deps, and the flow's scope", () => {
     const aspect = mkDomain({ id: storedRowId(1), subtype: "aspect" });
-    const flow = { id: storedRowId(5), title: "Feature", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 2, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
+    const flow = { id: storedRowId(5), title: "Feature", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 2, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
     const specify = { id: storedRowId(1), flow_id: storedRowId(5), title: "Specify", parent_type: "flow", parent_id: storedRowId(5), blocked_reason: null, position: 0, is_private: false };
     const implement = { id: storedRowId(2), flow_id: storedRowId(5), title: "Implement", parent_type: "flow", parent_id: storedRowId(5), blocked_reason: null, position: 1, is_private: false };
     const cycle = { id: storedRowId(1), flow_id: storedRowId(5), item_type: "flow_task" as const, item_id: storedRowId(1), scope_kind: "day", scope_index: 3, plan_kind: null, plan_start: null, plan_end: null, position: 0 };
@@ -451,7 +452,7 @@ describe("buildTree", () => {
 
   it("wires Commitment and wait items under their in-flow parents with their own fields", () => {
     const aspect = mkDomain({ id: storedRowId(1), subtype: "aspect" });
-    const flow = { id: storedRowId(5), title: "Routine", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
+    const flow = { id: storedRowId(5), title: "Routine", instance_type: "task" as const, parent_type: "aspect", parent_id: storedRowId(1), target_type: null, target_id: null, flow_duration_n: 1, flow_duration_kind: "week", flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null, is_habit: false, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false };
     const promise = { id: storedRowId(3), flow_id: storedRowId(5), title: "Asleep by 23:00", parent_type: "flow", parent_id: storedRowId(5), position: 0, is_private: false, verdict_window: { n: 2, kind: "day" } };
     const wait = { id: storedRowId(4), flow_id: storedRowId(5), title: "Coach replies", parent_type: "flow_commitment", parent_id: storedRowId(3), position: 0, is_private: false, check_every: { n: 1, kind: "day" }, first_check: { kind: "day", index: 3 } };
 
@@ -643,7 +644,7 @@ describe("useMindmapData", () => {
   it("names a commitment habit whose template holds a goal item, whose iterations it cannot draw", async () => {
     // Its derivation did not fail — the backend has nothing to object to until someone starts it.
     // The frontend refuses to draw a Goal under a Commitment, so it says which habit went missing.
-    const nightly = mkFlow({ id: storedRowId(7), title: "Asleep by 23:00", instance_type: "commitment", is_habit: true });
+    const nightly = mkFlow({ id: storedRowId(7), title: "Asleep by 23:00", instance_type: "commitment", is_habit: true, archived_on: null });
     const milestone: FlowGoal = { id: storedRowId(9), flow_id: storedRowId(7), title: "Milestone", parent_type: "flow", parent_id: storedRowId(7), position: 0, is_private: false };
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "load_mindmap") {
@@ -731,6 +732,23 @@ describe("useMindmapData — mutations", () => {
     return hook;
   }
 
+  it("reads a Habit's node as archived from its inherited lifecycle, leaving the Habit's own switch off", async () => {
+    setupInvoke({
+      list_flows: [mkFlow({ id: storedRowId(9), is_habit: true, parent_id: storedRowId(1) })],
+      derive_scope_lifecycles: [
+        { node_type: "flow", node_id: storedRowId(9), timing: "active", archival: "archived", archival_conflict: false },
+      ],
+    });
+    const { result } = await loadedHook();
+    const habit = findNode(result.current.tree, `flow-${storedRowId(9)}`)!;
+
+    expect(isArchived(habit)).toBe(true);
+    expect(habit.flow?.isArchived).toBe(false);
+    expect(isExcludedArchived(habit, { ...DEFAULT_FILTER, archivedMode: "exclude" })).toBe(true);
+    const searchable = collectSearchableNodes(result.current.tree, { skipArchived: true });
+    expect(searchable.map((node) => node.id)).not.toContain(habit.id);
+  });
+
   it("stamps a task's own Plan position from its lifecycle, and none on an unplanned one", async () => {
     setupInvoke({
       derive_scope_lifecycles: [
@@ -801,11 +819,9 @@ describe("useMindmapData — mutations", () => {
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("create_domain", {
         request: { title: "Ops", description: null, subtype: "project", parent_id: storedRowId(1), status: null, knowledge_base_directory: null },
       });
-      // The placeholder comes back at once; the server's id replaces it when the create is answered.
-      expect(returned?.id).toMatch(/^tmp:/);
+      // The create answers with the real node, so its id is the real one from the start.
+      expect(returned?.id).toBe(`domain-${storedRowId(10)}`);
       expect(returned?.kind).toBe("project");
-      await act(async () => { await usePendingWritesStore.getState().whenDrained(); });
-      expect(usePendingWritesStore.getState().aliases.get(returned?.id ?? "")).toBe(`domain-${storedRowId(10)}`);
     });
 
     it("goal child kind: calls create_goal with kindToParentType of the parent", async () => {
@@ -873,8 +889,7 @@ describe("useMindmapData — mutations", () => {
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("create_task", {
         request: expect.objectContaining({ title: "buy milk", parent_type: "task", parent_id: occurrence.id }),
       });
-      await act(async () => { await usePendingWritesStore.getState().whenDrained(); });
-      expect(usePendingWritesStore.getState().aliases.get(returned?.id ?? "")).toBe(`task-${storedRowId(42)}`);
+      expect(returned?.id).toBe(`task-${storedRowId(42)}`);
     });
 
     it("throws for an invalid child kind", async () => {
@@ -927,34 +942,16 @@ describe("useMindmapData — mutations", () => {
     });
   });
 
-  describe("renameNode through the lane", () => {
-    it("shows the new title at once, with the cue, and settles on the answer", async () => {
-      let answer: (row: unknown) => void = () => undefined;
-      setupInvoke({ update_task: new Promise((resolve) => { answer = resolve; }) });
-      const { result } = await loadedHook();
-      usePendingWritesStore.getState().reset();
-
-      await act(async () => { await result.current.renameNode(`task-${storedRowId(1)}`, "task", "Renamed"); });
-      const shown = result.current.tree.children[0]?.children[0]?.children.find((n) => n.id === `task-${storedRowId(1)}`);
-      expect(shown).toMatchObject({ title: "Renamed", pending: true });
-
-      await act(async () => { answer({ ...TASK, title: "Renamed" }); });
-      await waitFor(() => expect(usePendingWritesStore.getState().writes[0]?.state).not.toBe("sending"));
-    });
-
-    it("puts the old title back with one toast when the rename is refused", async () => {
+  describe("renameNode failures", () => {
+    it("says so in a toast anchored on the node when the rename is refused", async () => {
       const rejected = Promise.reject(new Error("title is taken"));
       rejected.catch(() => undefined);
       setupInvoke({ update_task: rejected });
       const { result } = await loadedHook();
-      usePendingWritesStore.getState().reset();
       useMindmapStore.getState().clearToast();
 
       await act(async () => { await result.current.renameNode(`task-${storedRowId(1)}`, "task", "Renamed"); });
-      await waitFor(() => expect(usePendingWritesStore.getState().writes).toHaveLength(0));
 
-      const task = result.current.tree.children[0]?.children[0]?.children.find((n) => n.id === `task-${storedRowId(1)}`);
-      expect(task?.title).toBe(TASK.title);
       expect(useMindmapStore.getState().pendingToast).toMatchObject({
         nodeId: `task-${storedRowId(1)}`, message: "warnings:renameFailed",
       });
@@ -1398,6 +1395,37 @@ describe("useMindmapData — mutations", () => {
     });
   });
 
+  describe("reorderNode beside a Habit's occurrence", () => {
+    const occurrence = (id: number, position: number): Task => mkTask({
+      id: storedRowId(id), parent_type: "goal", parent_id: storedRowId(1), title: "Stretch", position,
+      origin: occurrenceOrigin({ index: position }),
+    });
+
+    async function reorder(tasks: Task[], id: number, direction: 1 | -1): Promise<unknown[]> {
+      setupInvoke({ list_tasks: tasks, update_task: TASK });
+      const { result } = await loadedHook();
+      await act(async () => { await result.current.reorderNode(`task-${storedRowId(id)}`, direction); });
+      return vi.mocked(invoke).mock.calls.filter(([command]) => command === "update_task").map(([, args]) => args);
+    }
+
+    it("moves past the occurrences to the next ordinary sibling, writing nothing on them", async () => {
+      const below = { ...TASK2, position: 3 };
+
+      const written = await reorder([TASK, occurrence(8, 1), occurrence(9, 2), below], 1, 1);
+
+      expect(written).toEqual([
+        { id: storedRowId(1), request: { position: 3 } },
+        { id: storedRowId(2), request: { position: 0 } },
+      ]);
+    });
+
+    it("does nothing when only occurrences lie that way", async () => {
+      const written = await reorder([occurrence(8, 0), { ...TASK, position: 5 }], 1, -1);
+
+      expect(written).toEqual([]);
+    });
+  });
+
   describe("createChild", () => {
     it("creates a goal child when parent is a goal", async () => {
       const newGoal = mkGoal({ id: storedRowId(50), title: "" });
@@ -1451,7 +1479,7 @@ describe("decorateIterationRoots", () => {
       target_type: "goal", target_id: storedRowId(5),
       flow_duration_n: 1, flow_duration_kind: "week",
       flow_window_part: null, flow_window_time_start: null, flow_window_time_end: null,
-      is_habit: true, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
+      is_habit: true, archived_on: null, root_plan_kind: null, root_plan_start: null, root_plan_end: null,
       verdict_window_n: null, verdict_window_kind: null, position: 0, is_private: false, ...overrides,
     };
   }

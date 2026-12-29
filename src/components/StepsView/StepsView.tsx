@@ -1,4 +1,3 @@
-import { useStableKeys, useTemporaryIds } from "@/hooks/use-temporary-ids";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,8 +10,6 @@ import { useFocusExemption } from "@/hooks/use-focus-exemption";
 import { useFoldReading } from "@/hooks/use-fold-reading";
 import { useIsInputCaptured } from "@/hooks/use-input-capture";
 import { useStatusCycle } from "@/hooks/use-status-cycle";
-import { useSearchStart } from "@/hooks/use-search-start";
-import { useSearchableNodes } from "@/hooks/use-searchable-nodes";
 import { useSubtreeNav } from "@/hooks/use-subtree-nav";
 import { useTaskAgentic } from "@/hooks/use-task-agentic";
 import { useTaskAsynchronous } from "@/hooks/use-task-asynchronous";
@@ -53,7 +50,7 @@ import DeleteConfirmModal from "@/components/DeleteConfirmModal/DeleteConfirmMod
 import NodeCreateModals from "@/components/NodeCreateModals/NodeCreateModals";
 import NodeEditorModals from "@/components/NodeEditorModals/NodeEditorModals";
 import { useOpenAsyncTemplate } from "@/hooks/use-open-async-template";
-import NodeSearchModal from "@/components/NodeSearchModal/NodeSearchModal";
+import BoardSearch from "@/components/BoardSearch/BoardSearch";
 import UnfinishedChildrenModal from "@/components/UnfinishedChildrenModal/UnfinishedChildrenModal";
 import StepCard from "./StepCard";
 import StepCreateMenu from "./StepCreateMenu";
@@ -113,7 +110,6 @@ function steppedZoom(zoom: StepsZoom, direction: 1 | -1): StepsZoom {
  * tab rooted in a run survive a reload rather than being bounced to the true root.
  */
 export default function StepsView() {
-  const stableKey = useStableKeys();
   const { t } = useTranslation(["common", "stepsView", "warnings"]);
   const {
     tree, isLoading, error, settle, createChild, settleCreated, createNode, renameNode, moveNode, duplicateNode, pasteNodes, insertParent, removeNode,
@@ -129,7 +125,6 @@ export default function StepsView() {
   const setZoom = useViewStore((s) => s.setStepsZoom);
 
   const enterSubtree = useMindmapStore((s) => s.enterSubtree);
-  const searchOpen = useMindmapStore((s) => s.searchOpen);
   const closeSearch = useMindmapStore((s) => s.closeSearch);
   const pendingToast = useMindmapStore((s) => s.pendingToast);
   const showToast = useMindmapStore((s) => s.showToast);
@@ -138,18 +133,11 @@ export default function StepsView() {
 
   // Publishes the tab's subtree descriptor for the top bar; the exits are global bindings.
   const { subtreeRootId } = useSubtreeNav(tree);
-  // Ctrl+O offers archived nodes only when Settings says to (see `useSearchableNodes`).
-  const searchableNodes = useSearchableNodes(tree);
-  const startFromSearch = useSearchStart(tree);
 
   const [selection, setSelection] = useState<StepSelection>(null);
   const [page, setPage] = useState(0);
   // The card whose title is open for naming — one just created, as on the other views.
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
-  useTemporaryIds({
-    onResolved: (temporaryId, realId) => { setEditingNodeId((id) => (id === temporaryId ? realId : id)); },
-    onRemoved: (removed) => { setEditingNodeId((id) => (removed.some((node) => node.id === id) ? null : id)); },
-  });
   // The card a creation gesture is making a child *of*, when that card is not the Step itself: the
   // new node is inside it, so it is shown by stepping in. Set as the gesture starts and read once,
   // by the selection the shared action makes on success — a refusal never selects, so never steps.
@@ -463,7 +451,7 @@ export default function StepsView() {
   /** The empty Step's offer: a first child, taken straight into its editor to be named. */
   const onCreateFirstChild = useCallback(() => {
     if (rawStepNode === null) return;
-    // The editor opens on the node the server made, not its placeholder: it needs the row.
+    // The editor opens on the node the create made once the board holds it: it needs the row.
     void createChild(rawStepNode.id, rawStepNode.kind, "")
       .then(settleCreated)
       .then((created) => { if (created !== undefined) setEditorModal({ nodeId: created.id, node: created }); })
@@ -636,7 +624,7 @@ export default function StepsView() {
         >
           {pageChildren.map((child, index) => (
             <StepCard
-              key={stableKey(child.id)}
+              key={child.id}
               node={child}
               aspectColor={child.color ?? stepAspectColor}
               cardHeight={cardHeight}
@@ -679,14 +667,12 @@ export default function StepsView() {
         </div>
       )}
 
-      {searchOpen && (
-        <NodeSearchModal
-          nodes={searchableNodes}
-          onStart={startFromSearch}
-          onSelect={(id) => { enterSubtree(id); closeSearch(); setSelection(null); setPage(0); }}
-          onClose={closeSearch}
-        />
-      )}
+      <BoardSearch
+        tree={tree}
+        allTasksAndGoals={allTasksAndGoals}
+        settle={settle}
+        onSelect={(id) => { enterSubtree(id); closeSearch(); setSelection(null); setPage(0); }}
+      />
 
       <NodeEditorModals tree={tree} editor={nodeEditor} />
       <NodeCreateModals

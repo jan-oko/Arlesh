@@ -7,6 +7,7 @@ use crate::flows::{
     model::{Flow, FlowRecurrence},
     rules::schedule::{flow_window_spec, resolve_root_plan, window_at},
 };
+use crate::scopes::key::ScopeKey;
 use crate::tasks::rules::plan_inheritance::{HabitSpan, Span};
 
 /// The span of the Habit `flow` recurring by `recurrence`.
@@ -21,11 +22,20 @@ pub fn habit_span(flow: &Flow, recurrence: &FlowRecurrence) -> Result<HabitSpan,
         return Ok(HabitSpan::default());
     };
     let (first, start, _, _) = window_at(&spec, recurrence.start_scope_id.start_date())?;
-    let last = recurrence
+    let end = recurrence
         .end_scope_id
-        .map(|end| {
-            window_at(&spec, end.end_date())
-                .map(|(scope, _, until, _)| (scope, until.max(end.bounds().1)))
+        .map(|end| (end.end_date(), end.bounds().1));
+    // An archived Habit reaches no further than the Day it was archived on.
+    let archived = flow
+        .archived_on
+        .map(|day| day.max(recurrence.start_scope_id.start_date()))
+        .map(|day| (day, ScopeKey::day(day).bounds().1));
+    let last = end
+        .into_iter()
+        .chain(archived)
+        .min()
+        .map(|(date, bound)| {
+            window_at(&spec, date).map(|(scope, _, until, _)| (scope, until.max(bound)))
         })
         .transpose()?;
     let time_scope = Span {

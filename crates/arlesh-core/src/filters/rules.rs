@@ -23,12 +23,13 @@ use super::model::{
 /// Goal statuses that read as resolved, and so drop out of Plan and Start.
 const RESOLVED_GOAL: [&str; 3] = ["achieved", "frozen", "archived"];
 
-/// Project statuses that shelve the whole subtree in Plan/Start: the work is deliberately off the
-/// table, so unresolved items inside it are neither plannable nor startable.
+/// The Project status that shelves the whole subtree in Plan/Start: the work is deliberately off
+/// the table, so unresolved items inside it are neither plannable nor startable.
 ///
 /// `achieved` is deliberately absent — finished work can still hold unfinished items worth
-/// surfacing, so it keeps the ordinary ancestor-keeping.
-const SHELVED_PROJECT: [&str; 2] = ["frozen", ARCHIVED_STATUS];
+/// surfacing, so it keeps the ordinary ancestor-keeping. An archived Project is not shelved this
+/// way: what it holds inherits its archive, but for the work in progress (see [`puts_away_below`]).
+const FROZEN_STATUS: &str = "frozen";
 
 /// The status an archived Project or Domain carries.
 const ARCHIVED_STATUS: &str = "archived";
@@ -126,10 +127,16 @@ pub fn is_archived(node: &NodeFacts) -> bool {
     node.status_str() == "archived" || node.archived
 }
 
+/// Whether a node is an Agentic Task that reads `status`. The set the List View's Review and On
+/// Agent options list.
+pub fn reads_agentic(node: &NodeFacts, status: &str) -> bool {
+    node.kind == NodeKind::Task && node.agentic && node.status_str() == status
+}
+
 /// Whether a node is a Task that reads **Review**: an Agentic Task On Agent with a question or a
-/// review of the agent's open. The set the List View's Review option lists.
+/// review of the agent's open.
 pub fn reads_review(node: &NodeFacts) -> bool {
-    node.kind == NodeKind::Task && node.agentic && node.status_str() == "review"
+    reads_agentic(node, "review")
 }
 
 /// A Task held by someone else — a Person.
@@ -154,8 +161,7 @@ pub fn is_dropped_for_delegation(node: &NodeFacts, filter: &BoardFilter) -> bool
 /// Forces an archived-like node to match when the Archived pill is on `Include`, overriding
 /// whatever the active preset would otherwise decide.
 ///
-/// `Exclude` needs no handling here: it hard-hides the whole subtree earlier, in
-/// [`type_hard_hidden`].
+/// `Exclude` needs no handling here: [`puts_away_below`] answers it earlier.
 pub fn with_archived_override(node: &NodeFacts, filter: &BoardFilter, base: bool) -> bool {
     if filter.archived == OverrideMode::Include && is_archived(node) {
         return true;
@@ -296,34 +302,46 @@ pub fn is_outside_plan_scope(
     }
 }
 
-/// Whether `node` is a container that Plan/Start shelve along with everything inside it: a Frozen
-/// or Archived Project, or an archived Domain (Task bd3), which takes a Project's archive and
-/// nothing else of its vocabulary.
-///
-/// The Archived pill's `Include` still wins for the Archived case, as it does everywhere else; a
-/// Frozen Project is not archived, so nothing rescues it.
+/// Whether `node` is a Frozen Project, which Plan/Start shelve along with everything inside it.
+/// The Archived pill has no say: a Frozen Project is not archived.
 pub fn is_shelved_container(node: &NodeFacts, filter: &BoardFilter) -> bool {
-    if !matches!(filter.preset, Preset::Plan | Preset::Start) {
-        return false;
-    }
-    let shelved = match node.kind {
-        NodeKind::Project => SHELVED_PROJECT.contains(&node.status_str()),
-        NodeKind::Domain => node.status_str() == ARCHIVED_STATUS,
-        _ => false,
-    };
-    if !shelved {
-        return false;
-    }
-    !(filter.archived == OverrideMode::Include && is_archived(node))
+    matches!(filter.preset, Preset::Plan | Preset::Start)
+        && node.kind == NodeKind::Project
+        && node.status_str() == FROZEN_STATUS
 }
 
-/// Whether the Archived pill's `Exclude` hides `node` — and, since it gates, everything beneath it.
-///
-/// The List View asks it of each row's ancestors, so the rows inside an archived container — an
-/// Archived Project or an archived Domain, whose contents do not read as archived themselves —
-/// drop there as they do in the Mindmap (Task bd3).
+/// Whether the Archived pill's `Exclude` hides `node`.
 pub fn is_excluded_archived(node: &NodeFacts, filter: &BoardFilter) -> bool {
     filter.archived == OverrideMode::Exclude && is_archived(node)
+}
+
+/// Whether `node` is a Task being worked on — In Progress, or Doing — which no archive above it
+/// reaches (ruled by the user, 2026-12-28). One that reads archived is archived on its own.
+fn is_work_in_progress(node: &NodeFacts) -> bool {
+    node.kind == NodeKind::Task
+        && !is_archived(node)
+        && matches!(node.status_str(), "in_progress" | "doing")
+}
+
+/// Whether `node` is an archived Project or Domain whose branch Plan and Start put away.
+fn is_archived_container(node: &NodeFacts, filter: &BoardFilter) -> bool {
+    matches!(filter.preset, Preset::Plan | Preset::Start)
+        && filter.archived != OverrideMode::Include
+        && matches!(node.kind, NodeKind::Project | NodeKind::Domain)
+        && node.status_str() == ARCHIVED_STATUS
+}
+
+/// Whether `node`, and what lies beneath it, is **put away**: it matches nothing on its own
+/// account, and stays on screen only as the ancestor of work that does. `above` says whether an
+/// ancestor put it away already.
+///
+/// The Archived pill's `Exclude` puts away an archived node's branch, and Plan and Start an
+/// archived Project's or Domain's. Work in progress ends either one, for itself and what it holds:
+/// an inherited archive never reaches it. This is not a hard hide, since that would take the work
+/// in progress with it.
+pub fn puts_away_below(node: &NodeFacts, above: bool, filter: &BoardFilter) -> bool {
+    !is_work_in_progress(node)
+        && (above || is_excluded_archived(node, filter) || is_archived_container(node, filter))
 }
 
 /// Whether a Flow subtree is hidden as a unit rather than softly, via ancestor-keeping.
@@ -342,6 +360,13 @@ fn is_flow_hard_hidden(node: &NodeFacts, filter: &BoardFilter) -> bool {
     if filter.preset == Preset::Do {
         return true;
     }
+    // An archived Habit leaves Plan and Start as any archived node does, unless the pill includes it.
+    if node.archived
+        && filter.archived != OverrideMode::Include
+        && matches!(filter.preset, Preset::Plan | Preset::Start)
+    {
+        return true;
+    }
     if matches!(filter.preset, Preset::Plan | Preset::Start) && !filter.include_flows {
         return true;
     }
@@ -350,9 +375,7 @@ fn is_flow_hard_hidden(node: &NodeFacts, filter: &BoardFilter) -> bool {
 
 /// Whether `node` is hidden outright — its subtree removed, not kept as an ancestor.
 ///
-/// The Archived pill's `Exclude` branch below applies under **every** preset, Do included: it is
-/// one rule about archived items rather than a per-preset carve-out, so an effectively-archived
-/// in-progress Task is hidden from Do while the pill is on `Exclude`.
+/// The Archived pill's `Exclude` is not one of these: see [`puts_away_below`].
 pub fn type_hard_hidden(node: &NodeFacts, filter: &BoardFilter) -> bool {
     // Outside Private Mode, a private node and everything beneath it are dropped, whatever kind it
     // is.
@@ -360,12 +383,6 @@ pub fn type_hard_hidden(node: &NodeFacts, filter: &BoardFilter) -> bool {
         return true;
     }
     if node.kind == NodeKind::Info && !filter.show_info {
-        return true;
-    }
-    // `Exclude` gates the whole subtree the way blocked and private do — otherwise an excluded
-    // Habit-instance goal with one still-undone item and one already-done sibling would stay
-    // visible as that sibling's ancestor.
-    if is_excluded_archived(node, filter) {
         return true;
     }
     if is_hidden_backlog(node, filter) {
@@ -493,8 +510,8 @@ pub fn passes_status(
             && with_archived_override(node, filter, passes_expectation_preset(node, filter));
     }
     match filter.preset {
-        // The Archived pill's `Exclude` hides an archived item under All too, but that is the
-        // hard-hide in `type_hard_hidden`, which runs first; `Include` is a no-op here.
+        // The Archived pill's `Exclude` hides an archived item under All too, but that is
+        // `puts_away_below`, which runs first; `Include` is a no-op here.
         Preset::All => true,
         Preset::Plan => passes_plan(node, filter),
         Preset::Start => passes_start(node, filter),
@@ -513,7 +530,13 @@ pub fn passes_status(
         }
         // The inverse of every other preset: only what was deliberately set aside, plus everything
         // beneath it. Structural containers already dropped to ancestor-only above.
-        Preset::Backlog => under_backlog || node.backlogged,
+        // Archived work is not set aside any more, however it came to be archived (ruled
+        // 2026-12-28); the Archived pill's Include brings it back.
+        Preset::Backlog => with_archived_override(
+            node,
+            filter,
+            !is_archived(node) && (under_backlog || node.backlogged),
+        ),
     }
 }
 

@@ -4,16 +4,15 @@ import { usePresetChoice } from "./use-preset-choice";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "all" } });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "all" } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "all" } });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "all" } });
   useViewStore.setState({ view: "mindmap" });
 });
 
@@ -34,13 +33,15 @@ describe("usePresetChoice", () => {
     expect(useFilterStore.getState().filter.statusMode).toBe("all");
   });
 
-  it("offers Review last in the List View and writes it to the list alone", () => {
+  it("offers Review and On Agent last in the List View and writes them to the list alone", () => {
     useViewStore.setState({ view: "list" });
     const { result } = renderHook(() => usePresetChoice());
-    expect(result.current.options[result.current.options.length - 1]).toBe("review");
-    act(() => result.current.select("review"));
-    expect(result.current.active).toBe("review");
-    expect(useFilterStore.getState().filter.statusMode).toBe("all");
+    expect(result.current.options.slice(-2)).toEqual(["review", "on_agent"]);
+    for (const preset of ["review", "on_agent"] as const) {
+      act(() => result.current.select(preset));
+      expect(result.current.active).toBe(preset);
+      expect(useFilterStore.getState().filter.statusMode).toBe("all");
+    }
   });
 
   it("changes nothing in the Zen View, which always reads under Do", () => {

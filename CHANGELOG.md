@@ -9,6 +9,92 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-29
+
+### Added
+- **Act on a search result from the phone.** In the node search, hold a result to edit it, swipe it
+  left to see its card, or swipe it right to step its status, with the next status shown under the
+  row as you swipe. Rows are taller, toasts sit at the bottom of the screen while the search is open,
+  and the card fits the screen.
+
+- **On Agent in the List View.** A new option beside Unblock, Expectations and Review lists every
+  task an agent holds, including blocked and backlogged ones, and nothing else. It is in the preset
+  dropdown and the phone's preset sheet, and `Alt+G` selects it (again to go back).
+
+  **Show** on the agent status now opens a new tab: the whole board's List View on On Agent, Review
+  or Expectations, as the line says. The tab you pressed it in stays as it was, and your On Agent
+  filter and preset are no longer changed. If such a tab is already open you are taken to it. On a
+  touch device, which has no tabs, the current view switches to that list instead.
+
+- **About page.** Settings has a new last page, About, with the Arlesh logo and the version of the app
+  installed on this device.
+
+- **Act on a search result from Ctrl+O.** Alt+Enter does to the highlighted result what Enter does
+  in the views and keeps the search open, showing the item's new state in a small card. Alt+E opens
+  its editor over the search, and closing it brings you back. Alt+S shows it as a card that takes
+  the same keys as a selected node: Enter, Alt+Enter, E, Ctrl+Z, the Task flags, P, D and more;
+  Escape goes back to the search. Alt+S no longer starts the highlighted task: use Alt+Enter.
+
+### Changed
+- **The board loads faster, and a status press on a stored Task is much faster.** Loading the board no longer looks up each Task's, Goal's and wait's tags, or each Habit item's template, one row at a time; on a board of about 400 Tasks that is about 1000 fewer database statements per load, and a load is about a third faster on a phone. A click on the status glyph no longer loads and derives the whole board first, which was most of its cost: a Task with nothing beneath it is read from its own row, and one with sub-items or a wait from those alone.
+
+- **Every change on a client shows at once.** In Client mode the app keeps the whole board in memory and makes each change there first, derived values included, then sends it to the server; a change the server refuses is taken back with one notice saying how many were not made. The board you last saw opens at once, read-only, while the app fetches the server's. The item you pressed changes first, without waiting for the rest of the board to be worked out. A small
+  turning ring stays beside a node you changed until the server has answered.
+
+- **What an archived Project or Domain holds is archived too.** It now reads as archived, as beneath a
+  Task archived by hand, so it leaves Do, Review and the Zen View; the Archived pill's Include brings it
+  back, and unarchiving restores it. A Task you are working on (In Progress or Doing) stays live, with
+  everything beneath it, under an archived Project or beneath a hand archive alike.
+  Unblock and Backlog now hide archived items as well, and the top bar stops counting archived Tasks
+  as Review or On Agent.
+
+- **New tabs start under Plan.** A new tab or window, and the Filter menu's Reset, now start on the
+  Plan preset instead of All. Tabs you already have stay on the preset they were on.
+
+- **New Tasks and notes get a short id that does not look like the last one.** Everything made since 1.1.0 has an id that starts with its creation time, so its short id was 8 to 12 characters long and looked like its neighbours' (`01a23d9b4`). A new node's short id is now taken from the end of its id and is usually three characters (`388`). Older nodes keep the short id they had. An agent can name a node by the start or the end of its id: either resolves, and a text that fits two nodes is refused as ambiguous.
+
+- **Claude Code sessions attach by themselves only when they have something to claim.** The Arlesh plugin attaches at session start when `ARLESH_CLAIM` is set or the session already has a token; any other session stays unattached instead of leaving an agent behind, and is told how to attach when it needs the board.
+
+### Fixed
+- **A backup no longer puts the server's recent changes at risk.** After serving a backup, the
+  server lost the lock on its database: another program opening the database directly could then
+  delete the file the server was still writing to, and a restart lost those changes. Upgrade the
+  server to be protected.
+
+- **Last synced is the last time the board was known current.** In Client mode it now moves as
+  changes arrive and while a quiet server confirms there is nothing new, not only when the whole board
+  is loaded.
+
+- **Reordering beside a Habit.** Moving an item with Alt+Up or Alt+Down now takes it past a Habit's
+  occurrences to the next ordinary item, instead of changing places with one of them.
+
+- **The highlighted search result shows in the light theme.** The row the keyboard or the pointer is on
+  in the Ctrl+O search, and in the Filter menu, was all but invisible there.
+
+- **Every question notifies.** A second question or review an agent raises on a Task that is already
+  waiting for your answer now sends its own notification, on the desktop and on the phone.
+
+- **Agent capacity changes show without a restart.** When connected to a server, a Task blocked
+  because its agent hit a usage limit now becomes blocked, and unblocked again, on the desktop and
+  the phone as the limit is reached, lifted or reset. A reset is also kept in the server's time
+  zone, so it no longer lifts early or late.
+
+- **A desktop notification no longer stops live updates (Linux).** When connected to a server,
+  showing a notification could cut the live connection, so changes made elsewhere arrived only once
+  a minute until Arlesh was restarted. The live connection now also comes back by itself if it
+  fails for any other reason.
+
+- **Habit history folds when Habits share a parent.** Several Habits under one item no longer
+  spread their past iterations out side by side: each folds into its own collapsed node, and its
+  open and owed iterations sit next to it.
+
+- **Archived Habits no longer appear.** After **Archive & new**, the old Habit's current occurrence kept showing beside the new one. The old Habit is now archived: it and every occurrence of it that isn't done read Archived, so Plan, Start and Do leave them out; done ones stay in its history, and one undo brings it all back. A Habit's editor also has the **Archived** switch under Advanced: switch it on to put a Habit away, such as one split before this change, and off to bring it back.
+  A child added to a Habit occurrence you archived by hand now leaves Plan with it, too.
+
+- **Agents that never claimed are cleaned up.** An agent that holds no Claim and has not been seen for 7 days is removed on its own; one holding a Claim, active or paused, never is. A subagent's leftover is now finished even if its session was given a second agent.
+
+- **A session that attaches again is the same agent.** Attaching with a new PIN from a session that already has an agent now gives you that agent back (new token, same name), instead of a second `name-2` that could not take the Claim.
+
 ## [1.1.0] — 2026-11-22
 
 ### Added

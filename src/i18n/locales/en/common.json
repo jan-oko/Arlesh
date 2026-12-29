@@ -24,6 +24,7 @@
   "viewZen": "Zen",
   "viewSelectorLabel": "View",
   "searchNodesPlaceholder": "Search…",
+  "nodeCardLabel": "Card of {{title}}",
   "noResults": "No results",
   "loading": "Loading…",
   "error": "Error: {{message}}",

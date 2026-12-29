@@ -1,4 +1,6 @@
-import { Fragment, useEffect, useId, useRef } from "react";
+import { useDrawnNode } from "@/hooks/use-drawn-node";
+import { useEffect, useId, useRef } from "react";
+import NodePath from "@/components/NodePath/NodePath";
 import type { CSSProperties } from "react";
 import type { TaskListRow } from "@/utils/list-filter";
 import { deriveStatusIndicators } from "@/utils/node-status-indicators";
@@ -15,14 +17,16 @@ import { useTranslation } from "react-i18next";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import styles from "./ZenTaskCard.module.css";
-
-const PATH_SEPARATOR = " › ";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 /** The status glyph's own box: TaskIcon draws in a square this wide; the badge row's CSS scales it. */
 const ICON_BOX = 24;
 
 interface Props {
-  row: TaskListRow;
+  row: Pick<TaskListRow, "node" | "ancestors">;
+  /** Set for a blocked Task: its glyph reads blocked, and the line says why. The Zen grid, which
+   * holds only work under way, gives none. */
+  blockedReason?: string | undefined;
   /** The screen corners this card touches (`zenCardCorners`), for Full screen to round them. */
   corners: string;
   width: number;
@@ -65,13 +69,13 @@ interface Props {
  */
 export default function ZenTaskCard({
   row, corners, width, height, text, showBadges, showOverdueBorder, isSelected, isFocusExempt, isEditingTitle,
-  onSelect, onOpenEditor, onCommitTitle, onCancelTitleEdit, onCycleStatus, answers,
+  onSelect, onOpenEditor, onCommitTitle, onCancelTitleEdit, onCycleStatus, answers, blockedReason,
 }: Props) {
   useInputCapture(isEditingTitle);
   const inputRef = useRef<HTMLInputElement>(null);
   const { t } = useTranslation(["status", "listView"]);
   const overdueNoteId = useId();
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   const overdue = isOverdue(node);
   // The grid is work under way — In Progress, or an Agentic Task's Doing — so only a card that is
   // something else says its status: Started, Review (always, with a glyph of its own), On Agent
@@ -108,7 +112,6 @@ export default function ZenTaskCard({
     <div
       className={`${styles.card}${overdue && showOverdueBorder ? ` ${styles.cardOverdue}` : ""}${isSelected ? ` ${styles.cardSelected}` : ""}${isFocusExempt ? ` ${styles.cardFocusExempt}` : ""}${fitsContent ? ` ${styles.cardFits}` : ""}`}
       data-row-id={node.id}
-      data-pending={node.pending === true ? "" : undefined}
       aria-describedby={overdue ? overdueNoteId : undefined}
       data-zen-card="task"
       data-zen-corners={corners === "" ? undefined : corners}
@@ -119,6 +122,7 @@ export default function ZenTaskCard({
       onDoubleClick={() => onOpenEditor(node.id)}
     >
       {overdue && <OverdueNote id={overdueNoteId} />}
+      <PendingMark rowId={node.rowId} placement="corner" />
       {isEditingTitle ? (
         <input
           ref={inputRef}
@@ -136,16 +140,8 @@ export default function ZenTaskCard({
       ) : (
         <span className={styles.title} dir="auto">{node.title}</span>
       )}
-      {row.ancestors.length > 0 && (
-        <span className={styles.path} dir="ltr">
-          {row.ancestors.map((ancestor, index) => (
-            <Fragment key={ancestor.id}>
-              {index > 0 && PATH_SEPARATOR}
-              <bdi>{ancestor.title}</bdi>
-            </Fragment>
-          ))}
-        </span>
-      )}
+      <NodePath titles={row.ancestors.map((ancestor) => ancestor.title)} className={styles.path} />
+      {blockedReason !== undefined && <span className={styles.path} dir="auto">{blockedReason}</span>}
       {review && answers !== undefined && <OpenWaits task={node} actions={answers} compact />}
       {(showBadges || review || fitsContent) && (
         <span className={styles.badges}>
@@ -160,7 +156,7 @@ export default function ZenTaskCard({
               >
                 <TaskIcon
                   cx={ICON_BOX / 2} cy={ICON_BOX / 2} r={ICON_BOX * 0.45}
-                  color="var(--card-text-strong)" opacity={1} status={status} isBlocked={false}
+                  color="var(--card-text-strong)" opacity={1} status={status} isBlocked={blockedReason !== undefined}
                   compound={node.compound === true}
                 />
               </svg>

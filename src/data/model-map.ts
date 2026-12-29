@@ -74,7 +74,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Flows and Habits",
-        is: "A Flow is a template of Task, Goal, Commitment and wait items placed relatively in time. Starting it copies real nodes. A Habit is a Flow with a Recurrence: its instances are derived, never copied.",
+        is: "A Flow is a template of Task, Goal, Commitment and wait items placed relatively in time. Starting it copies real nodes. A Habit is a Flow with a Recurrence: its instances are derived, never copied. An archived Habit and its unfinished occurrences read Archived, In Progress included.",
         why: "Repeated structure without retyping it, and recurring work without a growing pile of rows.",
         without: "Weekly chores retyped every week, or thousands of stored copies a daily habit would leave behind.",
         lives: "flows/ (template.rs, habits.rs, rules/items.rs) · ADR 0002",
@@ -109,7 +109,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Three kinds of id",
-        is: "A stored row has an integer row id. Every node has a full id, a UUID. A short id is the shortest unique prefix of it, at least three characters, that is never a row id.",
+        is: "A stored row has an integer row id. Every node has a full id, a UUID. A short id is the shortest handle of it, at least three characters, that no other node matches: the end of a time-ordered id, the start of any other.",
         why: "Derived rows have no row number, and people need a handle shorter than a UUID that can't be mistaken for a row or PR number.",
         without: "Two id types in every request, and \"224\" meaning three different things.",
         lives: "nodes/id.rs · mcp/ids.rs · src/utils/uuid-v5.ts",
@@ -200,7 +200,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "Archival and Backlog",
-        is: "Live, Backlog, Frozen or Archived. Set by hand (a Goal or Project's status, a Domain's archive; a Task's stored Archival, Live, Backlog or Archived; a Commitment's or wait's own archive), inherited (everything beneath a Task or Commitment archived by hand), or derived: a settled window archives, and so does a released wait whose window has passed. Delegation is not archival: it has its own pill.",
+        is: "Live, Backlog, Frozen or Archived. Set by hand (a Goal or Project's status, a Domain's archive; a Task's stored Archival, Live, Backlog or Archived; a Commitment's or wait's own archive), inherited (everything beneath a Task or Commitment archived by hand, or an archived Project or Domain, except work In Progress or Doing and what lies beneath it), or derived: a settled window archives, and so does a released wait whose window has passed. Delegation is not archival: it has its own pill.",
         why: "\"Set aside\" and \"finished\" are different questions; a backlogged Task keeps its real status. Putting a branch away is one write, and taking it back restores it exactly.",
         without: "Statuses multiply (\"done-ish\", \"paused-forever\"), every filter has to know them all, and archiving a project means archiving every step in it.",
         lives: "tasks/rules/lifecycle.rs · tasks/rules/archival.rs · filters/facts.rs",
@@ -291,10 +291,10 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "The conformance pair",
-        is: "Every rule the views answer per keystroke or per press has one definition, in a Rust rules module. Most reach the frontend as a TypeScript copy, and one shared case file per rule family runs against both. The rules a press is predicted with (the status step, Alt+Enter, the Compound refusal, the verdict, the parenting table, the Plan View's triage and refusal) are not copied at all: the Rust rule is compiled to wasm and called, and the same case file runs through it.",
-        why: "The views filter instantly on every keystroke, without a round trip; the corpus keeps the copies honest, and the wasm ones have no copy to keep.",
+        is: "Every rule the views answer per keystroke or per press has one definition, in a Rust rules module. Most reach the frontend as a TypeScript copy, and one shared case file per rule family runs against both. The rules a press is predicted with (the status step, Alt+Enter, the Compound refusal, the verdict, the parenting table, the Plan View's triage and refusal) are not copied at all: the Client's Replica runs the Rust rule, and the frontend asks Rust for the answer.",
+        why: "The views filter instantly on every keystroke, without a round trip; the corpus keeps the copies honest, and the rules Rust predicts with have no copy to keep.",
         without: "The agent's board and yours drift apart silently.",
-        lives: "conformance/ · *-conformance.test.ts · crates/arlesh-rules(-wasm) · src/wasm/ · ADR 0010, ADR 0012",
+        lives: "conformance/ · *-conformance.test.ts · crates/arlesh-rules · ADR 0010",
       },
       {
         title: "Pills and the focus exemption",
@@ -339,11 +339,11 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
         lives: "crates/arlesh-backend/ (sqlite, http) · client_mode/ · conformance/client-mode.json · ADR 0011",
       },
       {
-        title: "Pending writes",
-        is: "An action the board shows before the server answers it: a status step, Alt+Enter, a verdict, a wait release, a rename, an editor's Save, or a new child or sibling. Its patch sets only the node's own fields, never a derived one. The window's pending writes go out one at a time, in order. A pending node pulses faintly until the answer. Each fresh board is drawn with the unanswered patches over it, and a refusal rolls back that patch and every later one on the node, with one toast. A new node gets a temporary id until its create is answered.",
-        why: "In Client mode every write is a round trip and a reload, and a press that shows nothing for that long feels broken.",
-        without: "Every press waits on the network, or the board computes derived values the server never agreed to.",
-        lives: "src/utils/pending-writes.ts · apply-pending-writes.ts · src/stores/use-pending-writes-store.ts · ADR 0012",
+        title: "The Client's Replica",
+        is: "In Client mode the backend keeps the whole board in memory and makes every write there first, derived values included, then sends it to the server. A press is answered from that local prediction at once, and the changed board reaches every window through the ordinary board-changed event. A change the server refuses, or that cannot be sent, is taken back and said once in a toast. A new node has its real id from the first moment. A small ring marks each node you changed until the server has answered.",
+        why: "In Client mode a write over the network is slow, and a press that shows nothing for that long feels broken.",
+        without: "Every press waits on the network, or each window carries its own copy of the rules to guess with.",
+        lives: "crates/arlesh-backend/src/replica/ · src/api/replica.ts · src/hooks/use-replica-toasts.ts",
       },
     ],
   },
@@ -375,7 +375,7 @@ export const MODEL_MAP_GROUPS: readonly ModelMapGroup[] = [
       },
       {
         title: "A truthful board",
-        is: "Nothing derived is stored, so nothing derived goes stale. A pending write shows only its own node's own fields, and only until a board that reflects it arrives. Every window hears about every change. An agent whose next step is yours must say so with a question.",
+        is: "Nothing derived is stored, so nothing derived goes stale. The Replica's prediction is the board until the server's answer replaces it. Every window hears about every change. An agent whose next step is yours must say so with a question.",
         why: "You act on what the board says; a board that lies costs more than none.",
         without: "Stale copies, windows that disagree, and work that looks held when it is waiting on you.",
         lives: "board.rs (board-changed) · AGENTS.md",

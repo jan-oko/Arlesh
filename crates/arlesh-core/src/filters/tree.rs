@@ -60,6 +60,7 @@ pub fn prune(root: &FactNode, filter: &BoardFilter) -> Option<FactNode> {
             status: UNSET_STATUS,
             under_backlog: false,
             time_scope: None,
+            put_away: false,
         },
         &None,
     )
@@ -115,6 +116,8 @@ struct Inherited<'a> {
     under_backlog: bool,
     /// The nearest scoped ancestor's Time Scope, for the Plan preset's scope narrowing.
     time_scope: Option<&'a TimeScope>,
+    /// Whether a branch above is put away (see [`rules::puts_away_below`]).
+    put_away: bool,
 }
 
 /// `gate` is what the blocked ancestors above `node` still let through under Start (see
@@ -129,6 +132,7 @@ fn prune_at<'a>(
         status: inherited_status,
         under_backlog,
         time_scope: inherited_time_scope,
+        put_away: put_away_above,
     } = inherited;
     if rules::type_hard_hidden(&node.facts, filter) {
         return None;
@@ -148,6 +152,7 @@ fn prune_at<'a>(
     // through; it and everything it holds back can still stand as the ancestors of those.
     let gate_for_children = rules::gate_below(&node.facts, gate, filter);
     let held = rules::is_held_by_block(&node.facts, gate, filter);
+    let put_away = rules::puts_away_below(&node.facts, put_away_above, filter);
 
     let mut children = Vec::new();
     let mut has_content_match = false;
@@ -159,6 +164,7 @@ fn prune_at<'a>(
                 status: inherited_for_children,
                 under_backlog: backlog_for_children,
                 time_scope: time_scope_for_children,
+                put_away,
             },
             &gate_for_children,
         ) else {
@@ -173,10 +179,14 @@ fn prune_at<'a>(
     // An Info node is carried by its parent's decision; whether it is visible at all was already
     // settled by the hard-hide above.
     if node.facts.kind == NodeKind::Info {
+        if put_away {
+            return None;
+        }
         return Some(FactNode::with_children(node.facts.clone(), children));
     }
     if has_content_match
         || (!held
+            && !put_away
             && rules::self_matches(&node.facts, filter, inherited_status, under_backlog)
             && !rules::is_planned_ahead(&node.facts, filter)
             && !rules::is_outside_plan_scope(&node.facts, filter, inherited_time_scope))

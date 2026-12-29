@@ -1,0 +1,57 @@
+/* The card modal: no panel of its own — the card floats over a second dim above the search. Under
+   the editors, which share its layer and are drawn after it. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.modal {
+  overflow-y: auto;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+/* On a phone the large card's fixed width is wider than the screen: it takes what there is. */
+@media (max-width: 699.98px), (any-pointer: coarse) and (not (any-pointer: fine)) {
+  .modal > * {
+    max-width: 100%;
+  }
+}
+
+/* The app's focus ring. On plain :focus, as the card's focus is given by the program and engines
+   disagree about whether that is :focus-visible. No offset: the ring has to stand against the card,
+   not against the two dims behind it. */
+.modal:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* A Steps card, sized by its content rather than by a grid: nothing is cut off. */
+.step {
+  --step-card-width: min(440px, calc(100vw - 2 * var(--space-4)));
+  --step-card-height: auto;
+  min-height: 150px;
+}
+
+.step > div {
+  min-height: 150px;
+}
+
+.step dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The quick pickers opened from the card sit above it, though below it in a view. */
+.pickers {
+  position: relative;
+  z-index: 250;
+}

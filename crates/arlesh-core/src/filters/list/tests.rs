@@ -277,6 +277,40 @@ fn review_keeps_the_review_tasks_whatever_start_would_hide_and_no_child_that_is_
 }
 
 #[test]
+fn on_agent_keeps_the_on_agent_tasks_whatever_start_would_hide_and_review_outranks_it() {
+    let mut blocked = agentic_task("task-blocked", "on_agent");
+    blocked.is_blocked = true;
+    let mut set_aside = agentic_task("task-aside", "on_agent");
+    set_aside.backlogged = true;
+    let mut archived = agentic_task("task-archived", "on_agent");
+    archived.archived = true;
+    let root = FactNode::with_children(
+        NodeFacts::new("root", NodeKind::Aspect),
+        vec![
+            FactNode::leaf(blocked),
+            FactNode::leaf(set_aside),
+            FactNode::leaf(archived),
+            FactNode::leaf(agentic_task("task-review", "review")),
+        ],
+    );
+    let filter = BoardFilter {
+        on_agent: true,
+        ..BoardFilter::preset(Preset::Start)
+    };
+    assert_eq!(rows_of(&root, &filter), ["task-blocked", "task-aside"]);
+    let including = BoardFilter {
+        archived: OverrideMode::Include,
+        ..filter.clone()
+    };
+    assert!(rows_of(&root, &including).contains(&"task-archived".to_string()));
+    let both = BoardFilter {
+        review: true,
+        ..filter
+    };
+    assert_eq!(rows_of(&root, &both), ["task-review"]);
+}
+
+#[test]
 fn review_empties_the_commitments_and_the_expectations() {
     let root = FactNode::with_children(
         NodeFacts::new("root", NodeKind::Aspect),

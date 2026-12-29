@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import sqlite3
 from collections.abc import Iterator
@@ -11,7 +12,7 @@ import pytest
 from arlesh.server.business_logic.board import Board
 from arlesh.server.entrypoints.cli.app import holder, opener
 from arlesh.server.entrypoints.fastapi.app import ArleshServer, Backup
-from arlesh.server.entrypoints.fastapi.routers.backup import MEDIA_TYPE
+from arlesh.server.entrypoints.fastapi.routers.backup import MEDIA_TYPE, snapshot
 from arlesh.server.ports.pairing.database_pairing_store import DatabasePairingStore
 from arlesh.server.ports.tokens.connect_token_store import ConnectTokens
 from arlesh.server.ports.tokens.database_token_store import DatabaseTokenStore
@@ -134,3 +135,43 @@ def test_the_temporary_copy_is_deleted_afterwards(
 
     assert response.status_code == 200
     assert list(scratch.iterdir()) == []
+
+
+def test_a_copy_that_fails_leaves_nothing_behind(
+    tokens: DatabaseTokenStore,
+    server_db: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setenv("TMPDIR", str(scratch))
+    monkeypatch.setattr("tempfile.tempdir", None)
+    server = ArleshServer(
+        board=Board(opener(server_db), holder(server_db), force=False, publish=False),
+        tokens=tokens,
+        pairs=DatabasePairingStore(server_db),
+        connect=ConnectTokens(server_db),
+        version="test",
+        backup=Backup(tmp_path / "nothing.db", SECRET),
+    )
+
+    with TestClient(server, raise_server_exceptions=False) as client:
+        response = client.get("/backup", headers={"Authorization": f"Bearer {SECRET}"})
+
+    assert response.status_code == 500
+    assert list(scratch.iterdir()) == []
+
+
+async def test_a_cancelled_copy_ends_before_the_cancellation_goes_on(
+    server_db: Path, tmp_path: Path
+) -> None:
+    target = tmp_path / "copy.db"
+    copying = asyncio.create_task(snapshot(server_db, target))
+    await asyncio.sleep(0)
+
+    copying.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await copying
+    assert target.stat().st_size > 0

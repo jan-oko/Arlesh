@@ -12,6 +12,9 @@ import { readPersistedTabs } from "@/stores/tab-persistence";
 vi.mock("@/api/window", async () => (await import("@/test/window-api-mock")).windowApi());
 vi.mock("@/api/board", () => ({
   sendTabToWindow: vi.fn(() => Promise.resolve()),
+  onBoardItem: vi.fn(() => Promise.resolve(() => undefined)),
+  onBoardPending: vi.fn(() => Promise.resolve(() => undefined)),
+  boardPending: vi.fn(() => Promise.resolve(null)),
   onBoardChanged: vi.fn(() => Promise.resolve(() => {})),
   onTabMoved: vi.fn(() => Promise.resolve(() => {})),
 }));
@@ -52,7 +55,7 @@ describe("opening a tab", () => {
 
     act(() => result.current.openTab());
 
-    expect(useTabsStore.getState().tabs[1]?.stores.filter.getState().filter.statusMode).toBe("all");
+    expect(useTabsStore.getState().tabs[1]?.stores.filter.getState().filter.statusMode).toBe("plan");
   });
 });
 
@@ -278,7 +281,7 @@ describe("opening a new window", () => {
 
     act(() => result.current.openWindow());
 
-    expect(readPersistedTabs(openedWindowLabel())?.tabs[0]?.state.filter.statusMode).toBe("all");
+    expect(readPersistedTabs(openedWindowLabel())?.tabs[0]?.state.filter.statusMode).toBe("plan");
   });
 
   it("takes nothing out of this window", () => {

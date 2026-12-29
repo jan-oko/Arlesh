@@ -75,6 +75,12 @@ describe("two tabs' stores", () => {
 });
 
 describe("seeding a tab", () => {
+  it("starts a new tab under the Plan preset", () => {
+    const stores = createTabStores();
+    expect(stores.filter.getState().filter.statusMode).toBe("plan");
+    expect(stores.listFilter.getState().filter.preset).toBe("plan");
+  });
+
   it("starts it where the restored state says, rather than at the defaults", () => {
     const stores = createTabStores({
       subtreeRootId: "project-7",

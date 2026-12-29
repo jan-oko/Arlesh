@@ -21,6 +21,14 @@ describe("cycleArchivedMode", () => {
   });
 });
 
+describe("reset", () => {
+  it("goes back to the Plan preset", () => {
+    useFilterStore.getState().setStatusMode("all");
+    useFilterStore.getState().reset();
+    expect(useFilterStore.getState().filter.statusMode).toBe("plan");
+  });
+});
+
 describe("cycleDelegatedMode", () => {
   it("cycles off -> include -> exclude -> off, a tab saved before the pill reading as off", () => {
     const saved: FilterState = { ...DEFAULT_FILTER };

@@ -11,17 +11,17 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     access::model::{EffectiveAccess, NodeKey, NodeTable},
-    mindmap::model::{AgentActivity, DependencyBlock, MindmapLoad, NodeFacts},
+    mindmap::model::{AgentActivity, DependencyBlock, MindmapLoad, NodeFacts, StatusBlockFact},
     nodes::{id::NodeId, origin::Origin, rules::capabilities},
     tasks::{
         lifecycle::{Archival, ItemLifecycle},
         model::{
-            AgenticStatus, Expectation, ExpectationArchival, ExpectationStatus, Status, TimeScope,
-            Verdict,
+            AgenticStatus, Expectation, ExpectationArchival, ExpectationStatus, Status, TaskStatus,
+            TimeScope, Verdict,
         },
         rules::{
             compound::{subtrees_of, Rows},
-            gestures::SubItems,
+            gestures::{status_block, SubItems},
             plan_inheritance::EffectivePlan,
             review::is_open_question,
         },
@@ -324,14 +324,13 @@ fn dependency_blocks(
 
 /// The open agentic questions beneath each Task: the waits directly beneath it that an agent raised
 /// as a question (or a review) and that are still pending and live, in position order.
-fn open_questions(
-    load: &MindmapLoad,
-    lifecycles: &HashMap<(&str, &NodeId), &ItemLifecycle>,
-) -> HashMap<Key, Vec<NodeId>> {
+fn open_questions(load: &MindmapLoad) -> HashMap<Key, Vec<NodeId>> {
+    // By the wait's own state alone: a Review Task that only inherits an archive still shows its
+    // question when the Archived pill brings it back. Who is notified of it is `push`'s rule.
     let mut asked: Vec<&Expectation> = load
         .expectations
         .iter()
-        .filter(|wait| is_open_question(wait) && !wait_archived(wait, lifecycles))
+        .filter(|wait| is_open_question(wait))
         .collect();
     asked.sort_by_key(|wait| wait.position);
     let mut questions = HashMap::new();
@@ -384,15 +383,18 @@ fn agent_activity(
         })
         .count();
     let holding = |status: AgenticStatus| {
-        load.tasks
-            .iter()
-            .filter(|task| task.status == Status::Agentic(status))
-            .count()
+        // What these counts open lists no archived Task, so they leave them out.
+        load.tasks.iter().filter(move |task| {
+            task.status == Status::Agentic(status)
+                && lifecycles
+                    .get(&("task", &task.id))
+                    .is_none_or(|lifecycle| lifecycle.archival != Archival::Archived)
+        })
     };
     AgentActivity {
-        review: holding(AgenticStatus::Review),
+        review: holding(AgenticStatus::Review).count(),
         waits,
-        on_agent: holding(AgenticStatus::OnAgent),
+        on_agent: holding(AgenticStatus::OnAgent).count(),
         staged,
     }
 }
@@ -490,6 +492,30 @@ fn plan_facts(load: &MindmapLoad, facts: &mut HashMap<String, NodeFacts>) {
     }
 }
 
+/// The statuses an editor offers on a Task: the four ordinary ones and the agentic ones a hand can
+/// set (Review is derived, never picked).
+const OFFERED: [Status; 8] = [
+    Status::Ordinary(TaskStatus::Todo),
+    Status::Ordinary(TaskStatus::InProgress),
+    Status::Ordinary(TaskStatus::Started),
+    Status::Ordinary(TaskStatus::Done),
+    Status::Agentic(AgenticStatus::Todo),
+    Status::Agentic(AgenticStatus::OnAgent),
+    Status::Agentic(AgenticStatus::Doing),
+    Status::Agentic(AgenticStatus::Done),
+];
+
+/// The offered statuses a Task with these sub-items may not be set to, by the editors' own rule
+/// ([`status_block`]) for a Task that is not Compound.
+pub(super) fn status_blocks(items: SubItems) -> Vec<StatusBlockFact> {
+    OFFERED
+        .into_iter()
+        .filter_map(|status| {
+            status_block(status, false, items).map(|block| StatusBlockFact { status, block })
+        })
+        .collect()
+}
+
 /// Each Task's [`SubItems`](crate::tasks::rules::gestures::SubItems), where its sub-items say
 /// anything: it reads at least Started, or has one open.
 fn sub_items_facts(load: &MindmapLoad, facts: &mut HashMap<String, NodeFacts>) {
@@ -508,7 +534,9 @@ fn sub_items_facts(load: &MindmapLoad, facts: &mut HashMap<String, NodeFacts>) {
     let ids: Vec<NodeId> = load.tasks.iter().map(|task| task.id.clone()).collect();
     for (id, items) in subtrees_of(&rows, &ids) {
         if items != SubItems::default() {
-            facts.entry(format!("task-{id}")).or_default().sub_items = Some(items);
+            let fact = facts.entry(format!("task-{id}")).or_default();
+            fact.sub_items = Some(items);
+            fact.status_blocks = status_blocks(items);
         }
     }
 }
@@ -557,7 +585,7 @@ pub fn derive(
             facts.entry(key.clone()).or_default().met = true;
         }
     }
-    let open = open_questions(load, &lifecycles);
+    let open = open_questions(load);
     let staged = staged_questions(load, &open);
     let staged_count = staged.values().map(Vec::len).sum();
     for (key, questions) in open {

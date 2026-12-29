@@ -22,7 +22,7 @@ Exactly as the [Plan View is always Plan](plan-view.md#always-the-plan-preset), 
 - The top bar's preset control shows **Do** while this view is active; the other presets are drawn
   but disabled, each saying on hover that the Zen View always reads under Do, and so does the
   closed control.
-- `Alt+A`/`Alt+P`/`Alt+S`/`Alt+D`/`Alt+B`, and the List View's `Alt+U`, `Alt+W` and `Alt+E`, change nothing
+- `Alt+A`/`Alt+P`/`Alt+S`/`Alt+D`/`Alt+B`, and the List View's `Alt+U`, `Alt+W`, `Alt+E` and `Alt+G`, change nothing
   here and say so in a toast. They are left off this view's cheat-sheet.
 - The tab's own preset is **not overwritten**: the view reads the board *as* Do, and switching to
   another view gives the tab its preset back. The Plan preset's scope narrowing is not read either,
@@ -206,7 +206,7 @@ never drift between the two views. The strips and the Agentic pill are switched 
 - `Ctrl+Z` / `Ctrl+Shift+Z` — undo and redo
 - `Ctrl+J` shows this view; `Ctrl+O`, `Shift+Escape`, `Ctrl+Escape`, `Alt+F`, `Ctrl+F` are the
   [global bindings](tabs.md) as everywhere
-- `Alt+S` in the `Ctrl+O` search starts the highlighted row — see [*Mindmap View*](mindmap-view.md).
+- `Alt+Enter`, `Alt+E` and `Alt+S` in the `Ctrl+O` search act on the highlighted row — see [*Mindmap View*](mindmap-view.md#search-result-actions).
 
 **Moving in two dimensions.** The grid is read in rows; the last row may be short and is centred.
 

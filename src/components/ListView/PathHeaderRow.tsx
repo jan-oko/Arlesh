@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { PillSide } from "@/utils/list-filter";
 import type { MindmapNode } from "@/utils/tree-layout";
 import styles from "./PathHeaderRow.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 interface Props {
   segments: readonly MindmapNode[];
@@ -88,6 +89,7 @@ export default function PathHeaderRow({ segments, onEnterSubtree, onFilterByAnte
           >
             {segment.title}
           </button>
+          <PendingMark rowId={segment.rowId} />
         </Fragment>
       ))}
       {onCreateTask !== null && (

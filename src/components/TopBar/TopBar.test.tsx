@@ -7,10 +7,9 @@ import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useListFilterStore } from "@/stores/use-list-filter-store";
 import { useViewStore } from "@/stores/use-view-store";
-import { DEFAULT_FILTER } from "@/utils/filter-tree";
-import { DEFAULT_LIST_FILTER } from "@/utils/list-filter";
 import { useFilterDisplay } from "@/hooks/use-filter-display";
 import { storedRowId } from "@/test/stored-id";
+import { ALL_FILTER, ALL_LIST_FILTER } from "@/test/all-filter";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -32,8 +31,8 @@ const EMPTY_DISPLAY = {
 };
 
 beforeEach(() => {
-  useFilterStore.setState({ filter: { ...DEFAULT_FILTER }, searchOpen: false, popoverOpen: false });
-  useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, pills: { ...DEFAULT_LIST_FILTER.pills } } });
+  useFilterStore.setState({ filter: { ...ALL_FILTER }, searchOpen: false, popoverOpen: false });
+  useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, pills: { ...ALL_LIST_FILTER.pills } } });
   useMindmapStore.setState({ subtreeRootId: null, subtreeNav: null });
   useViewStore.setState({ view: "mindmap", mindmapOrientation: "horizontal" });
   mockUseFilterDisplay.mockReturnValue(EMPTY_DISPLAY);
@@ -152,7 +151,7 @@ describe("TopBar", () => {
 
     it("selecting Unblock does not touch the shared status mode", () => {
       useViewStore.setState({ view: "list" });
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
       render(<TopBar />);
       fireEvent.click(screen.getByRole("button", { name: "listView:statusPresetLabel" }));
       fireEvent.click(screen.getByRole("option", { name: "listView:preset.unblock" }));
@@ -161,7 +160,7 @@ describe("TopBar", () => {
     });
 
     it("shows Plan active and every other preset disabled while the Plan View is active", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
       useViewStore.setState({ view: "plan" });
       render(<TopBar />);
       const trigger = screen.getByRole("button", { name: "listView:statusPresetLabel" });
@@ -182,7 +181,7 @@ describe("TopBar", () => {
     });
 
     it("shows Do active and every other preset disabled while the Zen View is active, without writing Do", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "start" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "start" } });
       useViewStore.setState({ view: "zen" });
       render(<TopBar />);
       const trigger = screen.getByRole("button", { name: "listView:statusPresetLabel" });
@@ -200,7 +199,7 @@ describe("TopBar", () => {
     });
 
     it("gives the tab its own preset back on leaving the Plan View", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "do" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "do" } });
       useViewStore.setState({ view: "plan" });
       const { rerender } = render(<TopBar />);
       expect(screen.getByRole("button", { name: "listView:statusPresetLabel" })).toHaveTextContent("listView:preset.plan");
@@ -218,7 +217,7 @@ describe("TopBar", () => {
       expect(screen.queryByRole("button", { name: "filter:planScopeLabel" })).not.toBeInTheDocument();
       all.unmount();
 
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
       const mindmap = render(<TopBar />);
       expect(screen.getByRole("button", { name: "filter:planScopeLabel" })).toHaveTextContent("filter:planScopeAny");
       mindmap.unmount();
@@ -229,14 +228,14 @@ describe("TopBar", () => {
       list.unmount();
 
       // Unblock replaces the preset's rules in the list, so the scope has nothing to narrow.
-      useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "unblock" } });
+      useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "unblock" } });
       const unblock = render(<TopBar />);
       expect(screen.queryByRole("button", { name: "filter:planScopeLabel" })).not.toBeInTheDocument();
       unblock.unmount();
     });
 
     it("never draws the Plan scope in the Plan View, which has a scope of its own", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
       useViewStore.setState({ view: "plan" });
       render(<TopBar />);
       expect(screen.queryByRole("button", { name: "filter:planScopeLabel" })).not.toBeInTheDocument();
@@ -244,7 +243,7 @@ describe("TopBar", () => {
 
     it("clears a chosen Plan scope from the top bar", () => {
       useFilterStore.setState({
-        filter: { ...DEFAULT_FILTER, statusMode: "plan", planScope: { kind: "week", date: "2026-09-20" } },
+        filter: { ...ALL_FILTER, statusMode: "plan", planScope: { kind: "week", date: "2026-09-20" } },
       });
       render(<TopBar />);
       fireEvent.click(screen.getByRole("button", { name: "filter:planScopeClear" }));
@@ -252,14 +251,14 @@ describe("TopBar", () => {
     });
 
     it("opens the Scope Picker from the Plan scope", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, statusMode: "plan" } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
       render(<TopBar />);
       fireEvent.click(screen.getByRole("button", { name: "filter:planScopeLabel" }));
       expect(screen.getByRole("group", { name: "filter:planScopePicker" })).toBeInTheDocument();
     });
 
     it("reflects Unblock as the selected value only while List View is active", () => {
-      useListFilterStore.setState({ filter: { ...DEFAULT_LIST_FILTER, preset: "unblock" } });
+      useListFilterStore.setState({ filter: { ...ALL_LIST_FILTER, preset: "unblock" } });
       useViewStore.setState({ view: "mindmap" });
       const { rerender } = render(<TopBar />);
       expect(screen.getByRole("button", { name: "listView:statusPresetLabel" })).toHaveTextContent("listView:preset.all");
@@ -293,7 +292,7 @@ describe("TopBar", () => {
 
   describe("active filter chips", () => {
     it("shows a chip for an active shared tag filter", () => {
-      useFilterStore.setState({ filter: { ...DEFAULT_FILTER, tagFilters: [{ tagId: storedRowId(1), mode: "any" }] } });
+      useFilterStore.setState({ filter: { ...ALL_FILTER, tagFilters: [{ tagId: storedRowId(1), mode: "any" }] } });
       mockUseFilterDisplay.mockReturnValue({ ...EMPTY_DISPLAY, tagName: () => "urgent" });
       render(<TopBar />);
       expect(screen.getByText("urgent")).toBeInTheDocument();

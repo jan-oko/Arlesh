@@ -101,11 +101,13 @@ class AgentActivity(BaseModel):
 
     on_agent: Annotated[int, Field(ge=0)]
     """
-    Agentic Tasks an agent holds, with nothing asked of the user: On Agent.
+    Agentic Tasks an agent holds, with nothing asked of the user: On Agent. Archived Tasks are
+    left out.
     """
     review: Annotated[int, Field(ge=0)]
     """
     Agentic Tasks that read Review: On Agent, with the agent's question open for the user.
+    Archived Tasks are left out.
     """
     staged: Annotated[int | None, Field(ge=0)] = None
     """
@@ -1788,6 +1790,25 @@ class StatusAgentic(BaseModel):
     status: AgenticStatus
 
 
+class StatusBlock(StrEnum):
+    """
+    Why an editor may not offer a status on a Task.
+    """
+
+    compound = "compound"
+    """
+    The Task consists purely of its sub-items: no status is set by hand.
+    """
+    below_sub_items = "below_sub_items"
+    """
+    The status is below the floor its sub-items derive, so it would change nothing.
+    """
+    open_sub_items = "open_sub_items"
+    """
+    Done while a counted sub-item is not.
+    """
+
+
 class StatusRefusal(StrEnum):
     """
     Why a status gesture writes nothing.
@@ -3166,6 +3187,12 @@ class Flow(BaseModel):
     """
     Whether every occurrence is set aside in the Backlog. Task templates only.
     """
+    archived_on: date_aliased | None
+    """
+    The Day the Habit was **archived** on, or `None` while it is not. An archived Habit reads
+    Archived, so does every occurrence of it that is not finished, and it draws no iteration
+    after that Day.
+    """
     async_template: AsyncTemplate | None = None
     """
     The wait template every instance's completion spawns its wait from, kept only while the
@@ -3854,7 +3881,8 @@ class ItemLifecycle(BaseModel):
     node_type: str
     """
     `"task"`, `"goal"`, `"commitment"` or `"expectation"`; `"expectation_check"`,
-    `"spawned_wait"` and `"spawned_check"` time a wait's next check and a spawned wait.
+    `"spawned_wait"` and `"spawned_check"` time a wait's next check and a spawned wait;
+    `"flow"` is a Habit's own node, sent only when it inherits an archive.
     """
     overdue: bool | None = None
     """
@@ -4174,6 +4202,21 @@ class StatusAfter(RootModel[StatusAfterWritten | StatusAfterRefused]):
     root: StatusAfterWritten | StatusAfterRefused
     """
     What a status gesture makes of a status: the status it writes, or why it writes nothing.
+    """
+
+
+class StatusBlockFact(BaseModel):
+    """
+    One status an editor may not offer on a Task, and why.
+    """
+
+    block: StatusBlock
+    """
+    Why not.
+    """
+    status: StatusOrdinary | StatusAgentic
+    """
+    The status that cannot be chosen.
     """
 
 
@@ -4558,6 +4601,27 @@ class StepEntryDeleteFlowRecurrence(BaseModel):
     The Flow.
     """
     op: Literal["delete_flow_recurrence"]
+
+
+class StepEntrySetHabitArchived(BaseModel):
+    """
+    Archives a Habit, or brings it back: the editor's Archived switch.
+    """
+
+    may_be_refused: bool | None = False
+    """
+    When the write is refused, take back what it wrote and carry on, answering
+    `{"refused": <the error>}` for it. Without it, a refusal refuses the whole gesture.
+    """
+    archived: bool
+    """
+    On, it is archived; off, it is live and recurs again.
+    """
+    flow_id: StepTarget1 | StepTarget2 | str
+    """
+    The Habit.
+    """
+    op: Literal["set_habit_archived"]
 
 
 class StepEntryClearHabitModifications(BaseModel):
@@ -5667,6 +5731,13 @@ class NodeFacts(BaseModel):
     The open questions beneath a Task that are **staged**: an answer is written and not yet
     sent. A subset of [`Self::open_questions`]; the wait still reads Review.
     """
+    status_blocks: list[StatusBlockFact] | None = None
+    """
+    The statuses a Task's sub-items forbid the editors to offer, each with why: Done over an open
+    sub-item, an ordinary status below the floor they derive. Compound is not listed: it is the
+    Task's own flag and blocks every status, so a reader that has the flag has the answer.
+    Absent when its sub-items forbid nothing.
+    """
     sub_items: SubItems | None = None
     """
     What a Task's sub-items say about it — the floor they derive and how many are open — when
@@ -5856,6 +5927,7 @@ class StepEntry(
         | StepEntrySetTaskDependency
         | StepEntrySetFlowRecurrence
         | StepEntryDeleteFlowRecurrence
+        | StepEntrySetHabitArchived
         | StepEntryClearHabitModifications
         | StepEntryForkFlow
         | StepEntrySetFlowItemCycles
@@ -5889,6 +5961,7 @@ class StepEntry(
         | StepEntrySetTaskDependency
         | StepEntrySetFlowRecurrence
         | StepEntryDeleteFlowRecurrence
+        | StepEntrySetHabitArchived
         | StepEntryClearHabitModifications
         | StepEntryForkFlow
         | StepEntrySetFlowItemCycles

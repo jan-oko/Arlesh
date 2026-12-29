@@ -60,7 +60,7 @@ never stored.
 | **Review** | Agentic, status, agent waits (questions and reviews) | To Do or On Agent with a pending, live agentic question or review beneath it. | `rs:tasks/rules/review.rs::derive` |
 | **Staged** | answer draft, Review's open questions (agentic, question, pending, live) | A wait with a draft that is an open question or review; a Task's staged waits are its open questions with a draft, and the Task is marked staged only when every one of its open questions and reviews is; a draft on any other wait is stale and marks nothing. | `rs:tasks/rules/answer_drafts.rs`, `rs:mindmap/rules/facts.rs` (`staged_questions`, `AgentActivity.staged`), `ts:utils/open-question.ts` |
 | **Capacity block** | Agent at capacity, Claims, Agentic, status | The Task reads as Agentic, is not Done, and lies inside the active Claim of an Agent at capacity. There is no app-wide lock. | `rs:capacity/rules/blocks.rs::blocked_tasks` |
-| **Archived** (as the presets read it) | stored Archival (a Task's or Commitment's hand archive, a wait's archive), Goal/Project status, a Domain's archive, Resolution, Expired, verdict and Timing (a Commitment settled), wait status and Timing, Habit iteration (Missed or Lapsed), Archived *(of another node: an ancestor archived by hand)* | Effective Archival is Archived: a Completed or Missed Resolution forces it, or a Commitment is settled or Expired, or a wait is released with its window passed (or released with none), or it was set by hand — or an ancestor Task or Commitment was archived by hand, which its whole subtree inherits. Delegation is not archival (2026-10-03): it has its own pill. | `rs:tasks/rules/lifecycle.rs::derive_archival`, `derive_expectation_state`, `derive_commitment_state`, `rs:tasks/rules/archival.rs::inherit`, `rs:filters/rules.rs::is_archived` |
+| **Archived** (as the presets read it) | stored Archival (a Task's or Commitment's hand archive, a wait's archive), Goal/Project status, a Domain's archive, a Habit's archive, Resolution, Expired, verdict and Timing (a Commitment settled), wait status and Timing, Habit iteration (Missed or Lapsed), Archived *(of another node: an ancestor put away)*, status (In Progress or Doing) | Effective Archival is Archived: a Completed or Missed Resolution forces it, or a Commitment is settled or Expired, or a wait is released with its window passed (or released with none), or it was set by hand — or it inherits from an ancestor put away (a hand-archived Task or Commitment, an archived Project or Domain), which a Task In Progress or Doing does not, nor what lies beneath it. An **archived Habit** (Archive & new) reads Archived, and so does each of its occurrences that is not finished, In Progress included. Delegation is not archival (2026-10-03): it has its own pill. | `rs:tasks/rules/lifecycle.rs::derive_archival`, `derive_expectation_state`, `derive_commitment_state`, `rs:tasks/rules/archival.rs::inherit`, `rs:filters/rules.rs::is_archived` |
 | **Compound block** | compound status, Blocked *(of another node: its open sub-items)* | Every open counted item is blocked. A pending wait or Unresolved Commitment keeps it unblocked. | `rs:tasks/compound/blocked.rs` |
 | **Habit iteration** | status of its occurrences, compound status, verdicts of its Commitment items, releases of its wait items, clock and miss policy, now | Resolved when every template occurrence is settled: done (a compound one by its derived status), a Commitment item's given a verdict, a wait item's released. Otherwise the clock decides: Lapsed (Archive), Missed and carried (Overdue), open and owed (Owed), or the one open Interval instance. | `rs:flows/occurrences.rs::resolutions`, `rs:flows/rules/habits.rs` |
 | **Cooldown block** | Habit iteration (done instants, a verdict's or a release's among them), cooldown, clock, now | After an iteration is done, block the next iteration (under Owed, every open one) until the latest done instant plus the cooldown. | `rs:flows/rules/cooldown.rs::holds`, `rs:flows/occurrences.rs::done_instants` |
@@ -74,7 +74,7 @@ How the presets read them:
 | **Plan** | status, Archived, Backlog, Delegate, Delegated pill | Hides done Tasks, archived items, backlogged Tasks, and delegated Tasks unless the Delegated pill includes them. | `rs:filters/rules.rs::passes_plan`, `is_hidden_backlog`, `is_dropped_for_delegation` |
 | **Start** | Timing, Overdue, Archived, Blocked, Plan position, status, Agentic, Review, On Agent pill, Backlog, Delegate, Delegated pill | Drops blocked subtrees (but not the child dependencies a block waits on), windows Pending or Lapsed unless Overdue, backlogged work, delegated work unless the Delegated pill includes it, Plans still ahead, and On Agent work unless the pill is on. Always keeps Review. | `rs:filters/rules.rs::passes_start`, `passes_agentic_start`, `gate_below`, `is_dropped_for_delegation` |
 | **Do / Zen** | status, Agentic, Review, On Agent pill, Review pill | In Progress and Doing, Review always, Started and On Agent only when their switches ask. Zen drops Review unless its own Review pill is on. | `rs:filters/rules.rs::passes_do_status`, `rs:filters/zen.rs::contents` |
-| **Backlog** | Backlog flag (own or an ancestor's) | Only what was deliberately set aside, with everything beneath it. The inverse of the other presets. | `rs:filters/rules.rs::passes_status` (`Preset::Backlog`) |
+| **Backlog** | Backlog flag (own or an ancestor's) | Only what was deliberately set aside, with everything beneath it, archived items left out. The inverse of the other presets. | `rs:filters/rules.rs::passes_status` (`Preset::Backlog`) |
 
 ---
 
@@ -106,7 +106,7 @@ How the presets read them:
 - **Spec:** [Resources](spec/resources.md), [Mindmap](spec/mindmap-view.md).
 
 ### Flows and Habits
-- **Is:** a Flow is a template of Task, Goal, Commitment and wait items with relative Cycle Scopes and Plans; the items nest by the parenting table stored nodes obey. Starting it copies real, independent nodes. A Habit is a Flow with a Recurrence (`flow_recurrences`), whose instances are derived, never copied.
+- **Is:** a Flow is a template of Task, Goal, Commitment and wait items with relative Cycle Scopes and Plans; the items nest by the parenting table stored nodes obey. Starting it copies real, independent nodes. A Habit is a Flow with a Recurrence (`flow_recurrences`), whose instances are derived, never copied. A Habit can be archived, by its editor's Archived switch or by Archive & new (`flows.archived_at`): it and its unfinished occurrences read Archived, and it draws nothing after that day; switched off, it recurs again.
 - **Why:** repeated structure without retyping it, and recurring work without a growing pile of rows.
 - **Without:** weekly chores retyped every week, or the thousands of stored copies a daily habit would leave.
 - **Lives:**
@@ -156,7 +156,7 @@ How the presets read them:
 ### Two kinds of id
 - **Is:** the two ids a node can have:
   - its **id** (also its **full id**): a UUID. A stored row's is chosen by whoever creates it (a client may send one; the server mints a UUIDv7 otherwise), and a row that predates UUID identity kept the UUID-v5 of `{kind}:{old row number}` it was always shown under. A derived row's is a version-8 UUID, the hash of its value key, so the id alone says stored or derived;
-  - a **short id**, the shortest prefix of at least three hex digits that is unique among the visible nodes.
+  - a **short id**, the shortest handle of at least three hex digits that no other visible node matches: the end of a time-ordered (version 7) id, the start of any other.
 - **Why:** a client's Replica has to create rows whose ids match the server's, so the id cannot be an integer the server counts out; people still need a handle shorter than a UUID.
 - **Without:** a number meaning three different things, and a client unable to name a row before the server has.
 - **Lives:**
@@ -281,7 +281,7 @@ How the presets read them:
 ### Archival and Backlog
 - **Is:** Live, Backlog, Frozen or Archived.
   - **Set by hand:** a Goal or Project's status, a Domain's archive; a Task's stored Archival — Live, Backlog or Archived, one value at a time; a Commitment's or a wait's own archive.
-  - **Inherited:** everything beneath a Task or Commitment archived by hand reads as Archived. Nothing below is written, so unarchiving brings the subtree back as it was.
+  - **Inherited:** everything beneath a Task or Commitment archived by hand, or an archived Project or Domain, reads as Archived, except a Task In Progress or Doing and what lies beneath it. Nothing below is written, so unarchiving brings the subtree back as it was.
   - **Derived:** a settled window archives, and so does a released wait whose window has passed (or that has none).
   
   A Task is never both backlogged and planned. Delegation is not archival: a delegated Task answers to its own Delegated pill.
@@ -369,10 +369,10 @@ How the presets read them:
 - **Spec:** [Filtering Logic](spec/filtering-logic.md), [Mindmap § status preset](spec/mindmap-view.md).
 
 ### The conformance pair
-- **Is:** every rule the frontend must answer per render or per pointer move has one definition, in a Rust `rules` module, and reaches the frontend one of two ways: a TypeScript copy pinned by a shared case file under `conformance/`, run against both ends ([ADR 0010](adr/0010-business-rules-layer.md)), or — for the rules the optimistic lane predicts a write with — the Rust rule itself, compiled to wasm from the `arlesh-rules` crate (`arlesh-rules-wasm`, `src/wasm/rules.ts`; [ADR 0012](adr/0012-optimistic-own-field-rendering.md) decision 13), with the same corpus replayed through the wasm. The wasm-backed rules are the status step, `Alt+Enter`, the Compound refusal and the verdict (`task-gestures.json`), the parenting table (`parenting.json`), and the Plan View's triage, refusal and take-out (`plan-triage.json`). The pinned TypeScript copies are the presets, the Archived, Backlog and Delegated pills and the List View's pills (`preset-filters.json`), the list sections (`list-sections.json`), the Zen View's contents and locked presets (`zen-contents.json`), the status models' conversion (`task-status.json`), the Habit fold (`habit-fold.json`), the cooldown options (`cooldown.json`), the cycle grid (`flow-cycles.json`), the Plan View's sections (`plan-triage.json`), and scope keys, windows, labels and the day boundary (`scope-keys.json`).
+- **Is:** every rule the frontend must answer per render or per pointer move has one definition, in a Rust `rules` module, and reaches the frontend one of two ways: a TypeScript copy pinned by a shared case file under `conformance/`, run against both ends ([ADR 0010](adr/0010-business-rules-layer.md)), or the Rust rule itself, answered through a Tauri command from data (the parenting and take-out tables, Plan View triage and refusal, and each Task's refused statuses on the board's facts), so the frontend holds no copy of it; the same corpus is replayed in Rust. The pinned TypeScript copies are the presets, the Archived, Backlog and Delegated pills and the List View's pills (`preset-filters.json`), the list sections (`list-sections.json`), the Zen View's contents and locked presets (`zen-contents.json`), the status models' conversion (`task-status.json`), the Habit fold (`habit-fold.json`), the cooldown options (`cooldown.json`), the cycle grid (`flow-cycles.json`), the Plan View's sections (`plan-triage.json`), and scope keys, windows, labels and the day boundary (`scope-keys.json`).
 - **Why:** the views filter and draw on every keystroke without a round trip, and the corpora keep the copies honest; everything else the frontend reads from the backend instead.
 - **Without:** the agent's board and yours drift apart silently.
-- **Lives:** `conformance/`, run by the `*-conformance.test.ts` files beside each TypeScript copy or wasm call and by the Rust tests under `src-tauri/tests/`; the wasm lives in `crates/arlesh-rules`, `crates/arlesh-rules-wasm` and `src/wasm/`.
+- **Lives:** `conformance/`, run by the `*-conformance.test.ts` files beside each TypeScript copy and by the Rust tests under `src-tauri/tests/`; the rules the Replica also runs live in `crates/arlesh-rules` (no wasm consumer any more).
 - **Spec:** [Filtering Logic § Where the definition lives](spec/filtering-logic.md).
 
 ### Pills and the focus exemption
@@ -441,60 +441,26 @@ How the presets read them:
 - **Lives:** `crates/arlesh-backend/` (`sqlite/`, `http/`), `src-tauri/src/client_mode/`, `conformance/client-mode.json`; ADR 0011.
 - **Spec:** [Client Mode](spec/client-mode.md).
 
-### Pending writes
-- **Is:** an action the board shows before the server has answered it: a status step, `Alt+Enter`, a verdict, a wait release, a rename, an editor's Save, or a new child or sibling.
-  - Its **patch** sets only the node's own fields. Nothing derived is patched; derived values follow the answer's reload.
-  - The window's pending writes are one **lane**, sent one at a time in order. Every other write waits for the lane to empty.
-  - A pending node pulses faintly (a dotted outline under reduced motion) until the server answers.
-  - The server wins: each fresh board is drawn with the unanswered patches over it, and a patch is dropped once a board that reflects its write is on screen.
-  - A refusal rolls back that patch and every later one on the same node, with one toast. An unreachable server rolls back the lane.
-  - A new node is a placeholder with a temporary id, and writes queued on it are rewritten to the real id before they are sent.
-  - `Ctrl+Z` cancels a still-queued action locally, and otherwise waits for the lane and undoes on the server.
-- **Why:** in Client mode every write is a round trip plus a whole-board reload, and a press that shows nothing for that long feels broken.
-- **Without:** every press waits on the network. Or, with patches drawn some other way, a board that computes derived values the server never agreed to, or flashes the old value between the answer and the reload.
+### Replica and Prediction
+- **Is:** in Client mode the app keeps the whole board in memory, as the same SQLite schema the server has, and serves every command from it. A write is a **Prediction**: it runs on the Replica first, derived values included, so the board changes at once, and then goes to the server.
+  - A press shows in three stages: the node it touched at once (its own changed fields, painted over the board, never a derived value), then the whole board derived on the device, then the server's answer, derived again only if it differs. Until all three are done a small ring marks the node the user changed (**unfinished**, read off the Replica's queue).
+  - Writes are sent one at a time, in order. While any is pending the server's rows are held back; when every write is answered and the events have reached the answers, the Predictions are replayed away and the server's rows applied in one step (**Settling**). A correct Prediction changes nothing on screen.
+  - A refusal settles the same way, runs the writes queued behind it again from the server's board, and says once how many changes were not made. A lost connection takes every Prediction back and leaves the board read-only; nothing is queued across a disconnect.
+  - A create carries the id of its row; the other rows a write makes take their ids from the write's seed, which the server draws from too. A press on a row the two sides may have named differently waits until settled.
+  - The board last seen is kept on disk (when the first board of a run arrives, and when the app quits normally) and shown read-only on the next start while the server's is fetched.
+  - A gap, an epoch change or a hash that differs is always repaired with a whole board, never by asking for events again.
+  - `Ctrl+Z` cancels a still-unsent write locally, and otherwise waits until settled and undoes on the server.
+- **Why:** every write is a round trip, and a press that shows nothing for that long feels broken. Running the real core on the device means a Prediction cannot drift from the server's rules and no write needs a hand-kept prediction.
+- **Without:** every press waits on the network. Or, with patches drawn by the frontend, a board that computes derived values the server never agreed to, and a second copy of every rule.
 - **Lives:**
-  - `ts:utils/pending-writes.ts` (the lane's reducer), `ts:utils/apply-pending-writes.ts` (the patch over the built tree), `ts:stores/use-pending-writes-store.ts` (the lane and its sender), `ts:hooks/use-pending-write.ts`.
-  - `ts:components/MindmapView/use-mindmap-data.ts` returns the patched tree.
-  - [ADR 0012](adr/0012-optimistic-own-field-rendering.md) covers it; it reverses ADR 0010's answer 2 for these actions only.
-- **Spec:** [Client Mode](spec/client-mode.md), *Pending writes*; [Undo](spec/undo.md), *Undo with writes pending*.
-
-## 8. Keeping it honest
-
-### The undo journal
-- **Is:** SQL triggers on every journaled table record each row's before and after image. One gesture is one step, and Ctrl+Z replays it in reverse, across windows. MCP writes are journaled as the agent's, and another client's writes as that client's; neither is undoable from the app.
-- `answer_drafts` is journaled, and one `Ctrl+Z` undoes a whole sent batch: the drafts come back and the waits read Review again.
-- **Why:** a trigger can't be forgotten by a command that doesn't know it exists.
-- **Without:** an inverse to write for every one of eighty-odd commands, with the next one missing it.
-- **Lives:**
-  - `rs:undo/`, and `scripts/generate-undo-triggers.sh`, which a test compares against the schema.
-  - [ADR 0006](adr/0006-undo-via-a-trigger-written-row-journal.md) covers the trigger-written journal.
-- **Spec:** [Undo](spec/undo.md).
-
-### Clients and a second writer
-- **Is:** every write is journaled with the client it came through: the desktop app is `desktop`, and anything else that opens the database to write (a Python session through the bindings) names itself.
-  - The client is a second axis beside the source: source is who acted (you or an agent), client is which program carried it. An MCP write is source `mcp` from client `desktop`.
-  - The app's Ctrl+Z takes only `user` entries from `desktop`.
-  - The app holds the database while it runs (a lock file beside it). Another writer is refused unless it forces; reading is never refused.
-  - A write-open migrates; a read-only open never does, and refuses a schema that is behind. A schema newer than the build is refused either way.
-- **Why:** more than one program writes the board now, and each must be able to tell its own changes from another's.
-- **Without:** Ctrl+Z in the app would reverse what a script did, and a script could rewrite rows under the app's open windows without anyone being warned.
-- **Lives:**
-  - `rs:database/client.rs`, `rs:database/hold.rs`, `rs:database/open.rs` and `rs:database/rules.rs`; `SessionFactory::begin` stamps the client.
-  - Migration 0092 adds the column and the stamping trigger; `rs:undo/` filters the stack by client.
-  - `crates/arlesh-py/` is the Python host.
-- **Spec:** [Undo](spec/undo.md), *Clients, and a second writer*.
-
-### Migrations
-- **Is:** numbered schema steps, applied in order and never edited once applied. Data is moved aside, never dropped; for example, `retired_beads_ids` from 0091.
-- **Why:** your real database must reach every new shape without losing anything.
-- **Without:** upgrades that refuse to start, or quietly discard history.
-- **Lives:** `crates/arlesh-core/migrations/`, run by sqlx at startup (`rs:database/`).
-- **Spec:** the migration notes in each area file.
+  - `crates/arlesh-core/src/replication/replica.rs` (the in-memory database, apply and rollback by the undo journal), `crates/arlesh-backend/src/replica/` (the port wrapper, the queue, the sync, the cache).
+  - [ADR 0017](adr/0017-client-board-replica.md) covers it; it supersedes ADR 0012.
+- **Spec:** [Client Mode](spec/client-mode.md), *The Replica*; [Undo](spec/undo.md), *Undo with writes pending*.
 
 ### A truthful board
 - **Is:** three habits keep the board true:
   - Nothing derived is stored, so nothing derived goes stale.
-  - A pending write shows only its own node's own fields, and only until a board that reflects it arrives.
+  - A Prediction shows on the board only until the server's rows for its write arrive, and then the server's rows are what is shown.
   - Every window hears about every change.
   - An agent whose next step is yours must say so with a question.
 - **Why:** you act on what the board says, and a board that lies costs more than none.

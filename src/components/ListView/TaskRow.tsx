@@ -1,3 +1,4 @@
+import { useDrawnNode } from "@/hooks/use-drawn-node";
 import { useEffect, useId, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ import { isReview } from "@/utils/status-mapping";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
 import { isOverdue } from "@/utils/overdue";
 import styles from "./TaskRow.module.css";
+import PendingMark from "@/components/PendingMark/PendingMark";
 
 const ICON_R = 10;
 
@@ -60,7 +62,7 @@ export default function TaskRow({
   const tagNames = useTagNames();
   const inputRef = useRef<HTMLInputElement>(null);
   const overdueNoteId = useId();
-  const { node } = row;
+  const node = useDrawnNode(row.node);
   const overdue = isOverdue(node);
 
   // Mirrors the Mindmap node's own gating: a task advances only while unblocked — a Habit
@@ -86,7 +88,6 @@ export default function TaskRow({
       // How the list's scroller finds this row to bring it into view when it becomes the selection.
       data-row-id={node.id}
       data-cutout-row=""
-      data-pending={node.pending === true ? "" : undefined}
       aria-describedby={overdue ? overdueNoteId : undefined}
       style={cardStyle}
       onClick={() => onSelect(node.id)}
@@ -130,7 +131,9 @@ export default function TaskRow({
               {node.title}
             </button>
           )}
-          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)} />
+          <TaskRowBadges node={node} indicators={deriveStatusIndicators(node)}>
+            <PendingMark rowId={node.rowId} placement="end" />
+          </TaskRowBadges>
         </div>
 
         {answers !== undefined && isReview(node.taskStatus) && <OpenWaits task={node} actions={answers} compact />}

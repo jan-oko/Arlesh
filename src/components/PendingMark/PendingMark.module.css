@@ -1,0 +1,105 @@
+/* Every placement takes no room, so a node is laid out the same whether or not it is marked. */
+
+/* A zero-width item after a title, taking back the gap a flex row gives it: the ring then sits in
+   that gap, raised from the middle of the line. */
+.after {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: center;
+  width: 0;
+  height: 0;
+  margin-inline-start: calc(-1 * var(--pending-gap, var(--space-2)));
+}
+
+.after > .ring {
+  inset-inline-start: 0;
+  top: calc(-1 * var(--space-3));
+}
+
+/* A zero-width item at the end of a flex row, taking back the row's gap as `after` does: the ring
+   then stands in line with the item before it, a badge's gap away. */
+.end {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: center;
+  width: 0;
+  height: 0;
+  margin-inline-start: calc(-1 * var(--pending-gap, var(--space-2)));
+}
+
+.end > .ring {
+  inset-inline-start: var(--space-1);
+  top: calc(-1 * var(--space-1));
+}
+
+.inline {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 0;
+}
+
+.inline > .ring {
+  inset-inline-start: var(--space-1);
+  bottom: var(--space-1);
+}
+
+.bullet {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+
+.bullet > .ring {
+  inset-inline-start: 0;
+  top: calc(-1 * var(--space-1));
+}
+
+.corner {
+  position: absolute;
+  inset-inline-end: max(var(--pending-inset-end, var(--space-1)), var(--clear-right, 0px));
+  top: max(var(--pending-inset-top, var(--space-1)), var(--clear-top, 0px));
+  width: var(--space-2);
+  height: var(--space-2);
+}
+
+.corner > .ring {
+  inset: 0;
+}
+
+.ring {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--space-2);
+  height: var(--space-2);
+  border: 1.5px solid var(--text-secondary);
+  border-top-color: transparent;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* The same ring inside an SVG node: a circle with a quarter left open. */
+.drawn {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 19 6.2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Where motion is reduced the open ring stands still and still reads. */
+@media (prefers-reduced-motion: no-preference) {
+  .ring,
+  .drawn {
+    animation: turn 0.8s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}

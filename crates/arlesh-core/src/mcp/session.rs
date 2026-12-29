@@ -20,6 +20,9 @@ const MAX_SESSIONS: usize = 4096;
 #[derive(Debug, Clone, Default)]
 pub struct Binding {
     agent: Arc<Mutex<Option<AgentId>>>,
+    /// When this session's activity was last written to its Agent, so a busy session writes it
+    /// once in a while, not on every call.
+    noted: Arc<Mutex<Option<chrono::NaiveDateTime>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -38,6 +41,17 @@ impl Binding {
     /// Binds the session to `agent`. Binding again replaces the Agent.
     pub fn bind(&self, agent: AgentId) {
         *lock(&self.agent) = Some(agent);
+        *lock(&self.noted) = None;
+    }
+
+    /// Whether the session's activity is due to be written at `now`.
+    pub fn activity_due(&self, now: chrono::NaiveDateTime) -> bool {
+        crate::agents::rules::expiry::activity_due(*lock(&self.noted), now)
+    }
+
+    /// Records that the session's activity was written at `now`.
+    pub fn activity_noted(&self, now: chrono::NaiveDateTime) {
+        *lock(&self.noted) = Some(now);
     }
 
     /// Unbinds the session: it is unattached again.

@@ -4,6 +4,7 @@
 //! what each test says.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,19 +18,19 @@ use crate::revision::BoardChange;
 
 /// One request the server heard: its request line and its headers, lower-cased by name.
 #[derive(Clone)]
-struct Heard {
-    line: String,
-    headers: HashMap<String, String>,
+pub(crate) struct Heard {
+    pub(crate) line: String,
+    pub(crate) headers: HashMap<String, String>,
 }
 
-struct Reply {
-    status: u16,
-    headers: Vec<(&'static str, String)>,
-    body: String,
+pub(crate) struct Reply {
+    pub(crate) status: u16,
+    pub(crate) headers: Vec<(&'static str, String)>,
+    pub(crate) body: String,
 }
 
 impl Reply {
-    fn ok(body: &str) -> Self {
+    pub(crate) fn ok(body: &str) -> Self {
         Self {
             status: 200,
             headers: Vec::new(),
@@ -37,19 +38,19 @@ impl Reply {
         }
     }
 
-    fn with(mut self, name: &'static str, value: &str) -> Self {
+    pub(crate) fn with(mut self, name: &'static str, value: &str) -> Self {
         self.headers.push((name, value.to_owned()));
         self
     }
 }
 
-struct Server {
-    url: String,
-    heard: Arc<Mutex<Vec<Heard>>>,
+pub(crate) struct Server {
+    pub(crate) url: String,
+    pub(crate) heard: Arc<Mutex<Vec<Heard>>>,
 }
 
 impl Server {
-    fn paths(&self) -> Vec<String> {
+    pub(crate) fn paths(&self) -> Vec<String> {
         self.heard
             .lock()
             .unwrap()
@@ -60,7 +61,7 @@ impl Server {
 }
 
 /// Serves `reply` for every request, one connection each, closing it after the answer.
-async fn serve(reply: impl Fn(&Heard) -> Reply + Send + Sync + 'static) -> Server {
+pub(crate) async fn serve(reply: impl Fn(&Heard) -> Reply + Send + Sync + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let url = format!("http://{}", listener.local_addr().expect("an address"));
     let heard = Arc::new(Mutex::new(Vec::new()));
@@ -108,14 +109,14 @@ async fn serve(reply: impl Fn(&Heard) -> Reply + Send + Sync + 'static) -> Serve
     Server { url, heard }
 }
 
-fn backend(server: &Server) -> Arc<HttpBackend> {
+pub(crate) fn backend(server: &Server) -> Arc<HttpBackend> {
     Arc::new(
         HttpBackend::new(Connection::new(&server.url, "token"), Arc::new(|_| {}))
             .expect("a backend"),
     )
 }
 
-const HEALTH: &str = r#"{"api_version":1,"version":"0","commit":"x"}"#;
+pub(crate) const HEALTH: &str = r#"{"api_version":1,"version":"0","commit":"x"}"#;
 const CHANGE: &str = r#"{"epoch":"run1","seq":3,"revision":2,"now":"2026-11-13T12:00:00","hash":77,"changes":{"tasks":{"set":[["task-1",{"id":1,"title":"A"}]],"del":[]}}}"#;
 
 fn stream_reply(heard: &Heard) -> Reply {
@@ -128,7 +129,7 @@ fn stream_reply(heard: &Heard) -> Reply {
     .with("content-type", "text/event-stream")
 }
 
-async fn until<T>(mut ready: impl FnMut() -> Option<T>) -> T {
+pub(crate) async fn until<T>(mut ready: impl FnMut() -> Option<T>) -> T {
     for _ in 0..200 {
         if let Some(found) = ready() {
             return found;
@@ -223,6 +224,98 @@ async fn the_last_event_id_survives_a_suspend_and_a_resume() {
         second.headers.get("last-event-id").map(String::as_str),
         Some("run1:3")
     );
+}
+
+/// The requests for the change stream the server has heard.
+fn streams(server: &Server) -> Vec<Heard> {
+    server
+        .heard
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|heard| heard.line.contains("/events/changes"))
+        .cloned()
+        .collect()
+}
+
+/// A follower whose task panics on the first change it relays, and what it relayed after that.
+fn panicking_follower(server: &Server) -> (Follower, Arc<Mutex<Vec<BoardChange>>>) {
+    let relayed: Arc<Mutex<Vec<BoardChange>>> = Arc::default();
+    let sink = Arc::clone(&relayed);
+    let panicked = AtomicBool::new(false);
+    let follower = Follower::new(
+        backend(server),
+        Arc::new(move |change| {
+            assert!(
+                panicked.swap(true, Ordering::SeqCst),
+                "the first change panics the follower"
+            );
+            sink.lock().unwrap().push(change);
+        }),
+        tokio::runtime::Handle::current(),
+    );
+    (follower, relayed)
+}
+
+#[tokio::test]
+async fn a_follower_that_panics_is_restarted_and_catches_up() {
+    let server = serve(stream_reply).await;
+    let (follower, relayed) = panicking_follower(&server);
+
+    follower.resume();
+    // The reload that makes up for what was lost, then the changes of the new stream.
+    let relayed = until(|| {
+        let relayed = relayed.lock().unwrap();
+        (relayed.len() >= 2).then(|| relayed.clone())
+    })
+    .await;
+    follower.suspend();
+
+    assert!(relayed[0].reload);
+    assert_eq!(relayed[1].seq, Some(3));
+    assert_eq!(
+        streams(&server)[1]
+            .headers
+            .get("last-event-id")
+            .map(String::as_str),
+        Some("run1:3")
+    );
+}
+
+#[tokio::test]
+async fn a_follower_stopped_while_it_waits_to_restart_stays_stopped() {
+    let server = serve(stream_reply).await;
+    let (follower, relayed) = panicking_follower(&server);
+
+    follower.resume();
+    until(|| (!streams(&server).is_empty()).then_some(())).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    follower.suspend();
+    let heard = streams(&server).len();
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    assert!(!follower.is_following());
+    assert_eq!(streams(&server).len(), heard);
+    assert!(relayed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_follower_stopped_while_following_asks_for_the_stream_no_more() {
+    let server = serve(stream_reply).await;
+    let follower = Follower::new(
+        backend(&server),
+        Arc::new(|_| {}),
+        tokio::runtime::Handle::current(),
+    );
+
+    follower.resume();
+    until(|| (!streams(&server).is_empty()).then_some(())).await;
+    follower.suspend();
+    let heard = streams(&server).len();
+    // The stream ends at once here, so a task left running would ask again a second later.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    assert_eq!(streams(&server).len(), heard);
 }
 
 #[tokio::test]

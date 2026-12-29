@@ -19,9 +19,15 @@ fn now() -> chrono::NaiveDateTime {
 impl AgentsPort for SqliteBackend {
     async fn list_agents(&self) -> Result<AgentsOverview, WireError> {
         let mut db = self.factory.begin().await.map_err(WireError::from_error)?;
-        service::overview(&mut db, now())
+        let (overview, removed) = service::overview_after_expiry(&mut db, now())
             .await
-            .map_err(WireError::from_error)
+            .map_err(WireError::from_error)?;
+        if removed > 0 {
+            db.commit().await.map_err(WireError::from_error)?;
+            self.publisher
+                .record_write(arlesh_core::board::WriteOrigin::Agent);
+        }
+        Ok(overview)
     }
 
     async fn issue_agent_pin(&self) -> Result<IssuedPin, WireError> {

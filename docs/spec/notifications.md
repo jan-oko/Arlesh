@@ -42,6 +42,9 @@ or reopened its wait.
   undo or redo, an access or agents action of the app) and an *agent* write is one through the MCP
   (the endpoint's handler, in both modes). The change feed (`ChangeFeed`) keeps the revisions of
   the agents' latest writes.
+  On a Replica (Client mode), the user's own presses are *user* writes, and rows arriving from the
+  server keep the server's word: *user* only when its event says `user`. Anything else (`agent`,
+  `time`, no origin, a fetched snapshot) is counted so that it notifies.
 - **Origin of a publication.** The publisher gives each publication an `origin`, from the writes
   between the previous publication's revision and its own ([`ChangeOrigin::between`](../../crates/arlesh-core/src/board.rs)):
   `time` when there were none, `agent` when any of them is an agent's, else `user`. It travels in
@@ -75,7 +78,8 @@ The server **diffs the derived board** against a per-device record of what it al
 the facts and comparing are the core's pure rules (`arlesh_core::push::rules`); the server only
 sends, records and schedules.
 
-- **Facts.** An open agentic question (`question:<wait>`), an Overdue Task (`overdue:<task>`), a
+- **Facts.** Each open agentic question or review (`question:<wait>`, so a second one on a Task
+  already in Review is news of its own), an Overdue Task (`overdue:<task>`), a
   generated Task that is not done or archived (`generated:<task>`), and the lock (`capacity`).
 - **Looks.** A look runs shortly after every committed write (once the board has been quiet for a
   second), at the scope boundaries (each part of day, the 02:00 day start) and every five minutes.
@@ -143,7 +147,7 @@ with the same defaults, generated Tasks included.
   write. In Client mode the relayed events of the server's publisher are the same. No second
   derivation and no extra board load beyond the first one.
 - **Rules.** The core's `arlesh_core::push::rules`. A `BoardView` keeps the few fields the rules
-  read (Task title, generated, done; Overdue and archival; open question; capacity blocks), is
+  read (Task title, generated, done; Overdue and archival; open questions; capacity blocks), is
   built from the first board and kept true by each event's changed nodes, and reads its facts with
   the same function the server's `observe` uses. `rules::desktop::DesktopNotifier` then runs
   `plan` against the device's own told-record. The lock is read off the board: a node carrying the
@@ -164,6 +168,9 @@ with the same defaults, generated Tasks included.
   board.
 - **Words.** The phone's (`push_strings.xml`), in English, titled *Arlesh*. Delivery is Tauri's
   notification plugin, desktop builds only.
+- **Showing.** Notifications are shown on a thread of their own, one at a time and in the order
+  they were raised, never on the async runtime that follows the changes (on Linux, showing one
+  there panics the task that asked). One that cannot be shown is logged and changes nothing else.
 - **Click.** Only a notification of an agent's question reacts to a click, and only on Linux: the
   plugin reports no click on the desktop (its action callbacks are mobile only), so there the app
   speaks to the freedesktop notification service directly (`notify-rust`, which the plugin wraps).
