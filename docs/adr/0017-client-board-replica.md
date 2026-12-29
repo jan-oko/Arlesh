@@ -103,7 +103,16 @@ windows with the snapshot and each event's `source` instead
       create, a move to somewhere new, and every other value the board derives.
     - **The board**, derived on the device as before.
     - **The server's answer.** When every row the settle touched ends as the prediction had it,
-      nothing is derived again; otherwise it is.
+      nothing is derived again; otherwise it is. So that a confirmed press does end that way, what
+      the server would otherwise choose for itself travels with the write, in its seed (decision
+      9): the ids of the overlay and wait-check rows it inserts, the positions of the rows it
+      creates, and **when it was pressed**, which is what both sides stamp as done, achieved,
+      released, resolved, the verdict's time and a wait check's. No column is left out of the
+      comparison. The server takes that time only within a bound: at most 10 s old, at most 2 s
+      ahead, and in the same Arlesh Day and Part of Day as its own clock, so a caller's clock can
+      move a stamp by seconds but never the day or scope a write counts for. Otherwise it stamps
+      its own, and the board is derived twice. The time changes what is stamped only; what a
+      business rule reads as now is still each side's own clock.
 
     No stage waits for the one before. The Replica's database has one connection, so the publisher
     does not read the board on it: each turn copies the database (SQLite's serialize, 1 to 2 ms for

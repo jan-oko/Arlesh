@@ -321,9 +321,10 @@ impl TaskOperator<'_> {
     ) -> Result<(), TaskError> {
         let (wait_id, wait_key) = wait.columns();
         sqlx::query(
-            "INSERT INTO wait_checks (wait_kind, wait_id, wait_key, due_at, resolved_at)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO wait_checks (id, wait_kind, wait_id, wait_key, due_at, resolved_at)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
+        .bind(crate::nodes::new_id::new_row_id())
         .bind(wait.kind().as_str())
         .bind(wait_id)
         .bind(wait_key)

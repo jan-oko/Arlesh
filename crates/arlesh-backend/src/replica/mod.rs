@@ -17,6 +17,8 @@ mod http_source;
 #[cfg(test)]
 mod http_tests;
 pub mod mint;
+#[cfg(test)]
+mod once_tests;
 pub mod paint;
 #[cfg(test)]
 mod paint_tests;
