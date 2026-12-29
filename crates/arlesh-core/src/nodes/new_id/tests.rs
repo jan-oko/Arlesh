@@ -46,3 +46,66 @@ async fn the_current_seed_is_the_one_the_write_runs_under() {
 
     assert_eq!(seen, Some(seed));
 }
+
+fn seed_made_at(instant: chrono::DateTime<chrono::Utc>) -> RowId {
+    let milliseconds = u64::try_from(instant.timestamp_millis()).expect("after 1970");
+    uuid::Builder::from_unix_timestamp_millis(milliseconds, &[7; 10])
+        .into_uuid()
+        .hyphenated()
+}
+
+#[tokio::test]
+async fn a_write_is_stamped_with_the_moment_its_seed_was_made() {
+    let seed = new_row_id();
+    let made = seed
+        .as_uuid()
+        .get_timestamp()
+        .and_then(|stamp| {
+            let (seconds, nanos) = stamp.to_unix();
+            chrono::DateTime::from_timestamp(i64::try_from(seconds).ok()?, nanos)
+        })
+        .expect("a UUIDv7");
+    let pressed = crate::clock::wall_clock_at(made, crate::clock::time_zone());
+
+    // The reader's clock a moment on, as the server's is when it takes the write.
+    let now = pressed + chrono::TimeDelta::milliseconds(1);
+    let stamped = with_seed(seed, async { write_instant(now) }).await;
+
+    // Unless a Part of Day began in that millisecond.
+    if stamped != now {
+        assert_eq!(stamped, pressed);
+    }
+}
+
+#[tokio::test]
+async fn a_time_older_than_is_taken_on_trust_is_not_stamped() {
+    let seed = seed_made_at(chrono::Utc::now() - chrono::TimeDelta::days(3));
+    let now = crate::clock::now();
+
+    let (stamped, position) =
+        with_seed(seed, async { (write_instant(now), insertion_position()) }).await;
+
+    assert_eq!(stamped, now);
+    assert!(position >= now_milliseconds() - 60_000);
+}
+
+#[tokio::test]
+async fn rows_one_write_places_keep_their_order_and_both_runs_place_them_alike() {
+    let seed = new_row_id();
+    let run = || with_seed(seed, async { [insertion_position(), insertion_position()] });
+
+    let [first, second] = run().await;
+
+    assert_eq!(second, first + 1);
+    assert_eq!(run().await, [first, second]);
+}
+
+#[test]
+fn an_unseeded_write_is_stamped_with_the_readers_own_clock() {
+    let now = crate::clock::now();
+    assert_eq!(write_instant(now), now);
+}
+
+fn now_milliseconds() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}

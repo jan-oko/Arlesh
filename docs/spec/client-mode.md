@@ -541,7 +541,8 @@ of one connection that never closes), and every command is served from it. The s
   not-yet-derived lifecycle holds. What only the derivation says (Timing, Resolution, Overdue,
   coming back from the archive) waits for the board.
   The derived board follows, and then the server's answer, which is derived again only when a row
-  ends otherwise than the prediction had it. A press never waits for an earlier press's derive or
+  ends otherwise than the prediction had it: a press the server only confirms is derived once (see
+  *Ids and times* below). A press never waits for an earlier press's derive or
   confirmation, nor for a publisher's board read: each derive reads a copy of the Replica's
   database, taken in a few milliseconds, never the one connection writes are made on. A read a
   window asks for is made on that connection, so **no view asks for a derived read when the board
@@ -590,12 +591,21 @@ of one connection that never closes), and every command is served from it. The s
   across a disconnect: the user's ruling that there is no offline queue), reports
   `replica-dropped {reason: "unreachable"}` and leaves the board read-only; the reconnect fetches a
   snapshot, which shows whether an in-flight write landed.
-- **Ids.** A create carries the id of the row it makes (chosen on the device, a UUID v7 the server
+- **Ids and times.** A create carries the id of the row it makes (chosen on the device, a UUID v7 the server
   accepts), so the Replica and the server make the row under the same id. Rows a write makes that its
   arguments never name (a Flow's started copies, a duplicate's children, a spawned wait) get their ids
   from the write's **seed**: the app puts a fresh UUID in `X-Arlesh-Request-Id` on every write, and
   both the Replica's run and the server's run draw their ids from it, so the two agree whenever
-  both ran the same code over the same state. When they do not, a press that names such a row waits
+  both ran the same code over the same state, the overlay and wait-check rows of a status, verdict,
+  release or check among them. The seed is a UUID v7, so it also carries **when the write was
+  pressed**: both runs stamp that instant (done, achieved, released, resolved, verdict and check
+  times) and place new rows by it. The server does so only when the instant is at most 10 s old,
+  at most 2 s ahead, and in the same Arlesh Day and Part of Day as its own clock; otherwise it
+  stamps its own time. Rules that ask what is true now (which occurrence is current, what is
+  overdue) read the host's own clock as before. Some writes still differ and are derived twice:
+  block reasons, Infos, and the attachment rows written on derived nodes, whose ids and times the
+  database makes; anything an older server or app runs; and any write that fell outside the bound.
+  When the ids differ, a press that names such a row waits
   until the Replica is settled (the **provisional guard**), so it never names an id the server lacks. An undo while such a press is parked cancels that press (nothing was predicted, nothing is sent). After a local cancel the server never saw, a Redo answers nothing, and the undo status reports the unsent write as the next undo.
 - **Press on a node that is not confirmed.** See the guard above.
 - **Plan triage, parenting and take-out** are rules of the board, answered by pure Rust commands

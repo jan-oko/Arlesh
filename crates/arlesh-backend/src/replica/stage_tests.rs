@@ -25,7 +25,7 @@ use crate::{
 use arlesh_core::tasks::rules::gestures::StatusStep;
 
 /// A rig that only settles on the event for a write, holding the scripted board and one new Task.
-async fn rig_with_task() -> (Rig, Task) {
+pub(super) async fn rig_with_task() -> (Rig, Task) {
     let rig = Rig::start_patient().await;
     session(&rig.server).await;
     rig.converge().await;
@@ -42,7 +42,7 @@ async fn rig_with_task() -> (Rig, Task) {
 
 /// Waits until every counted write is published and nothing more follows. A lull alone is not
 /// enough: on a loaded machine one derive can outlast it.
-async fn quiet(rig: &Rig) {
+pub(super) async fn quiet(rig: &Rig) {
     let local = rig.local().await;
     let mut seen = publications(rig);
     loop {
@@ -58,7 +58,7 @@ async fn quiet(rig: &Rig) {
     }
 }
 
-fn publications(rig: &Rig) -> usize {
+pub(super) fn publications(rig: &Rig) -> usize {
     rig.published.lock().expect("lock").len()
 }
 
@@ -67,7 +67,7 @@ fn items(rig: &Rig) -> Vec<ItemPaint> {
 }
 
 /// Presses the status key, answering within `limit`.
-async fn step(rig: &Rig, id: &NodeId) {
+pub(super) async fn step(rig: &Rig, id: &NodeId) {
     tokio::time::timeout(
         Duration::from_secs(3),
         rig.replica
@@ -351,7 +351,7 @@ async fn a_task_with_a_wait_beneath_is_painted() {
 
 /// A rig holding a daily Habit with one Commitment item and one Task item, and the ids of today's
 /// occurrences of the two.
-async fn rig_with_habit() -> (Rig, NodeId, NodeId) {
+pub(super) async fn rig_with_habit() -> (Rig, NodeId, NodeId) {
     let (rig, _) = rig_with_task().await;
     let project = first_project(&rig).await;
     let flow = rig
@@ -414,13 +414,13 @@ async fn rig_with_habit() -> (Rig, NodeId, NodeId) {
     (rig, commitment, task)
 }
 
-async fn board(rig: &Rig) -> std::sync::Arc<Publication> {
+pub(super) async fn board(rig: &Rig) -> std::sync::Arc<Publication> {
     let publication = rig.local().await.publisher().latest();
     publication.expect("a published board")
 }
 
 /// The fields the board serves for the Commitment or Task `id`.
-async fn served(rig: &Rig, id: &NodeId) -> Value {
+pub(super) async fn served(rig: &Rig, id: &NodeId) -> Value {
     let load = &board(rig).await.load;
     let commitment = load.commitments.iter().find(|node| &node.id == id);
     let task = load.tasks.iter().find(|node| &node.id == id);
@@ -456,7 +456,7 @@ async fn painted_as_served(
     node.fields
 }
 
-async fn cycle(rig: &Rig, id: &NodeId) {
+pub(super) async fn cycle(rig: &Rig, id: &NodeId) {
     rig.replica
         .press_commitment_verdict(id.clone(), VerdictPress::Cycle)
         .await
