@@ -362,3 +362,23 @@ fn a_click_on_the_body_opens_the_item_and_presses_nothing() {
 
     assert_eq!(effects, [Effect::Open(Open::Item("task-1".into()))]);
 }
+
+#[test]
+fn a_redrawn_review_asks_for_the_note_anew_rather_than_resending_the_old_one() {
+    let mut desk = showing(review(), PLASMA);
+    let now = Instant::now();
+    let (entry, _) = work(&desk.replied(7, "first note", now));
+    let changed = Answer::Answered(ActOutcome::Changed {
+        title: None,
+        offer: arlesh_core::push::model::Offer {
+            actions: vec![Action::Approve, Action::RequestChanges],
+            basis: None,
+        },
+    });
+
+    let effects = desk.answered(entry, &changed, SETTING, now);
+
+    let content = shows(&effects).2;
+    assert_eq!(keys(content), ["default", "arlesh-approve", "inline-reply"]);
+    assert!(content.body.contains("You wrote: first note"));
+}

@@ -127,6 +127,8 @@ struct Entry {
     /// The service's id, once it has one.
     id: Option<u32>,
     drawn: Vec<Button>,
+    /// The one of them labelled *Try again*.
+    retry: Option<Button>,
     /// A typed text nothing has taken yet.
     typed: Option<String>,
     /// The button a press is under way for.
@@ -175,6 +177,11 @@ fn escaped(text: &str) -> String {
 }
 
 impl Entry {
+    /// Whether pressing `button` asks for a text: only *Try again* sends the one already typed.
+    fn asks_text(&self, button: Button, retry: Option<Button>) -> bool {
+        button.needs_text() && !(retry == Some(button) && self.typed.is_some())
+    }
+
     /// What to show of this entry as `look` has it.
     fn content(&self, look: &Look) -> Content {
         let event = &self.card.event;
@@ -224,8 +231,7 @@ impl Entry {
         let mut hint = None;
         for button in &look.buttons {
             let retry = look.retry == Some(*button);
-            // *Try again* on a kept text sends that text: it asks for none.
-            let asks_text = button.needs_text() && self.typed.is_none();
+            let asks_text = self.asks_text(*button, look.retry);
             let name = match button {
                 Button::Undo => "Undo",
                 Button::Press(action) => label(*action, self.card.event.content.merges),
@@ -249,6 +255,7 @@ impl Entry {
     /// Draws `look`, in place of what is shown.
     fn draw(&mut self, look: &Look, now: Instant) -> Effect {
         self.drawn.clone_from(&look.buttons);
+        self.retry = look.retry;
         self.goes_at = look.goes_after.map(|after| now + after);
         Effect::Notify {
             entry: self.number,
@@ -330,6 +337,7 @@ impl Desk {
             capabilities,
             id: replaced,
             drawn: Vec::new(),
+            retry: None,
             typed: None,
             pressed: None,
             goes_at: None,
@@ -371,7 +379,7 @@ impl Desk {
         if entry.pressed.is_some() {
             return Vec::new();
         }
-        if button.needs_text() && entry.typed.is_none() {
+        if entry.asks_text(button, entry.retry) {
             return vec![Effect::Open(entry.open())];
         }
         entry.press(button, now)
