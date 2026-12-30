@@ -100,7 +100,8 @@ sends, records and schedules.
 Each device registers its FCM token under its own client, the name its pairing token carries:
 
 - `PUT /devices/current/push` `{fcm_token, supports?}` registers or replaces; `{"new": bool}`.
-  `supports` lists what the installed app understands: `actions`, `commitment_due`. It
+  `supports` lists what the installed app understands: `actions`, `commitment_due`,
+  `task_progress`, `task_restore`. It
   is stored as this device's reserved `push_sent` row `supports` and replaced on every
   registration; left out, it is empty.
 - `DELETE /devices/current/push` unregisters.
@@ -413,7 +414,9 @@ mirrored, not news.
   a notification, gets one.
 - **Swiped away** while still in progress, it stays away until the Task is next set to In Progress
   (the user's ruling), the two cases above aside. The server records that the phone has it (`progress:<task>` in
-  `push_sent`), so an edit, a reconnect or a restart sends nothing again.
+  `push_sent`), so an edit, a reconnect or a restart of the server sends nothing again. The phone
+  records the swipe, so nothing below brings it back.
+- **Put back** when the phone lost it some other way ([Lost notifications](#lost-notifications)).
 - **Withdrawn** when the Task leaves In Progress or Doing by any means (Done, Started, To Do, an
   agent's write, undo, archiving, deletion): the server sends a silent message and forgets the
   record once FCM has taken it. A failed send is tried at the next look. The phone leaves a
@@ -428,9 +431,29 @@ mirrored, not news.
   are what is going on now.
 - **Gate.** Sent only to a phone that supports `task_progress`.
 
-Lost cases: a restart of the phone, an app update or a force stop takes every notification down, and
-these are not put back until the Task is next set to In Progress. A withdrawal FCM drops leaves a
-notification whose buttons answer `already`, `gone` or `changed`.
+A withdrawal FCM drops leaves a notification whose buttons answer `already`, `gone` or `changed`.
+
+### Lost notifications
+
+A restart of the phone, an app update or a force stop takes notifications down, and a message sent
+to a stopped app is never delivered. The server does not know, so the phone asks
+([ADR 0022](../adr/0022-notification-action-buttons.md), decision 10).
+
+- **When.** After the phone starts, after the app is updated, and each time the app starts, which is
+  the only sign after a force stop. After a restart Android says so only once the phone has been
+  unlocked, so they come back then.
+- **What it says.** `POST /push/restore` `{kept}`: the Tasks in progress whose notification is
+  showing, and those the user swiped away. The phone stores only the swiped ones' tags.
+- **What the server does.** It forgets this device's record of each Task **still in progress** that
+  is not in `kept`, and looks again, so the usual message is sent, as the board is now. A Task that
+  left progress is never sent again, and keeps its record until it is withdrawn.
+- **No network, or no server.** The phone asks once it has a network, and again, waiting longer each
+  time, until the server answers. Nothing is drawn meanwhile: nothing is drawn from an old copy.
+- **Signed out**, or a server without the route: it does not ask again until the next of *When*.
+- **Gate.** Only for a phone that registered with `task_restore`. What the server had sent it
+  before that registration is never put back, since the app of that time recorded no swipes: at the
+  update that brings this, a Task already in progress has its notification again once it is next set
+  to In Progress.
 
 ## On the desktop
 

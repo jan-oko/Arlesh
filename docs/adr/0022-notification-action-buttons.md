@@ -151,6 +151,36 @@ unlocking.
 
 `push_sent` already holds a key and a free text value per device.
 
+### 10. A notification the phone lost is asked for again, not redrawn from a copy
+
+Task `a6bc`. The server records `progress:<task>` once FCM has the message and never sends it again
+by itself. Android takes notifications down on a restart and a force stop (and an update stops the
+app), and delivers nothing to a stopped app. So an ongoing notification was gone for good.
+Behaviour: [Notifications § Lost notifications](../spec/notifications.md#lost-notifications).
+
+The phone posts `kept` (showing, or swiped away) to `POST /push/restore`; the server forgets the
+record of every other Task still in progress and looks, and the ordinary path sends it.
+
+- **The server is the only source of what is drawn.** Title, buttons and basis are the board's now,
+  through `plan_all`, the dressing and the withdrawal ordering that exist. A Task that left progress
+  cannot come back, with no rule on the phone.
+- **The phone remembers swipes, not what it shows.** Android tells a swipe (`deleteIntent`) and not
+  a clearing by the system, and what is showing can be read. A record of what was shown would miss
+  a message sent while the app was stopped, which the server counts as delivered.
+- **An old record is not trusted.** An app from before this heard no swipes, so when a device first
+  says `task_restore` the server marks its `progress:` records `unheard` and never restores those.
+  Sending them would bring back what was swiped away, against the user's ruling. No migration: the
+  value is the free text `push_sent` has.
+- **Only what holds is forgotten**, so a record the look still has to withdraw stays.
+
+Rejected: **redrawing from a copy on the phone, then checking with the server.** It shows at once
+and offline, but it shows titles and buttons of a state that may be gone, needs the same request to
+check, and keeps Task titles in another file. Rejected: **forgetting every record on registration.**
+Registration runs only when the page does, not after a restart, and it cannot tell a swipe.
+
+The cost: nothing shows until the server is reachable. A swiped Task that left progress and was set
+again while the app was stopped stays away, both messages being lost.
+
 ## Rejected
 
 - **Kotlin calling HTTP.** Refused in a release build for a plain-HTTP server, unless cleartext is
