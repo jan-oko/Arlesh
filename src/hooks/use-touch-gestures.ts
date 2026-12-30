@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
-  DOUBLE_TAP_MS, LONG_PRESS_MS, SWIPE_MIN_PX, classifyRelease, isHeldFlickUp, isSecondTap, isStill, isTwoFingerSwipeUp,
+  DOUBLE_TAP_MS, LONG_PRESS_MS, MENU_HOLD_MS, SWIPE_MIN_PX, classifyRelease, isHeldFlickUp, isSecondTap, isStill, isTwoFingerSwipeUp,
   type TouchSample, type TwoFingers,
 } from "@/utils/touch/gestures";
 import { prefersReducedMotion } from "@/utils/prefers-reduced-motion";
@@ -11,9 +11,10 @@ export interface TouchGestureHandlers {
   onTap: (id: string | null) => void;
   onDoubleTap: (id: string | null) => void;
   /**
-   * A finger held still on a node and lifted: the node is selected. Its quick action menu is the
-   * node's own `contextmenu`, which the webview raises while the finger is still down; it is kept
-   * from the node until the lift, since the hold may yet become a flick.
+   * A finger held still on a node: the node is selected and its quick action menu opens, at the
+   * lift or, still down, `MENU_HOLD_MS` after it landed. The menu is the node's own `contextmenu`:
+   * the webview's, raised while the finger is down, is kept from the node until then, since the
+   * hold may yet become a flick. A node that takes none is only selected, at the lift.
    */
   onLongPress: (id: string) => void;
   /**
@@ -87,20 +88,23 @@ interface Press {
   movedAt: number | null;
   /** The highest the finger has been since. */
   highestY: number;
-  /** The quick action menu the webview asked for during this touch, waiting for the lift. */
+  /** The quick action menu the webview asked for during this touch, held back for now. */
   menu: AskedMenu | null;
+  /** Whether the menu has opened with the finger still down: the rest of the touch does nothing. */
+  menuShown: boolean;
 }
 
-/** A `contextmenu` held back: where it was asked for, and on what. */
+/** Where a `contextmenu` is wanted, and on what. */
 interface AskedMenu {
   target: EventTarget;
   x: number;
   y: number;
 }
 
-/** Raises the held-back `contextmenu` again, for the node's own handler to answer. */
-function raiseMenu({ target, x, y }: AskedMenu): void {
-  target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
+/** Raises a `contextmenu` for the node's own handler to answer; returns whether one took it. */
+function raiseContextMenu({ target, x, y }: AskedMenu): boolean {
+  const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 });
+  return !target.dispatchEvent(event);
 }
 
 /** A touch with two or more fingers in progress: a pinch, a two-finger swipe or a multi-finger tap. */
@@ -160,12 +164,29 @@ export function useTouchGestures(
     let tapTimer: ReturnType<typeof setTimeout> | null = null;
     let lastTap: (TouchSample & { id: string | null }) | null = null;
     let lastTouchAt = -Infinity;
+    /** Set while our own `contextmenu` is on its way to the node, so it is not held back again. */
+    let raising = false;
     let flyTimer: ReturnType<typeof setTimeout> | null = null;
     let returnTimer: ReturnType<typeof setTimeout> | null = null;
 
     function clearHold() {
       if (holdTimer !== null) clearTimeout(holdTimer);
       holdTimer = null;
+    }
+
+    /** Opens the node's menu where the webview asked for it, or else under the finger. */
+    function openMenu(current: Press): boolean {
+      raising = true;
+      const taken = raiseContextMenu(current.menu ?? { target: current.target, x: current.last.x, y: current.last.y });
+      raising = false;
+      return taken;
+    }
+
+    /** The finger has held still long enough for the menu, without waiting for the lift. */
+    function onMenuDue() {
+      if (press === null || press.id === null || !openMenu(press)) return;
+      press.menuShown = true;
+      latest.current.onLongPress(press.id);
     }
 
     function slide(element: HTMLElement | null, dx: number, leaves: boolean) {
@@ -303,7 +324,7 @@ export function useTouchGestures(
         element: nodeElement instanceof HTMLElement ? nodeElement : null,
         target,
         held: false, dragging: false, leaves: false, axis: null,
-        movedAt: null, highestY: start.y, menu: null,
+        movedAt: null, highestY: start.y, menu: null, menuShown: false,
       };
       clearHold();
       if (id === null) return;
@@ -311,8 +332,10 @@ export function useTouchGestures(
         if (press === null) return;
         press.held = true;
         latest.current.follow?.hold(id);
-        // The hold's only feedback while the finger is still down; what it opens waits for the lift.
+        // The hold's only feedback for now: the finger may yet flick.
         if (typeof navigator.vibrate === "function") navigator.vibrate(10);
+        // The same handle, so whatever ends the hold ends the wait for the menu too.
+        if (latest.current.follow === undefined) holdTimer = setTimeout(onMenuDue, MENU_HOLD_MS - LONG_PRESS_MS);
       }, LONG_PRESS_MS);
     }
 
@@ -353,11 +376,14 @@ export function useTouchGestures(
 
     /** The lift of a held node that was not dragged: the hold itself, a flick up, or nothing. */
     function releaseHeld(current: Press, id: string, end: TouchSample) {
+      // The menu is open: the lift, wherever it is, asks for nothing more.
+      if (current.menuShown) return;
       const on = latest.current;
       const stayed = current.movedAt === null && isStill(current.start, end);
       // A followed row does not move under a hold: however it is lifted, it was held.
       if (on.follow !== undefined || stayed) {
-        if (current.menu !== null) raiseMenu(current.menu);
+        // A followed row's `contextmenu` was never held back: it has had the webview's already.
+        if (on.follow === undefined) openMenu(current);
         on.onLongPress(id);
         return;
       }
@@ -437,10 +463,12 @@ export function useTouchGestures(
     }
 
     // A long-press makes the webview raise its own context menu; a touch's gestures are ours. On a
-    // node it is held back from the node until the lift, so a hold that becomes a flick or a drag
-    // opens no menu. A followed row has none to hold back.
+    // node it is held back from the node until the lift or `onMenuDue`, so a hold that becomes a
+    // flick or a drag in time opens no menu; once the menu is open it is swallowed. A followed row
+    // has none to hold back.
     function onContextMenu(event: Event) {
-      if (event.timeStamp - lastTouchAt >= 2000) return;
+      if (raising) return;
+      if (press?.menuShown !== true && event.timeStamp - lastTouchAt >= 2000) return;
       event.preventDefault();
       if (press === null || press.id === null || latest.current.follow !== undefined) return;
       if (!(event instanceof MouseEvent) || event.target === null) return;

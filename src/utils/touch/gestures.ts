@@ -15,6 +15,8 @@ export interface TouchSample {
 export const TAP_SLOP_PX = 10;
 /** How long a finger must hold still for a long-press. */
 export const LONG_PRESS_MS = 500;
+/** A finger that has held still this long, from going down, gets its quick action menu without lifting. */
+export const MENU_HOLD_MS = 1000;
 /** The window for the second tap of a double-tap. */
 export const DOUBLE_TAP_MS = 300;
 /** A flick up, after a hold, is quick: any slower, from the first move, and it is nothing. */

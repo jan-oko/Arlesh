@@ -443,7 +443,10 @@ Whenever a touchscreen is present, at any width.
   round 5): full screen hides the action bar's Edit, and one consistent menu is simpler than one
   that changes with the mode. Edit selects the node and runs the editor binding. The List's row menu
   now opens on every row (it used to open only where the archive applied).
-- **Long-press a node, then flick up** without lifting: its editor opens (user, 2026-12-29: a plain
+  It opens when the finger lifts, or **by itself once the finger has held still for a second** (user,
+  2026-12-30: "don't wait for the finger lift").
+- **Long-press a node, then flick up** without lifting, before the menu has opened (within a second
+  of touching down): its editor opens (user, 2026-12-29: a plain
   flick up disrupted scrolling). A flick up **without a hold** does nothing on a node, at any speed:
   the move is the browser's scroll. After a hold, any other move (sideways, down, slow, long, or up
   and back) opens nothing, and the surface does not scroll. Not in the **Mindmap** or the **Plan
@@ -485,14 +488,19 @@ button, a tag pill, a collapse dot), is left to that control.
 
 *Decided in implementation, where the grill was silent:*
 
-- **A long-press selects the node when the finger lifts**, with a short vibration at the moment the
-  hold registers; the quick action menu is the webview's own `contextmenu` for that hold, handled
-  by the node. (An earlier build also opened the palette on lift, so one hold opened two things.)
-  The webview raises that event while the finger is still down, so `useTouchGestures` holds it back
-  and raises it again **at the lift**, only for a finger that did not move: a hold that becomes a
-  flick or a drag opens no menu. A webview whose own long-press is shorter than 500 ms still opens
-  the menu on a lift before 500 ms. Holding then moving is what lets the Mindmap's hold-and-drag and
-  the flick up start from the same hold.
+- **A long-press selects the node and opens its menu at the lift, or 1000 ms after the finger went
+  down** (`MENU_HOLD_MS`), whichever comes first, with a short vibration when the hold registers at
+  500 ms. (An earlier build also opened the palette on lift, so one hold opened two things.) The
+  menu is the node's own `contextmenu`. The webview raises that event while the finger is still
+  down, so `useTouchGestures` holds it back and raises it itself, once, when the menu is due: where
+  the webview asked, or under the finger if it has not asked (and then its late asking is
+  swallowed). A finger that has left the tap slop by then gets no menu: a flick under way wins, and
+  a hold that becomes a flick or a drag opens none. Once the menu is open with the finger down, the
+  lift does nothing and a move opens no editor and scrolls nothing. A webview whose own long-press
+  is shorter than 500 ms still opens the menu on a lift before 500 ms. Where holding and moving
+  drags (the Mindmap), a move after the menu has opened still drags the node, and the menu stays
+  open. A node with no menu (a Plan card) is only selected, at the lift. The node search's rows
+  wait for no timer: theirs is the webview's `contextmenu` as it comes.
 - **The flick up is timed from the first move**, not from the finger going down: at most 250 ms,
   30 to 160 px, mostly upward. Every move of a held node is cancelled, so the surface does not
   scroll under it; a move that began without a hold is never cancelled.
@@ -584,8 +592,8 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Tap | Selects the node; tapping the selected node again deselects it |
 | Everywhere | Tap a status icon | Selects the node and steps its status, as Enter does |
 | Everywhere | Double-tap | Goes into the node (the Mindmap enters a leaf too; elsewhere a node with nothing beneath it opens its editor); what that means is each view's, below |
-| Everywhere | Long-press | Opens the node's quick action menu |
-| Everywhere | Long-press, then flick up | Opens the node's editor, except in the Mindmap and the Plan View, where holding and moving drags |
+| Everywhere | Long-press | Opens the node's quick action menu, when the finger lifts or by itself after a second |
+| Everywhere | Long-press, then flick up | Opens the node's editor if flicked before the menu shows, except in the Mindmap and the Plan View, where holding and moving drags |
 | Everywhere | Swipe right | Advances the status: a Task's, a Commitment's verdict, a wait's release |
 | Everywhere | Swipe left | Sets Started |
 | Everywhere | Two-finger swipe | Left shows the next preset, right the previous |

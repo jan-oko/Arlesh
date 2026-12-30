@@ -24,7 +24,14 @@ function Surface({ on, onQuickMenu }: { on: TouchGestureHandlers; onQuickMenu: (
   useTouchGestures(ref, on, { idAttribute: "data-row-id", enabled: true });
   return (
     <div ref={ref}>
-      <div data-row-id="task-1" data-testid="row" onContextMenu={(e) => onQuickMenu(e.clientX, e.clientY)} />
+      <div
+        data-row-id="task-1"
+        data-testid="row"
+        // As the real rows and nodes do: taking the event is what says a menu was opened.
+        onContextMenu={(e) => { e.preventDefault(); onQuickMenu(e.clientX, e.clientY); }}
+      />
+      {/* A node with no quick action menu, as a Plan card is. */}
+      <div data-row-id="card-1" data-testid="card" />
     </div>
   );
 }
@@ -37,6 +44,8 @@ function mount(on: TouchGestureHandlers = handlers()) {
   return {
     on,
     menu,
+    view,
+    row,
     down: () => fireEvent.touchStart(row, { touches: [at(300)] }),
     /** Returns whether the browser was left free to scroll. */
     move: (y: number, x?: number) => fireEvent.touchMove(row, { touches: [at(y, x)] }),
@@ -211,5 +220,153 @@ describe("followed rows (the node search)", () => {
     finger.move(300, 140);
     finger.up(300, 140);
     expect(finger.on.onLongPress).toHaveBeenCalledWith("task-1");
+  });
+});
+
+describe("a finger that holds still", () => {
+  it("opens the quick action menu by itself after a second, without the lift", () => {
+    const finger = mount();
+    finger.down();
+    wait(999);
+    expect(finger.menu).not.toHaveBeenCalled();
+    wait(1);
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+    expect(finger.menu).toHaveBeenCalledWith(100, 300);
+    expect(finger.on.onLongPress).toHaveBeenCalledWith("task-1");
+  });
+
+  it.each([
+    ["before the menu is due", 450, 1500],
+    ["after the menu is due", 1100, 400],
+  ])("opens it once when the browser asks %s", (_name, asked, later) => {
+    const finger = mount();
+    finger.down();
+    wait(asked);
+    finger.browserLongPress();
+    wait(later);
+    finger.up(300);
+    wait(1000);
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+    expect(finger.on.onLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("swallows a browser asking long after the touch began", () => {
+    const finger = mount();
+    finger.down();
+    wait(2600);
+    finger.browserLongPress();
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the menu at an earlier lift, even where the browser never asked", () => {
+    const finger = mount();
+    finger.down();
+    wait(700);
+    finger.up(300);
+    wait(1000);
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+    expect(finger.on.onLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing more at the lift once the menu is open", () => {
+    const finger = mount();
+    finger.down();
+    wait(1200);
+    // A cancelled touchend: the browser makes no click of it.
+    expect(finger.up(300)).toBe(false);
+    wait(1000);
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+    expect(finger.on.onLongPress).toHaveBeenCalledTimes(1);
+    expect(finger.on.onTap).not.toHaveBeenCalled();
+    expect(finger.on.onDoubleTap).not.toHaveBeenCalled();
+  });
+
+  it("opens no editor and scrolls nothing when it moves after the menu opened", () => {
+    const finger = mount();
+    finger.down();
+    wait(1100);
+    expect(finger.move(270)).toBe(false);
+    wait(50);
+    expect(finger.move(220)).toBe(false);
+    finger.up(220);
+    expect(finger.on.onFlickUp).not.toHaveBeenCalled();
+    expect(finger.on.onSwipe).not.toHaveBeenCalled();
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a flick already under way win", () => {
+    const finger = mount();
+    finger.down();
+    wait(900);
+    finger.move(270);
+    wait(150);
+    finger.move(220);
+    finger.up(220);
+    wait(1000);
+    expect(finger.on.onFlickUp).toHaveBeenCalledTimes(1);
+    expect(finger.menu).not.toHaveBeenCalled();
+  });
+
+  it("opens no menu once it has left the tap slop, even if it comes back", () => {
+    const finger = mount();
+    finger.down();
+    wait(600);
+    finger.move(250);
+    finger.move(300);
+    wait(2000);
+    finger.up(300);
+    expect(finger.menu).not.toHaveBeenCalled();
+    expect(finger.on.onLongPress).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the touch is cancelled", (finger: ReturnType<typeof mount>) => { finger.cancel(); }],
+    ["a second finger lands", (finger: ReturnType<typeof mount>) => {
+      fireEvent.touchStart(finger.row, {
+        touches: [{ target: finger.row, clientX: 100, clientY: 300 }, { target: finger.row, clientX: 200, clientY: 300 }],
+      });
+    }],
+    ["the view goes away", (finger: ReturnType<typeof mount>) => { finger.view.unmount(); }],
+  ])("opens no menu after %s", (_name, interrupt) => {
+    const finger = mount();
+    finger.down();
+    wait(700);
+    interrupt(finger);
+    wait(2000);
+    expect(finger.menu).not.toHaveBeenCalled();
+    expect(finger.on.onLongPress).not.toHaveBeenCalled();
+  });
+
+  it("is left to the lift on a node with no menu", () => {
+    const finger = mount();
+    const card = finger.view.getByTestId("card");
+    const touch = { target: card, clientX: 100, clientY: 300 };
+    fireEvent.touchStart(card, { touches: [touch] });
+    wait(1500);
+    expect(finger.on.onLongPress).not.toHaveBeenCalled();
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [touch] });
+    expect(finger.on.onLongPress).toHaveBeenCalledTimes(1);
+    expect(finger.on.onLongPress).toHaveBeenCalledWith("card-1");
+  });
+
+  it("still drags where holding and moving drags, the menu staying as it is", () => {
+    const holdDrag = drag();
+    const finger = mount(handlers({ holdDrag }));
+    finger.down();
+    wait(1500);
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+    expect(finger.move(240)).toBe(false);
+    finger.up(240);
+    expect(holdDrag.start).toHaveBeenCalledWith("task-1", 100, 300);
+    expect(holdDrag.end).toHaveBeenCalledWith(100, 240);
+    expect(finger.menu).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens no menu on a followed row, which has none to wait for", () => {
+    const finger = mount(handlers({ follow: { slide: vi.fn(), hold: vi.fn() } }));
+    finger.down();
+    wait(2000);
+    expect(finger.menu).not.toHaveBeenCalled();
+    expect(finger.on.onLongPress).not.toHaveBeenCalled();
   });
 });
