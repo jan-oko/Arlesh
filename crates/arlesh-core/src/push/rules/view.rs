@@ -66,10 +66,13 @@ impl From<&Task> for TaskRow {
         Self {
             title: task.title.clone(),
             generated: matches!(task.origin, Origin::Habit(_) | Origin::Check(_)),
-            underway: matches!(
-                task.status,
-                Status::Ordinary(TaskStatus::InProgress) | Status::Agentic(AgenticStatus::Doing)
-            ),
+            // A Compound Task's status is its sub-items', not one set on it.
+            underway: !task.compound
+                && matches!(
+                    task.status,
+                    Status::Ordinary(TaskStatus::InProgress)
+                        | Status::Agentic(AgenticStatus::Doing)
+                ),
             done: matches!(
                 task.status,
                 Status::Ordinary(TaskStatus::Done) | Status::Agentic(AgenticStatus::Done)
@@ -103,6 +106,8 @@ pub struct BoardView {
     lifecycles: HashMap<String, LifecycleRow>,
     questions: HashMap<String, Vec<String>>,
     capacity_blocked: HashSet<String>,
+    /// The Tasks that read In Progress only from their sub-items.
+    derived_underway: HashSet<String>,
     commitments: HashMap<String, Commitment>,
     commitment_lifecycles: HashMap<String, ItemLifecycle>,
     inherited: HashMap<String, TimeScope>,
@@ -208,6 +213,7 @@ impl BoardView {
             }
             "facts" => {
                 self.inherited.remove(key);
+                self.derived_underway.remove(key);
                 self.questions.remove(key).is_some()
             }
             "block_reasons" => self.capacity_blocked.remove(key),
@@ -259,6 +265,11 @@ impl BoardView {
     /// Holds what the rules read of `key`'s facts: the window it inherits, and the open questions
     /// under it.
     fn hold_facts(&mut self, key: &str, facts: &NodeFacts) {
+        if facts.derived_in_progress {
+            self.derived_underway.insert(key.to_owned());
+        } else {
+            self.derived_underway.remove(key);
+        }
         match &facts.inherited_time_scope {
             Some(window) => self.inherited.insert(key.to_owned(), window.clone()),
             None => self.inherited.remove(key),
@@ -274,7 +285,7 @@ impl BoardView {
                 let archived = self.lifecycles.get(key).is_some_and(|row| row.archived);
                 let progressed = if task.done || archived {
                     Progressed::Over
-                } else if task.underway {
+                } else if task.underway && !self.derived_underway.contains(key) {
                     Progressed::Underway
                 } else {
                     Progressed::Waiting

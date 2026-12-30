@@ -636,7 +636,7 @@ says so and keeps what was typed. A review reopened, or a new one, notifies as b
 
 The same goes for a Task's *Overdue* and *new* notifications (the user's ruling, 2026-12-31) once
 the Task is set **In Progress** (an agentic one **Doing**) or **Done** anywhere but in that
-notification, or is skipped, archived or deleted. Started, On Agent and Review leave it. It is not
+notification, or is skipped, archived or deleted. Started, On Agent and Review leave it, and so does a Task that reads In Progress only from its sub-items. It is not
 told again for the same reason: a Task In Progress may still be Overdue, and pausing it, or undoing
 the change, announces nothing. Commitments and the capacity lock are left as they are.
 

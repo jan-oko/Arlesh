@@ -643,3 +643,18 @@ fn starting_a_task_leaves_its_news_up() {
 
     assert!(notifier.take_withdrawn().is_empty());
 }
+
+#[test]
+fn a_task_in_progress_only_from_its_sub_items_keeps_its_news_up() {
+    let before = overdue_at(TaskStatus::Todo);
+    let mut compound = overdue_at(TaskStatus::InProgress);
+    compound.tasks[1].compound = true;
+    let mut notifier = started(&before);
+
+    notifier.follow(
+        &event(2, &changes(&before, &compound)),
+        &Switches::default(),
+    );
+
+    assert!(notifier.take_withdrawn().is_empty());
+}

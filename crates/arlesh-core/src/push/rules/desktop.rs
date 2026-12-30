@@ -206,14 +206,18 @@ impl DesktopNotifier {
         self.progressed = now;
     }
 
-    /// Whether `key` records the news of a Task that has moved on: the record is kept, so undoing
-    /// the change tells nothing again.
+    /// Whether `key` records the news of a Task that is closed or gone: the record is kept, so
+    /// undoing that tells nothing again. One merely begun keeps its record while its fact holds, so
+    /// that a window that lapses and comes round again is news.
     fn moved_on(&self, key: &str) -> bool {
         let id = key
             .strip_prefix("overdue:")
             .or_else(|| key.strip_prefix("generated:"));
         id.is_some_and(|id| {
-            self.progressed.get(&format!("task-{id}")) != Some(&Progressed::Waiting)
+            matches!(
+                self.progressed.get(&format!("task-{id}")),
+                None | Some(Progressed::Over)
+            )
         })
     }
 
