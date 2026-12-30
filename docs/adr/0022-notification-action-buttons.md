@@ -169,6 +169,12 @@ Task `c13`. The buttons, the basis and the write are the ones above; only delive
   its backend serves and the hand locks read off the agents listing. No new endpoint.
 - **Commitments.** The `BoardView` keeps what `commitments::waiting` reads, and the app looks once
   a minute.
+- **Missed while closed.** The app keeps what it asked about and when what waits last changed, and
+  once per start compares that with a board it may act on: its own database's, or in Client mode
+  the server's `GET /board/current`, never the Replica's cached one. The server's Commitments
+  replace those held, and change events go on applying on top. Rejected: a heartbeat of when the
+  app last ran (a write a minute for what the changes already say); waiting for the Replica to
+  report itself synced (its publisher may still hold the cached board for a moment after).
 
 Rejected: a thread per notification waiting for its press (leaks one for each that is never
 pressed); asking the server to dress the desktop's notifications (a new endpoint for what the app

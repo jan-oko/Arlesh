@@ -5,7 +5,10 @@
 
 use std::time::{Duration, Instant};
 
-use arlesh_core::push::model::{ActRequest, Action, Channel, PushEvent};
+use arlesh_core::push::{
+    model::{ActRequest, Action, Channel, PushEvent},
+    rules::commitments::MISSED_KEY,
+};
 
 use super::{
     look::{self, Button, Card, Look, Setting},
@@ -223,7 +226,9 @@ impl Entry {
     /// The actions of `look`. Any notification with buttons carries **Open** first: without a
     /// default action some services run the first button on a click on the body.
     fn actions(&self, look: &Look) -> (Vec<(String, String)>, Option<&'static str>) {
-        let asks = self.card.event.channel == Channel::AgentQuestion;
+        // A question, and the count of missed Commitments, open something with no button at all.
+        let asks =
+            self.card.event.channel == Channel::AgentQuestion || self.card.event.key == MISSED_KEY;
         if !self.capabilities.actions || (look.buttons.is_empty() && !asks) {
             return (Vec::new(), None);
         }

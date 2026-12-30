@@ -2,6 +2,7 @@
   phone's buttons: Done, Start and Skip on tasks, Approve and Request changes on reviews, Reply on
   questions and Unlock on the capacity lock, each with its result shown in the notification and an
   Undo. A Commitment whose window ends with no verdict now asks on the desktop too, with Kept,
-  Broken and Ask later, and has its own switch. Settings → Notifications sets how long a result
+  Broken and Ask later, and has its own switch; one whose window ended while Arlesh was closed is
+  asked about when it starts. Settings → Notifications sets how long a result
   stays. Where the notification service has no text field for a reply, Reply and Request changes
   open the app at that question.

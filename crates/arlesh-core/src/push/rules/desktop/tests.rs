@@ -57,6 +57,13 @@ fn started(board: &MindmapLoad) -> DesktopNotifier {
         .unwrap();
     assert!(shown.is_empty(), "the first board is already told");
     notifier
+        .catch_up(
+            &serde_json::to_value(board).unwrap(),
+            &Switches::default(),
+            noon(),
+        )
+        .unwrap();
+    notifier
 }
 
 fn event<'a>(seq: u64, changes: &'a Value) -> Change<'a> {
@@ -293,6 +300,13 @@ fn started_at(board: &MindmapLoad, when: &str) -> DesktopNotifier {
         .unwrap();
     assert!(shown.is_empty());
     notifier
+        .catch_up(
+            &serde_json::to_value(board).unwrap(),
+            &Switches::default(),
+            at(when),
+        )
+        .unwrap();
+    notifier
 }
 
 #[test]
@@ -355,7 +369,10 @@ fn ask_later_asks_again_an_hour_on_unless_it_is_undone() {
         keys(notifier.tick(&switches, at("2026-12-30T13:00:00"))),
         [asked_about()]
     );
-    assert!(notifier.put_offs().is_empty(), "told, so nothing is owed");
+    assert!(
+        notifier.memory().reminders.is_empty(),
+        "told, so nothing is owed"
+    );
 
     notifier.put_off(&key, at("2026-12-30T13:00:00")).unwrap();
     assert_eq!(notifier.cancel_put_off(&key), UndoOutcome::Undone);
@@ -363,27 +380,6 @@ fn ask_later_asks_again_an_hour_on_unless_it_is_undone() {
     assert!(notifier
         .tick(&switches, at("2026-12-30T15:00:00"))
         .is_empty());
-}
-
-#[test]
-fn a_reminder_owed_survives_a_restart() {
-    let mut first = started_at(&committed(), "2026-12-30T12:00:00");
-    first
-        .put_off(&asked_about(), at("2026-12-30T12:00:00"))
-        .unwrap();
-    let mut next = DesktopNotifier::with_put_offs(first.put_offs());
-    next.load(
-        &serde_json::to_value(committed()).unwrap(),
-        EPOCH,
-        1,
-        &Switches::default(),
-        at("2026-12-30T12:30:00"),
-    )
-    .unwrap();
-
-    let due = next.tick(&Switches::default(), at("2026-12-30T13:00:00"));
-
-    assert_eq!(keys(due), [asked_about()]);
 }
 
 #[test]
@@ -403,4 +399,165 @@ fn ask_later_on_a_commitment_that_is_not_waiting_says_what_it_is() {
         notifier.put_off("commitment:999", at("2026-12-30T12:00:00")),
         Err(Gone::NotThere)
     );
+}
+
+/// A new run remembering `memory`, started at `when` on `board`, and what it asks.
+fn restarted(memory: Memory, board: &MindmapLoad, when: &str) -> (DesktopNotifier, Vec<String>) {
+    let mut notifier = DesktopNotifier::resuming(memory);
+    let json = serde_json::to_value(board).unwrap();
+    let switches = Switches::default();
+    let first = notifier.load(&json, EPOCH, 1, &switches, at(when)).unwrap();
+    assert!(first.is_empty(), "nothing before catching up");
+    let asked = keys(notifier.catch_up(&json, &switches, at(when)).unwrap());
+    (notifier, asked)
+}
+
+/// What a run that was last looking at `when`, with nothing waiting, kept.
+fn closed_at(when: &str) -> Memory {
+    Memory {
+        commitments_seen_until: Some(at(when)),
+        ..Memory::default()
+    }
+}
+
+#[test]
+fn a_window_that_ended_while_the_app_was_closed_is_asked_about_at_the_start() {
+    let (_, asked) = restarted(
+        closed_at("2026-12-29T23:00:00"),
+        &committed(),
+        "2026-12-30T12:00:00",
+    );
+
+    assert_eq!(asked, [asked_about()]);
+}
+
+#[test]
+fn a_new_device_and_an_older_window_raise_nothing() {
+    let (_, new_device) = restarted(Memory::default(), &committed(), "2026-12-30T12:00:00");
+    let (_, older) = restarted(
+        closed_at("2026-12-30T07:00:00"),
+        &committed(),
+        "2026-12-30T12:00:00",
+    );
+
+    assert!(new_device.is_empty());
+    assert!(older.is_empty());
+}
+
+#[test]
+fn one_that_ended_in_the_night_waits_for_the_morning_after_a_start_at_night() {
+    let (mut notifier, asked) = restarted(
+        closed_at("2026-12-29T23:00:00"),
+        &committed(),
+        "2026-12-30T03:00:00",
+    );
+    assert!(asked.is_empty());
+
+    let morning = notifier.tick(&Switches::default(), at("2026-12-30T06:00:00"));
+
+    assert_eq!(keys(morning), [asked_about()]);
+}
+
+#[test]
+fn one_asked_about_and_still_waiting_is_asked_once_at_each_start() {
+    let mut first = started_at(&committed(), "2026-12-30T05:00:00");
+    first.tick(&Switches::default(), at("2026-12-30T06:00:00"));
+
+    let (mut second, asked) = restarted(first.memory(), &committed(), "2026-12-31T09:00:00");
+    assert_eq!(asked, [asked_about()]);
+    assert!(second
+        .tick(&Switches::default(), at("2026-12-31T09:01:00"))
+        .is_empty());
+    let (_, again) = restarted(second.memory(), &committed(), "2027-01-02T09:00:00");
+
+    assert_eq!(again, [asked_about()]);
+}
+
+#[test]
+fn what_is_kept_changes_only_when_what_waits_does() {
+    let mut notifier = started_at(&committed(), "2026-12-30T05:00:00");
+    let switches = Switches::default();
+    let quiet = notifier.memory();
+
+    notifier.tick(&switches, at("2026-12-30T05:30:00"));
+    assert_eq!(notifier.memory(), quiet);
+    notifier.tick(&switches, at("2026-12-30T06:00:00"));
+    let asked = notifier.memory();
+    notifier.tick(&switches, at("2026-12-30T07:00:00"));
+
+    assert_eq!(asked.asked, [asked_about()]);
+    assert_eq!(
+        asked.commitments_seen_until,
+        Some(at("2026-12-30T06:00:00"))
+    );
+    assert_eq!(notifier.memory(), asked);
+}
+
+#[test]
+fn an_ask_later_that_came_due_while_closed_is_asked_at_the_start_and_one_to_come_waits() {
+    let mut first = started_at(&committed(), "2026-12-30T12:00:00");
+    first
+        .put_off(&asked_about(), at("2026-12-30T12:00:00"))
+        .unwrap();
+
+    let (mut early, not_yet) = restarted(first.memory(), &committed(), "2026-12-30T12:30:00");
+    let later = early.tick(&Switches::default(), at("2026-12-30T13:00:00"));
+    let (_, due) = restarted(first.memory(), &committed(), "2026-12-30T15:00:00");
+
+    assert!(not_yet.is_empty());
+    assert_eq!(keys(later), [asked_about()]);
+    assert_eq!(due, [asked_about()]);
+}
+
+#[test]
+fn one_judged_on_the_server_is_not_asked_about_though_the_cached_board_still_waits() {
+    let mut judged = commitment(Some(day(29)));
+    judged.verdict = Verdict::Kept;
+    let server = board(judged, Archival::Live, Verdict::Kept);
+    let mut notifier = DesktopNotifier::resuming(closed_at("2026-12-29T23:00:00"));
+    let switches = Switches::default();
+    let when = at("2026-12-30T12:00:00");
+    let cached = serde_json::to_value(committed()).unwrap();
+    notifier.load(&cached, EPOCH, 1, &switches, when).unwrap();
+    assert!(
+        notifier.tick(&switches, when).is_empty(),
+        "nothing is asked off a board not caught up"
+    );
+
+    let asked = notifier
+        .catch_up(&serde_json::to_value(server).unwrap(), &switches, when)
+        .unwrap();
+
+    assert!(asked.is_empty());
+    assert!(notifier.tick(&switches, when).is_empty());
+}
+
+/// A board with a Commitment for each of `days`, numbered from 1 in that order.
+fn several(days: &[u32]) -> MindmapLoad {
+    let mut load = MindmapLoad::default();
+    for (number, date) in (1..).zip(days) {
+        let mut one = commitment(Some(day(*date)));
+        one.id = tid(number).into();
+        let mut lived = live(one.clone());
+        load.commitments.push(one);
+        load.lifecycles.append(&mut lived.lifecycles);
+    }
+    load
+}
+
+#[test]
+fn many_missed_are_asked_about_latest_first_and_the_rest_counted() {
+    let seen = || closed_at("2026-12-01T00:00:00");
+    let when = "2026-12-30T12:00:00";
+
+    let (_, four) = restarted(seen(), &several(&[10, 11, 12, 13]), when);
+    let (notifier, six) = restarted(seen(), &several(&[10, 11, 12, 13, 14, 15]), when);
+
+    assert_eq!(four.len(), 4);
+    let key = |number| format!("commitment:{}", tid(number));
+    assert_eq!(
+        six,
+        [key(6), key(5), key(4), commitments::MISSED_KEY.to_owned()]
+    );
+    assert_eq!(notifier.memory().asked.len(), 6);
 }

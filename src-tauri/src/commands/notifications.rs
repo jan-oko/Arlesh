@@ -10,7 +10,8 @@ use tauri::{Emitter, Manager, Runtime, State};
 #[cfg(all(desktop, not(target_os = "linux")))]
 use crate::notifications::{Deliver, Notice, OwnThread};
 use crate::{
-    backend::{revision::BoardChange, AppBackend},
+    backend::{mindmap::BoardPort, revision::BoardChange, AppBackend},
+    commands::client_mode::ClientModeState,
     error::WireError,
     notifications::{Followed, Notifications, Switch},
 };
@@ -342,6 +343,10 @@ fn load_board<R: Runtime>(app: tauri::AppHandle<R>, until_answered: bool) {
             match board {
                 Ok(board) => {
                     service.load(&board);
+                    // The start: ask about what came due while the app was closed.
+                    if until_answered {
+                        tauri::async_runtime::spawn(catch_up(app.clone()));
+                    }
                     break;
                 }
                 Err(error) if until_answered => {
@@ -356,6 +361,34 @@ fn load_board<R: Runtime>(app: tauri::AppHandle<R>, until_answered: bool) {
         }
         service.end_load();
     });
+}
+
+/// Hands the service a board it may ask about missed Commitments from. In Client mode the board
+/// the app shows at first is the one kept from the last run, so this asks the server itself, and
+/// goes on asking until it answers: one judged meanwhile is not asked about.
+async fn catch_up<R: Runtime>(app: tauri::AppHandle<R>) {
+    loop {
+        let server = app
+            .try_state::<ClientModeState>()
+            .and_then(|state| state.server().cloned());
+        let board = match (server, app.try_state::<AppBackend>()) {
+            (Some(server), _) => server.current_board().await,
+            (None, Some(backend)) => backend.current_board().await,
+            (None, None) => Err(WireError::internal("the backend is not up yet")),
+        };
+        match board {
+            Ok(board) => {
+                if let Some(service) = app.try_state::<Arc<Notifications>>() {
+                    service.catch_up(&board);
+                }
+                return;
+            }
+            Err(error) => {
+                tracing::debug!(error = ?error, "no board for missed Commitments yet");
+                tokio::time::sleep(RETRY).await;
+            }
+        }
+    }
 }
 
 /// Every notification event and whether this device shows it.

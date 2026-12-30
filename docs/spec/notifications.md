@@ -461,6 +461,7 @@ not the user's ruling.
   was true before. A fact is recorded when it is planned, whether or not it is shown (a switched-off
   event, an own action), and forgotten when it stops holding, so holding again is news. A board
   reload after a gap or a new run of the server is read like an event: what is new on it is told.
+  Commitments are the exception ([Commitments on the desktop](#commitments-on-the-desktop)).
 - **Own actions.** An event's `origin` says who caused it ([Own actions](#own-actions)): when it
   is `user` the notifier records what the event made true as told and shows nothing, whichever
   channel it is on. An event with no `origin` (an older host's) notifies. A board loaded after a gap
@@ -487,7 +488,22 @@ not the user's ruling.
 The [same rule](#commitments) for which and when, midnight to 06:00 included. There is no look
 from a server, so the app looks once a minute. **Kept**, **Broken** and **Ask later**.
 
-- A Commitment already waiting when the app starts counts as told (D), as every other event does.
+- **At the start** (the user's ruling, 2026-12-30), a waiting Commitment that came due while the
+  app was closed, and that this device has not asked about, is asked about with the usual buttons.
+  Older ones are not: a new or reset device, and the first start with this, raise none. So
+  `notifications.json` keeps when what waits last changed (`commitments_seen_until`), written only
+  as it changes, which covers a crash or a power cut.
+- One already asked about and still without a verdict is asked again, once at each start, however
+  its notification went: closed by quitting, lost in a crash, or dismissed (D).
+- An **Ask later** that came due while the app was closed is asked at the start too; one still to
+  come waits for its time.
+- **Many at once** (D): up to four are each asked about. With more, the three whose windows ended
+  last are, and one more notification counts the rest, with no buttons; a click on it opens the
+  app. The phone has no such rule: the server sends one message each.
+- **Client mode** asks the server for its board for this, and goes on asking until it answers, so
+  one judged on the phone meanwhile is not asked about. The board kept from the last run is never
+  used: no Commitment is told until the server's is in.
+- Only Commitments are caught up. Every other event keeps the first-board rule above.
 - **Ask later** writes nothing and asks no server (D): the server's reminder is for a registered
   phone. The desktop keeps the time itself, in `notifications.json`, so it survives a restart. It
   asks an hour later, on this device only.

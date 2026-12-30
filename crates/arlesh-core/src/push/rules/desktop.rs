@@ -7,12 +7,16 @@
 //! [`BoardView`] kept true by those events, and each event is the same two steps the server's
 //! look is, [`observed`](BoardView::observed) and [`plan`], against a record of its own.
 //!
+//! Commitments wait for [`DesktopNotifier::catch_up`]: a board the app may act on, against which
+//! it asks about what came due while it was closed, out of the [`Memory`] it kept.
+//!
 //! Pure, and told everything: the event, the switches, the time of nothing. Delivery is the
 //! shell's.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use chrono::NaiveDateTime;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::board::ChangeOrigin;
@@ -84,13 +88,31 @@ struct Followed {
     seq: u64,
 }
 
+/// What the notifier keeps of Commitments across runs. The caller writes it down whenever it
+/// differs from what was last written, which is only when what waits changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Memory {
+    /// The waiting Commitments this device has asked about, by fact key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<String>,
+    /// When what waits last changed: one that came due after it was never heard of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commitments_seen_until: Option<NaiveDateTime>,
+    /// The Commitments **Ask later** put off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<SentEntry>,
+}
+
 /// Follows a host's change events and says what to show. See the module's documentation.
 #[derive(Debug, Clone, Default)]
 pub struct DesktopNotifier {
     followed: Option<Followed>,
     told: Option<Vec<SentEntry>>,
-    /// The Commitments **Ask later** put off in an earlier run, until the first board is in.
-    put_off: Vec<SentEntry>,
+    /// As the last run left it, until [`Self::catch_up`]; after it only the parts
+    /// [`Self::memory`] does not read off `told`.
+    memory: Memory,
+    /// Whether Commitments are being told: not before [`Self::catch_up`].
+    caught_up: bool,
     /// When the board was last looked at: a Commitment that came due since is told even of the
     /// user's own change.
     looked_at: Option<NaiveDateTime>,
@@ -102,10 +124,10 @@ impl DesktopNotifier {
         Self::default()
     }
 
-    /// A notifier that still owes the reminders `put_off`, as [`Self::put_offs`] gave them.
-    pub fn with_put_offs(put_off: Vec<SentEntry>) -> Self {
+    /// A notifier that remembers `memory`, as [`Self::memory`] gave it to an earlier run.
+    pub fn resuming(memory: Memory) -> Self {
         Self {
-            put_off,
+            memory,
             ..Self::default()
         }
     }
@@ -211,15 +233,103 @@ impl DesktopNotifier {
         UndoOutcome::Undone
     }
 
-    /// The reminders still owed, to be kept over a restart.
-    pub fn put_offs(&self) -> Vec<SentEntry> {
+    /// Asks about what came due while the app was closed, once per run and only once a board is
+    /// followed. `board` is one that can be acted on (the database's own, or the server's), not
+    /// a copy kept from an earlier run: its Commitments replace those held.
+    ///
+    /// Asked about are the waiting Commitments that came due since the last run noted a change,
+    /// those it had asked about and that still wait, and those whose **Ask later** is due. A
+    /// device with no memory has missed none.
+    pub fn catch_up(
+        &mut self,
+        board: &Value,
+        switches: &Switches,
+        now: NaiveDateTime,
+    ) -> Result<Vec<PushEvent>, ViewError> {
+        let Some(followed) = self.followed.as_mut().filter(|_| !self.caught_up) else {
+            return Ok(Vec::new());
+        };
+        followed
+            .view
+            .adopt_commitments(BoardView::from_json(board)?);
+        let waiting = followed.view.commitments_waiting(now);
+        self.caught_up = true;
+        let memory = std::mem::take(&mut self.memory);
+        let asked: HashSet<&str> = memory.asked.iter().map(String::as_str).collect();
+        let mut still_asked = BTreeSet::new();
+        let mut due = Vec::new();
+        for one in waiting {
+            let key = one.event.key.clone();
+            let reminder = memory.reminders.iter().find(|entry| entry.key == key);
+            let put_off = reminder.filter(|entry| {
+                !commitments::still_told(std::slice::from_ref(*entry), now).is_empty()
+            });
+            let ask = match reminder {
+                Some(_) => put_off.is_none(),
+                None => {
+                    asked.contains(key.as_str())
+                        || commitments::came_due_unseen(one.since, memory.commitments_seen_until)
+                }
+            };
+            self.record(SentEntry {
+                key: key.clone(),
+                value: put_off.map(|entry| entry.value.clone()).unwrap_or_default(),
+            });
+            let ask = ask && switches.is_on(one.event.channel);
+            if ask || asked.contains(key.as_str()) {
+                still_asked.insert(key);
+            }
+            if ask {
+                due.push(one);
+            }
+        }
+        self.memory.asked = still_asked.into_iter().collect();
+        self.memory.commitments_seen_until = Some(now);
+        self.looked_at = Some(now);
+        Ok(commitments::missed(due))
+    }
+
+    /// What is to be kept over a restart.
+    pub fn memory(&self) -> Memory {
+        if !self.caught_up {
+            return self.memory.clone();
+        }
+        Memory {
+            reminders: self.put_offs(),
+            ..self.memory.clone()
+        }
+    }
+
+    /// The reminders still owed.
+    fn put_offs(&self) -> Vec<SentEntry> {
         self.told
-            .as_ref()
-            .unwrap_or(&self.put_off)
             .iter()
+            .flatten()
             .filter(|entry| commitments::is_put_off(&entry.value))
             .cloned()
             .collect()
+    }
+
+    /// The Commitments recorded as told: those that wait.
+    fn told_commitments(&self) -> BTreeSet<String> {
+        self.told
+            .iter()
+            .flatten()
+            .filter(|entry| entry.key.starts_with("commitment:"))
+            .map(|entry| entry.key.clone())
+            .collect()
+    }
+
+    /// Notes what waits now that it may differ from `before`, and that `events` asked about it.
+    fn remember(&mut self, before: &BTreeSet<String>, events: &[PushEvent], now: NaiveDateTime) {
+        let held = self.told_commitments();
+        if held != *before {
+            self.memory.commitments_seen_until = Some(now);
+        }
+        let mut asked: BTreeSet<String> = self.memory.asked.drain(..).collect();
+        asked.extend(events.iter().map(|event| event.key.clone()));
+        asked.retain(|key| held.contains(key));
+        self.memory.asked = asked.into_iter().collect();
     }
 
     fn record(&mut self, entry: SentEntry) {
@@ -228,20 +338,11 @@ impl DesktopNotifier {
         told.push(entry);
     }
 
-    /// Everything true on the first board counts as told, the reminders still owed aside.
+    /// Everything true on the first board counts as told. Commitments are
+    /// [`Self::catch_up`]'s.
     fn start(&mut self, now: NaiveDateTime) {
         let (observed, _) = self.observed(now);
         self.told = Some(baseline(&observed));
-        let holding: HashSet<&str> = observed
-            .facts
-            .iter()
-            .map(|fact| fact.key.as_str())
-            .collect();
-        for entry in std::mem::take(&mut self.put_off) {
-            if holding.contains(entry.key.as_str()) {
-                self.record(entry);
-            }
-        }
         self.looked_at = Some(now);
     }
 
@@ -251,7 +352,11 @@ impl DesktopNotifier {
             return (Observed::default(), Vec::new());
         };
         let mut observed = followed.view.observed(followed.view.capacity_locked());
-        let waiting = followed.view.commitments_waiting(now);
+        let waiting = if self.caught_up {
+            followed.view.commitments_waiting(now)
+        } else {
+            Vec::new()
+        };
         observed
             .facts
             .extend(waiting.iter().map(|one| one.event.clone()));
@@ -273,6 +378,7 @@ impl DesktopNotifier {
         let silent = origin.is_some_and(|origin| !origin.notifies());
         let (observed, waiting) = self.observed(now);
         let looked_at = self.looked_at.replace(now);
+        let waited = self.told_commitments();
         let told = self.told.get_or_insert_with(Vec::new);
         let before = told.clone();
         let plan = plan(&observed, &commitments::still_told(told, now));
@@ -281,7 +387,8 @@ impl DesktopNotifier {
             told.retain(|each| each.key != entry.key);
             told.push(entry);
         }
-        plan.send
+        let events: Vec<PushEvent> = plan
+            .send
             .into_iter()
             .filter(|event| switches.is_on(event.channel))
             .filter(|event| {
@@ -290,7 +397,16 @@ impl DesktopNotifier {
                         commitments::made_by_time(event, &waiting, &before, since)
                     })
             })
-            .collect()
+            .collect();
+        if self.caught_up {
+            let asked: Vec<PushEvent> = events
+                .iter()
+                .filter(|event| event.channel == Channel::CommitmentDue)
+                .cloned()
+                .collect();
+            self.remember(&waited, &asked, now);
+        }
+        events
     }
 }
 

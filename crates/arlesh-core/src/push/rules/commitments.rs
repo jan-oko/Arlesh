@@ -93,6 +93,42 @@ fn event(commitment: &Commitment) -> PushEvent {
     }
 }
 
+/// The most Commitments missed while the app was closed that are each asked about at its start,
+/// give or take one: with more, the latest are asked and the rest are counted in one notice.
+const MISSED_SHOWN: usize = 3;
+
+/// The key of the notice that counts the missed Commitments not asked about one by one.
+pub const MISSED_KEY: &str = "commitments-missed";
+
+/// What to show of the Commitments to ask about at a start: the latest windows first. Up to one
+/// more than three are all shown; with more, three and a count of the rest.
+pub fn missed(mut due: Vec<Waiting>) -> Vec<PushEvent> {
+    due.sort_by_key(|one| std::cmp::Reverse(one.since));
+    let rest = match due.len() {
+        many if many > MISSED_SHOWN + 1 => many - MISSED_SHOWN,
+        _ => 0,
+    };
+    due.truncate(due.len() - rest);
+    let mut events: Vec<PushEvent> = due.into_iter().map(|one| one.event).collect();
+    if rest > 0 {
+        events.push(PushEvent {
+            key: MISSED_KEY.to_owned(),
+            value: rest.to_string(),
+            channel: Channel::CommitmentDue,
+            task: None,
+            title: None,
+            content: Content::default(),
+        });
+    }
+    events
+}
+
+/// Whether a device that last noted a change of what waits at `seen_until` has yet to hear of one
+/// that came due at `since`. A device that never noted anything has missed nothing: it is new.
+pub fn came_due_unseen(since: NaiveDateTime, seen_until: Option<NaiveDateTime>) -> bool {
+    seen_until.is_some_and(|seen| since > seen)
+}
+
 /// When a press of **Ask later** at `now` asks again.
 pub fn asks_again(now: NaiveDateTime) -> NaiveDateTime {
     now + TimeDelta::minutes(ASK_LATER_MINUTES)

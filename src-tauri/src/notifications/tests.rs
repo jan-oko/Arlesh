@@ -356,7 +356,13 @@ fn how_long_a_result_stays_is_three_seconds_until_said_and_kept_within_bounds() 
 fn a_reminder_put_off_is_written_down_and_undone_again() {
     let dir = app_dir("reminder");
     let _ = std::fs::remove_file(dir.join(SETTINGS_FILE));
-    let service = Notifications::new(&dir, Arc::new(Recorder::default()));
+    std::fs::write(
+        dir.join(SETTINGS_FILE),
+        r#"{"commitments_seen_until":"2025-12-31T00:00:00"}"#,
+    )
+    .unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let service = Notifications::new(&dir, recorder.clone());
     let commitment = serde_json::json!({
         "id": tid(3), "title": "Sleep", "parent_type": "project", "parent_id": tid(1),
         "verdict": "unresolved", "time_scope": null, "tag_ids": [], "position": 1,
@@ -376,10 +382,12 @@ fn a_reminder_put_off_is_written_down_and_undone_again() {
         }],
         "facts": { tkey("commitment", 3): { "inherited_time_scope": window } },
     });
-    service.load(&CurrentBoard {
+    let commitments = CurrentBoard {
         load: serde_json::value::RawValue::from_string(load.to_string()).unwrap(),
         ..board("[]", "{}")
-    });
+    };
+    service.load(&commitments);
+    service.catch_up(&commitments);
     let key = format!("commitment:{}", tid(3));
 
     service.put_off(&key).unwrap();
@@ -388,4 +396,8 @@ fn a_reminder_put_off_is_written_down_and_undone_again() {
     assert!(written().contains("later:"), "{}", written());
     assert_eq!(service.cancel_put_off(&key), UndoOutcome::Undone);
     assert!(!written().contains("later:"), "{}", written());
+    // The window ended while the app was closed, so it was asked about at the start, and that is
+    // written down for the next one.
+    assert_eq!(recorder.shown.lock().unwrap().len(), 1);
+    assert!(written().contains(&key), "{}", written());
 }

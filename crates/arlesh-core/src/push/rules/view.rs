@@ -250,6 +250,21 @@ impl BoardView {
         self.ask(key, facts);
     }
 
+    /// Takes what `board` says of its Commitments in place of what is held: their rows, their
+    /// lifecycles and the windows they inherit. Change events go on applying on top.
+    pub fn adopt_commitments(&mut self, board: Self) {
+        let commitment = |key: &str| key.starts_with("commitment-");
+        self.commitments = board.commitments;
+        self.commitment_lifecycles = board.commitment_lifecycles;
+        self.inherited.retain(|key, _| !commitment(key));
+        self.inherited.extend(
+            board
+                .inherited
+                .into_iter()
+                .filter(|(key, _)| commitment(key)),
+        );
+    }
+
     /// The Commitments asking for a verdict at `now`, in key order.
     pub fn commitments_waiting(&self, now: NaiveDateTime) -> Vec<Waiting> {
         let mut waiting: Vec<Waiting> = self

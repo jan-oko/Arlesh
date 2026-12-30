@@ -7,7 +7,8 @@
 //! several windows produce one notification: the windows never see the events as a trigger, the
 //! shell does, once.
 //!
-//! The switches, how long a result stays and the reminders **Ask later** owes are this device's own,
+//! The switches, how long a result stays and what is remembered of Commitments (those asked about,
+//! the reminders **Ask later** owes) are this device's own,
 //! in `notifications.json` beside the mode setting: the server stores none for the phone either
 //! (Android keeps them), and a switch for the desktop must not follow the board to another machine.
 //!
@@ -23,9 +24,10 @@ use std::{
     },
 };
 
+use arlesh_core::push::rules::commitments::MISSED_KEY;
 use arlesh_core::push::{
-    model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome},
-    rules::desktop::{Change, DesktopNotifier, Intake, Switches},
+    model::{Channel, Gone, PushEvent, UndoOutcome},
+    rules::desktop::{Change, DesktopNotifier, Intake, Memory, Switches},
 };
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
@@ -102,6 +104,10 @@ fn wait_of(event: &PushEvent) -> Option<String> {
 pub fn notice_for(event: &PushEvent) -> Notice {
     let title = event.title.as_deref().unwrap_or_default();
     let text = match event.channel {
+        Channel::CommitmentDue if event.key == MISSED_KEY => format!(
+            "{} more commitments are waiting for a verdict. Open Arlesh to judge them.",
+            event.value
+        ),
         Channel::AgentQuestion => format!("An agent is waiting for your answer: {title}"),
         Channel::TaskOverdue => format!("Overdue: {title}"),
         Channel::TaskGenerated => format!("New task: {title}"),
@@ -182,9 +188,9 @@ struct SettingsFile {
     off: Vec<Channel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     result_seconds: Option<u32>,
-    /// The Commitments **Ask later** put off.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    reminders: Vec<SentEntry>,
+    /// What is remembered of Commitments over a restart.
+    #[serde(flatten)]
+    memory: Memory,
 }
 
 /// What this device keeps, in `notifications.json`.
@@ -226,7 +232,12 @@ impl SettingsStore {
         let mut next = held.clone();
         change(&mut next);
         let text = serde_json::to_string_pretty(&next).map_err(std::io::Error::other)?;
-        std::fs::write(&self.path, text)?;
+        // Replaced whole, so a power cut leaves the old file or the new one.
+        let beside = self.path.with_extension("json.new");
+        let mut file = std::fs::File::create(&beside)?;
+        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&beside, &self.path)?;
         *held = next;
         Ok(())
     }
@@ -268,7 +279,7 @@ impl Notifications {
     /// A service showing through `deliver`, with the settings saved in `app_dir`.
     pub fn new(app_dir: &Path, deliver: Arc<dyn Deliver>) -> Self {
         let store = SettingsStore::open(app_dir);
-        let notifier = DesktopNotifier::with_put_offs(store.current().reminders);
+        let notifier = DesktopNotifier::resuming(store.current().memory);
         Self {
             notifier: Mutex::new(notifier),
             store,
@@ -312,6 +323,23 @@ impl Notifications {
             Ok(events) => self.show(&events),
             Err(error) => {
                 tracing::warn!(error = %error, "the board could not be read for notifications")
+            }
+        }
+    }
+
+    /// Asks about the Commitments that came due while the app was closed, off a board that can be
+    /// acted on: this device's own, or the server's. Once, after the first [`Self::load`].
+    pub fn catch_up(&self, board: &CurrentBoard) {
+        let Some(json) = raw_json(&board.load) else {
+            tracing::warn!("the board for missed Commitments could not be read");
+            return;
+        };
+        let shown =
+            self.with_notifier(|notifier, switches| notifier.catch_up(&json, switches, now()));
+        match shown {
+            Ok(events) => self.show(&events),
+            Err(error) => {
+                tracing::warn!(error = %error, "the board could not be read for missed Commitments")
             }
         }
     }
@@ -380,16 +408,16 @@ impl Notifications {
             .change(|file| file.result_seconds = Some(seconds))
     }
 
-    /// Runs `work` on the notifier with the switches, and keeps the reminders it then owes.
+    /// Runs `work` on the notifier with the switches, and keeps what it then remembers.
     fn with_notifier<T>(&self, work: impl FnOnce(&mut DesktopNotifier, &Switches) -> T) -> T {
         let switches = self.store.switches();
         let mut notifier = lock(&self.notifier);
         let done = work(&mut notifier, &switches);
-        let reminders = notifier.put_offs();
-        if reminders != self.store.current().reminders {
-            let kept = self.store.change(|file| file.reminders = reminders);
+        let memory = notifier.memory();
+        if memory != self.store.current().memory {
+            let kept = self.store.change(|file| file.memory = memory);
             if let Err(error) = kept {
-                tracing::warn!(error = %error, "could not keep the reminders");
+                tracing::warn!(error = %error, "could not keep what was asked about");
             }
         }
         done

@@ -382,3 +382,22 @@ fn a_redrawn_review_asks_for_the_note_anew_rather_than_resending_the_old_one() {
     assert_eq!(keys(content), ["default", "arlesh-approve", "inline-reply"]);
     assert!(content.body.contains("You wrote: first note"));
 }
+
+#[test]
+fn the_count_of_missed_commitments_has_no_buttons_and_opens_the_window() {
+    let count = PushEvent {
+        key: "commitments-missed".into(),
+        value: "3".into(),
+        channel: Channel::CommitmentDue,
+        task: None,
+        title: None,
+        content: Default::default(),
+    };
+    let mut desk = Desk::default();
+
+    let effects = desk.post(count, PLASMA, Instant::now());
+
+    let content = shows(&effects).2;
+    assert_eq!(keys(content), ["default"]);
+    assert!(content.body.starts_with("3 more commitments"));
+}
