@@ -10,6 +10,9 @@ use futures_util::StreamExt;
 use tokio::sync::{mpsc, oneshot};
 use zbus::{zvariant::Value, Connection, MatchRule, Message, MessageStream};
 
+#[cfg(test)]
+mod tests;
+
 use super::{
     desk::{Capabilities, Content, Desk, Effect, Open, Work},
     look::Setting,
@@ -52,6 +55,14 @@ impl Bus {
     /// Starts the thread, whose presses and clicks `host` carries out. `host` is given the handle
     /// to answer through.
     pub fn spawn<H: Host>(host: impl FnOnce(Bus) -> H) -> std::io::Result<Self> {
+        Self::spawn_on(None, host)
+    }
+
+    /// [`Self::spawn`] on the bus at `address` rather than the session's.
+    fn spawn_on<H: Host>(
+        address: Option<String>,
+        host: impl FnOnce(Bus) -> H,
+    ) -> std::io::Result<Self> {
         let (commands, queue) = mpsc::unbounded_channel();
         let bus = Self { commands };
         let host = host(bus.clone());
@@ -60,7 +71,7 @@ impl Bus {
             .build()?;
         std::thread::Builder::new()
             .name("notifications".to_owned())
-            .spawn(move || runtime.block_on(run(queue, host)))?;
+            .spawn(move || runtime.block_on(run(queue, address, host)))?;
         Ok(bus)
     }
 
@@ -99,8 +110,11 @@ struct Link {
     owners: MessageStream,
 }
 
-async fn link() -> zbus::Result<Link> {
-    let connection = Connection::session().await?;
+async fn link(address: Option<&str>) -> zbus::Result<Link> {
+    let connection = match address {
+        Some(address) => zbus::connection::Builder::address(address)?.build().await?,
+        None => Connection::session().await?,
+    };
     let signals = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(SERVICE)?
@@ -248,7 +262,11 @@ async fn wake(queue: &mut mpsc::UnboundedReceiver<Command>, link: &mut Link, des
     }
 }
 
-async fn run<H: Host>(mut queue: mpsc::UnboundedReceiver<Command>, host: H) {
+async fn run<H: Host>(
+    mut queue: mpsc::UnboundedReceiver<Command>,
+    address: Option<String>,
+    host: H,
+) {
     let mut desk = Desk::default();
     let mut held: Option<Link> = None;
     loop {
@@ -260,7 +278,7 @@ async fn run<H: Host>(mut queue: mpsc::UnboundedReceiver<Command>, host: H) {
             Woke::Told(None) => return,
             Woke::Told(Some(Command::Post(event))) => {
                 if held.is_none() {
-                    held = link()
+                    held = link(address.as_deref())
                         .await
                         .map_err(|error| {
                             tracing::warn!(error = %error, "no notification service to show on");

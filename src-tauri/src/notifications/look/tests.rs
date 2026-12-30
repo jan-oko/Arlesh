@@ -190,3 +190,120 @@ fn an_undo_of_a_changed_board_says_so_and_goes() {
     );
     assert_eq!(look.goes_after, Some(GONE_STAYS));
 }
+
+#[test]
+fn every_button_reads_what_it_did() {
+    let lines = [
+        (Action::Start, "Started"),
+        (Action::Pause, "Paused"),
+        (Action::Skip, "Skipped"),
+        (Action::Kept, "Kept"),
+        (Action::Broken, "Broken"),
+        (Action::Approve, "Approved"),
+        (Action::RequestChanges, "Changes requested"),
+        (Action::Reply, "Replied"),
+        (Action::Unlock, "Unlocked"),
+    ];
+
+    for (action, line) in lines {
+        let pressed = Button::Press(action);
+        let look = answered(&mut card(&[]), pressed, &done(None, None), SERVER);
+        assert_eq!(look.line.as_deref(), Some(line));
+    }
+}
+
+#[test]
+fn a_refusal_says_why_over_the_buttons_still_offered() {
+    let reasons = [
+        (ActionRefusal::Blocked, "Not done: it is blocked"),
+        (
+            ActionRefusal::Compound,
+            "Not done: its status comes from its sub-items",
+        ),
+        (
+            ActionRefusal::OpenSubItems,
+            "Not done: it has open sub-items",
+        ),
+        (ActionRefusal::HeldByAgent, "Not started: an agent has it"),
+        (ActionRefusal::NoSpec, "Not started: it has no Spec"),
+        (ActionRefusal::NoHandLock, "No hand lock to lift"),
+        (ActionRefusal::EmptyText, "Nothing was typed"),
+        (ActionRefusal::Writer, "Not done: the writer's words"),
+        (
+            ActionRefusal::NotOffered,
+            "Not done: this cannot be pressed now",
+        ),
+    ];
+
+    for (reason, line) in reasons {
+        let refused = Answer::Answered(ActOutcome::Refused {
+            reason,
+            message: Some("the writer's words".into()),
+            offer: Offer {
+                actions: vec![Action::Start],
+                basis: None,
+            },
+        });
+        let look = answered(&mut card(&[Action::Done]), DONE, &refused, SERVER);
+        assert_eq!(look.line.as_deref(), Some(line));
+        assert_eq!(look.buttons, [START]);
+    }
+}
+
+#[test]
+fn gone_and_unsendable_presses_say_so() {
+    let judged = |verdict| {
+        Answer::Answered(ActOutcome::Gone {
+            now: Gone::Judged { verdict },
+        })
+    };
+    let answers = [
+        (judged(Verdict::Kept), "Already judged: Kept"),
+        (judged(Verdict::Broken), "Already judged: Broken"),
+        (
+            Answer::Answered(ActOutcome::Gone {
+                now: Gone::NotThere,
+            }),
+            "No longer there",
+        ),
+        (
+            Answer::Failed(Failure::SignedOut),
+            "This computer is no longer connected to the server",
+        ),
+        (
+            Answer::Failed(Failure::ServerTooOld),
+            "The server is too old for this button",
+        ),
+        (
+            Answer::Failed(Failure::AppTooOld),
+            "Update Arlesh to use this button",
+        ),
+        (
+            Answer::Failed(Failure::Rejected),
+            "Not sent: the server failed",
+        ),
+    ];
+
+    for (answer, line) in answers {
+        let look = answered(&mut card(&[Action::Done]), DONE, &answer, SERVER);
+        assert_eq!(look.line.as_deref(), Some(line));
+    }
+}
+
+#[test]
+fn a_held_usage_limit_stays_on_screen_and_an_undo_that_failed_offers_itself_again() {
+    let note = ActNote::UsageLimit {
+        resets_at: "2026-12-30T18:05:00".into(),
+    };
+    let look = answered(&mut card(&[]), DONE, &done(Some(note), None), SERVER);
+    assert_eq!(
+        look.line.as_deref(),
+        Some("Unlocked, but a usage limit holds until 12-30 18:05")
+    );
+    assert_eq!(look.goes_after, None);
+
+    let failed = Answer::Failed(Failure::NotReached);
+    let look = answered(&mut card(&[Action::Done]), Button::Undo, &failed, SERVER);
+    assert_eq!(look.buttons, [Button::Undo]);
+    assert_eq!(look.retry, Some(Button::Undo));
+}
