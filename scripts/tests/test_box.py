@@ -1408,9 +1408,8 @@ class NotificationPermission(unittest.TestCase):
 
     def test_revoke_never_touches_the_release_app_or_a_lookalike(self) -> None:
         for package in ("com.atai.arlesh", "com.atai.arlesh.boxed", "com.atai.arlesh.box"):
-            with mock.patch.object(box, "capture") as capture:
-                with self.assertRaises(box.BoxError):
-                    box.revoke_notifications("s:1", package)
+            with mock.patch.object(box, "capture") as capture, self.assertRaises(box.BoxError):
+                box.revoke_notifications("s:1", package)
             capture.assert_not_called()
 
     def test_a_failed_revoke_is_a_note_not_a_failure(self) -> None:
