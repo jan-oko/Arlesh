@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, time::Duration, time::Instant};
 
-use arlesh_core::push::model::PushEvent;
+use arlesh_core::push::model::{Action, PushEvent};
 use futures_util::StreamExt;
 use tokio::sync::{mpsc, oneshot};
 use zbus::{zvariant::Value, Connection, MatchRule, Message, MessageStream};
@@ -30,6 +30,7 @@ const QUEUED: usize = 1024;
 enum Command {
     Post(Box<PushEvent>),
     Answered(u64, Answer),
+    Report(Box<PushEvent>, Action, Answer),
     Quit(oneshot::Sender<()>),
 }
 
@@ -39,6 +40,8 @@ pub trait Host: Send + 'static {
     fn press(&self, entry: u64, work: Work);
     /// Opens something in the app.
     fn open(&self, open: Open);
+    /// Opens the reply window for `event`'s text.
+    fn compose(&self, event: PushEvent, action: Action);
     /// How a result is worded and how long it stays, as of now.
     fn setting(&self) -> Setting;
     /// The icon a notification carries.
@@ -83,6 +86,11 @@ impl Bus {
     /// The press on the notification `entry` came to `answer`.
     pub fn answered(&self, entry: u64, answer: Answer) {
         self.send(Command::Answered(entry, answer));
+    }
+
+    /// The text the reply window sent for `event` came to `answer`: shown as a press's result.
+    pub fn report(&self, event: PushEvent, action: Action, answer: Answer) {
+        self.send(Command::Report(Box::new(event), action, answer));
     }
 
     /// Takes down the notifications with buttons, waiting up to `within` for it to be done.
@@ -133,6 +141,16 @@ async fn link(address: Option<&str>) -> zbus::Result<Link> {
         owners: MessageStream::for_match_rule(owners, &connection, Some(QUEUED)).await?,
         connection,
     })
+}
+
+/// [`link`], with a failure logged.
+async fn connect(address: Option<&str>) -> Option<Link> {
+    link(address)
+        .await
+        .map_err(|error| {
+            tracing::warn!(error = %error, "no notification service to show on");
+        })
+        .ok()
 }
 
 async fn call<B>(connection: &Connection, method: &str, body: &B) -> Option<Message>
@@ -214,6 +232,7 @@ async fn carry<H: Host>(effects: Vec<Effect>, connection: &Connection, desk: &mu
             }
             Effect::Press { entry, work } => host.press(entry, work),
             Effect::Open(open) => host.open(open),
+            Effect::Compose { event, action } => host.compose(event, action),
         }
     }
 }
@@ -278,12 +297,7 @@ async fn run<H: Host>(
             Woke::Told(None) => return,
             Woke::Told(Some(Command::Post(event))) => {
                 if held.is_none() {
-                    held = link(address.as_deref())
-                        .await
-                        .map_err(|error| {
-                            tracing::warn!(error = %error, "no notification service to show on");
-                        })
-                        .ok();
+                    held = connect(address.as_deref()).await;
                 }
                 let Some(link) = held.as_ref() else { continue };
                 let capabilities = capabilities(&link.connection).await;
@@ -291,6 +305,22 @@ async fn run<H: Host>(
             }
             Woke::Told(Some(Command::Answered(entry, answer))) => {
                 desk.answered(entry, &answer, host.setting(), Instant::now())
+            }
+            Woke::Told(Some(Command::Report(event, action, answer))) => {
+                if held.is_none() {
+                    held = connect(address.as_deref()).await;
+                }
+                let Some(link) = held.as_ref() else { continue };
+                let capabilities = capabilities(&link.connection).await;
+                let setting = host.setting();
+                desk.report(
+                    *event,
+                    capabilities,
+                    action,
+                    &answer,
+                    setting,
+                    Instant::now(),
+                )
             }
             Woke::Told(Some(Command::Quit(done))) => {
                 if let Some(link) = held.as_ref() {

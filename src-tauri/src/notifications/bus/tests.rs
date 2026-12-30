@@ -115,6 +115,8 @@ impl Host for Recorder {
         let _ = self.0.send((None, None, Some(open)));
     }
 
+    fn compose(&self, _event: PushEvent, _action: Action) {}
+
     fn setting(&self) -> Setting {
         Setting {
             stays: Duration::from_millis(100),

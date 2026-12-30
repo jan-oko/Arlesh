@@ -5,4 +5,4 @@
   Broken and Ask later, and has its own switch; one whose window ended while Arlesh was closed is
   asked about when it starts. Settings → Notifications sets how long a result
   stays. Where the notification service has no text field for a reply, Reply and Request changes
-  open the app at that question.
+  open a small window to type in. On Hyprland, opening a notification goes to Arlesh's workspace.

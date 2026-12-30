@@ -37,6 +37,7 @@ use crate::backend::revision::{BoardChange, CurrentBoard};
 
 #[cfg(target_os = "linux")]
 pub mod bus;
+pub mod compose;
 pub mod desk;
 pub mod look;
 pub mod press;

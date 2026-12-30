@@ -512,7 +512,8 @@ from a server, so the app looks once a minute. **Kept**, **Broken** and **Ask la
 
 The [phone's buttons](#buttons), decided by the same rules (`push::rules::actions`), except those
 of a Task in progress. A desktop has no lock, so none asks for an unlock. Pressing one never opens
-or focuses the app, the fallback below aside.
+or focuses the app's board; where a text is needed and the notification has no field, a
+[reply window](#the-reply-window) opens.
 
 The app asks the service what it can do and offers only what will work:
 
@@ -520,7 +521,7 @@ The app asks the service what it can do and offers only what will work:
 | --- | --- |
 | No `actions` | No buttons: the notification as it was before |
 | `actions`, inline replies | All of them; **Reply** and **Request changes** open a text field in the notification |
-| `actions`, no inline replies | **Reply…** and **Request changes…** open the app at that wait's box (D) |
+| `actions`, no inline replies | **Reply…** and **Request changes…** open the [reply window](#the-reply-window) (the user's ruling, 2026-12-30) |
 
 The service's `inline-reply` (a KDE extension) is taken at its word, with one exception (D): a
 service that calls itself `quickshell` is treated as having none. Quickshell advertises it and
@@ -534,6 +535,36 @@ notification itself is clicked. It is what keeps a click on the body from pressi
 button, which some services do when there is no default. Some draw it as a button, so it is
 labelled **Open** and does what a tap does on the phone: a question or review opens the Review
 list, a Task or Commitment is selected in the active tab, the capacity lock raises the window.
+
+**Reaching the window** (the user's ruling, 2026-12-30). Open, and a click on a question's body, go
+to the workspace Arlesh's window is on, at that item; a window in the tray is shown first. Asking
+for focus is not enough on Hyprland, where `misc:focus_on_activate` is off by default, so there the
+app asks the compositor over its own socket to focus the window, found by its process and title,
+and falls back to asking for focus (D). The user's Hyprland config is not changed.
+
+### The reply window
+
+The user's ruling (2026-12-30), where the service has no usable inline reply. **Reply…** or
+**Request changes…** takes the notification down and opens a small window of Arlesh on the
+workspace the user is on, with the cursor in its field. It shows the Task's title and the question,
+or the review's title and summary, scrolling when long, with **Send** and **Cancel**;
+<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends and <kbd>Escape</kbd> cancels. Blank text sends nothing.
+
+- **Send** is the press on the notification: the same [checked write](#a-press), one undo step. When
+  it lands the window closes and the result shows as a notification with **Undo**, for the set
+  time. When it does not, the window stays, says why in the notification's words, and keeps the
+  text.
+- **Cancel**, <kbd>Escape</kbd> or closing the window brings the notification back with its buttons.
+  What was typed is kept for the next window on the same wait while the app runs (D).
+- A question **answered or withdrawn elsewhere** while the window is open: it says so and can no
+  longer send. No notification comes back.
+- **One window per wait**; pressing again brings that one forward. The main window neither moves
+  nor changes view.
+- It is **not a board window**: it has no tabs, is not restored at the next start, is not in the
+  tray's list, is left alone by hiding to the tray, and does not keep the app running once the last
+  board window closes.
+- It has a fixed size, 520 by 420 (D), which is what makes a tiling desktop float it, and is titled
+  *Reply — Arlesh*.
 
 ### A press on the desktop
 

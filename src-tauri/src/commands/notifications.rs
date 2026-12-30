@@ -37,7 +37,7 @@ struct OpenReview {
 /// tray is shown.
 #[cfg(desktop)]
 fn raise<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<tauri::WebviewWindow<R>> {
-    let windows = app.webview_windows();
+    let windows = super::windows::board_windows_of(app);
     let window = windows
         .get(crate::windows::BOOTSTRAP_LABEL)
         .or_else(|| windows.values().next());
@@ -45,10 +45,38 @@ fn raise<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<tauri::WebviewWindow<R
         tracing::warn!("a notification was clicked with no window to show");
         return None;
     };
-    if let Err(error) = super::tray::show_window(window) {
-        tracing::warn!(error = %error, "could not raise the window for a clicked notification");
-    }
+    bring_forward(window);
     Some(window.clone())
+}
+
+/// Shows `window` and takes the user to it, workspace and all.
+#[cfg(desktop)]
+pub(crate) fn bring_forward<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    if let Err(error) = super::tray::show_window(window) {
+        tracing::warn!(error = %error, "could not raise a window");
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(compositor) = crate::compositor::Hyprland::of_this_session() {
+        let window = window.clone();
+        // On a thread of its own: a window just shown takes a moment to be listed.
+        let asked = std::thread::Builder::new()
+            .name("raise".to_owned())
+            .spawn(move || {
+                let title = window.title().unwrap_or_default();
+                let pause = || std::thread::sleep(crate::compositor::BETWEEN);
+                let focused =
+                    crate::compositor::focus(&compositor, std::process::id(), &title, pause);
+                if let Err(error) = focused {
+                    tracing::warn!(error = %error, "the compositor would not focus the window");
+                    if let Err(error) = window.set_focus() {
+                        tracing::warn!(error = %error, "could not focus the window");
+                    }
+                }
+            });
+        if let Err(error) = asked {
+            tracing::warn!(error = %error, "no thread to ask the compositor on");
+        }
+    }
 }
 
 /// Raises the app's window and tells its page to show the Review list at `task`, focusing `wait`'s
@@ -92,13 +120,13 @@ impl<R: Runtime> Deliver for SystemNotices<R> {
 /// Linux's delivery: each notice is dressed with its buttons off the board and handed to the thread
 /// that speaks to the notification service. See [`crate::notifications::bus`].
 #[cfg(all(desktop, target_os = "linux"))]
-mod linux {
+pub(crate) mod linux {
     use std::{sync::Arc, time::Duration};
 
     use arlesh_core::{
         mindmap::model::MindmapLoad,
         push::{
-            model::{Channel, PushEvent},
+            model::{Action, Channel, PushEvent},
             rules::{actions, message},
         },
     };
@@ -147,7 +175,7 @@ mod linux {
     }
 
     /// Where this device writes: its own database, or the server it is a client of.
-    fn writer<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<Writer> {
+    pub(crate) fn writer<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<Writer> {
         #[cfg(feature = "standalone")]
         if let Some(backend) = app.try_state::<Arc<crate::backend::sqlite::SqliteBackend>>() {
             return Some(Writer::Local(Arc::clone(&backend)));
@@ -157,7 +185,28 @@ mod linux {
             .then(|| Writer::Server(state.app_dir().to_path_buf()))
     }
 
+    /// How a result is worded and how long it stays on this device, as of now.
+    pub(crate) fn setting_of<R: Runtime>(app: &tauri::AppHandle<R>) -> Setting {
+        let seconds = app
+            .try_state::<Arc<Notifications>>()
+            .map_or(crate::notifications::DEFAULT_RESULT_SECONDS, |service| {
+                service.result_seconds()
+            });
+        Setting {
+            stays: Duration::from_secs(seconds.into()),
+            local: writer(app).is_some_and(|writer| writer.is_local()),
+        }
+    }
+
     impl<R: Runtime> Host for Shell<R> {
+        fn compose(&self, event: PushEvent, action: Action) {
+            let app = self.app.clone();
+            // Building a window waits for the main thread, which this thread must not.
+            tauri::async_runtime::spawn(async move {
+                crate::commands::reply_window::open(&app, event, action);
+            });
+        }
+
         fn press(&self, entry: u64, work: Work) {
             let (app, bus) = (self.app.clone(), self.bus.clone());
             tauri::async_runtime::spawn(async move {
@@ -190,16 +239,7 @@ mod linux {
         }
 
         fn setting(&self) -> Setting {
-            let seconds = self
-                .app
-                .try_state::<Arc<Notifications>>()
-                .map_or(crate::notifications::DEFAULT_RESULT_SECONDS, |service| {
-                    service.result_seconds()
-                });
-            Setting {
-                stays: Duration::from_secs(seconds.into()),
-                local: writer(&self.app).is_some_and(|writer| writer.is_local()),
-            }
+            setting_of(&self.app)
         }
 
         fn icon(&self) -> String {
@@ -278,6 +318,7 @@ pub fn install<R: Runtime>(app: &tauri::AppHandle<R>, app_dir: &Path) {
     let deliver = match linux::start(app) {
         Ok((deliver, bus)) => {
             app.manage(bus);
+            app.manage(super::reply_window::Replies::default());
             deliver
         }
         Err(error) => {

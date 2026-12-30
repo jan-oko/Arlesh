@@ -159,17 +159,42 @@ fn a_service_with_inline_replies_takes_the_note_in_the_notification() {
 }
 
 #[test]
-fn without_inline_replies_request_changes_opens_the_review() {
+fn without_inline_replies_request_changes_asks_for_the_reply_window_in_the_notifications_place() {
     let mut desk = showing(review(), PLAIN);
     let effects = desk.invoked(7, "arlesh-request_changes", Instant::now());
 
     assert_eq!(
         effects,
-        [Effect::Open(Open::Review {
-            task: "task-1".into(),
-            wait: Some("w".into())
-        })]
+        [
+            Effect::Close(7),
+            Effect::Compose {
+                event: review(),
+                action: Action::RequestChanges
+            }
+        ]
     );
+    // The close that follows is not the user's: the notification is still held, to be replaced.
+    desk.closed(7);
+    let back = desk.post(review(), PLAIN, Instant::now());
+    assert_eq!(shows(&back).1, 7);
+}
+
+#[test]
+fn what_the_reply_window_sent_is_shown_as_a_press_with_its_undo() {
+    let mut desk = Desk::default();
+
+    let effects = desk.report(
+        review(),
+        PLAIN,
+        Action::RequestChanges,
+        &written("g1"),
+        SETTING,
+        Instant::now(),
+    );
+
+    let content = shows(&effects).2;
+    assert!(content.body.starts_with("Changes requested"));
+    assert_eq!(keys(content), ["default", "arlesh-undo"]);
 }
 
 #[test]

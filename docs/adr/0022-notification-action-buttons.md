@@ -178,8 +178,16 @@ Task `c13`. The buttons, the basis and the write are the ones above; only delive
 
 Rejected: a thread per notification waiting for its press (leaks one for each that is never
 pressed); asking the server to dress the desktop's notifications (a new endpoint for what the app
-already holds); a reply window of the app's own where the service has no inline reply (a second
-answer box to keep in step with the Review list's).
+already holds).
+
+- **A reply window** where the service has no inline reply (the user's ruling, after opening the
+  app at the wait turned out to change nothing on screen). It is a second, small Tauri window of its
+  own label (`reply-<n>`), which every place that counts or lists board windows leaves out. It
+  holds no board: the shell reads the wait off the board it has, again on each change, and the send
+  is the notification's own press. It has no Stage, links or hand tests, so it is not a second
+  answer box.
+- **Focus.** On Hyprland the shell sends `hl.dsp.focus` over the compositor's socket, since an
+  application's own request is ignored there. Rejected: changing the user's compositor config.
 
 ## Rejected
 

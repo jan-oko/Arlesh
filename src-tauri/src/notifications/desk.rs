@@ -120,6 +120,13 @@ pub enum Effect {
     },
     /// Open something in the app.
     Open(Open),
+    /// Open the reply window for the text `action` needs, where the service has no field for it.
+    Compose {
+        /// The notification pressed.
+        event: PushEvent,
+        /// **Reply** or **Request changes**.
+        action: Action,
+    },
 }
 
 #[derive(Debug)]
@@ -324,6 +331,32 @@ impl Desk {
         capabilities: Capabilities,
         now: Instant,
     ) -> Vec<Effect> {
+        let entry = self.take(event, capabilities);
+        let fresh = Look {
+            buttons: entry.card.offered(),
+            ..Look::default()
+        };
+        vec![entry.draw(&fresh, now)]
+    }
+
+    /// Shows what a text sent from the reply window came to, as a press on the notification would.
+    pub fn report(
+        &mut self,
+        event: PushEvent,
+        capabilities: Capabilities,
+        action: Action,
+        answer: &crate::push_action::Answer,
+        setting: Setting,
+        now: Instant,
+    ) -> Vec<Effect> {
+        let entry = self.take(event, capabilities);
+        entry.pressed = Some(Button::Press(action));
+        let number = entry.number;
+        self.answered(number, answer, setting, now)
+    }
+
+    /// Holds `event` as a new entry, in place of any of the same key.
+    fn take(&mut self, event: PushEvent, capabilities: Capabilities) -> &mut Entry {
         let replaced = self
             .entries
             .iter()
@@ -334,11 +367,9 @@ impl Desk {
             self.entries.remove(0);
         }
         self.next += 1;
-        let card = Card { event, step: None };
-        let buttons = card.offered();
-        let mut entry = Entry {
+        self.entries.push(Entry {
             number: self.next,
-            card,
+            card: Card { event, step: None },
             capabilities,
             id: replaced,
             drawn: Vec::new(),
@@ -347,14 +378,9 @@ impl Desk {
             pressed: None,
             goes_at: None,
             closing: None,
-        };
-        let fresh = Look {
-            buttons,
-            ..Look::default()
-        };
-        let effect = entry.draw(&fresh, now);
-        self.entries.push(entry);
-        vec![effect]
+        });
+        let last = self.entries.len() - 1;
+        &mut self.entries[last]
     }
 
     /// The service showed the desk's notification `entry` as `id`.
@@ -384,8 +410,16 @@ impl Desk {
         if entry.pressed.is_some() {
             return Vec::new();
         }
-        if entry.asks_text(button, entry.retry) {
-            return vec![Effect::Open(entry.open())];
+        if let (true, Button::Press(action)) = (entry.asks_text(button, entry.retry), button) {
+            // The window takes the notification's place until it is sent or closed. The entry is
+            // kept, and the close is not the user's dismissal.
+            entry.closing = entry.id;
+            let mut effects: Vec<Effect> = entry.id.map(Effect::Close).into_iter().collect();
+            effects.push(Effect::Compose {
+                event: entry.card.event.clone(),
+                action,
+            });
+            return effects;
         }
         entry.press(button, now)
     }

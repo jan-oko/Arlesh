@@ -5,6 +5,7 @@
 pub mod backend;
 pub mod client_mode;
 pub mod commands;
+pub mod compositor;
 pub mod icon;
 mod logging;
 pub mod notifications;
@@ -249,6 +250,14 @@ pub fn run() {
             commands::node_gestures::delete_nodes,
             commands::node_gestures::run_gesture,
             commands::windows::open_board_window,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_view,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_draft,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_send,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_cancel,
             commands::windows::board_windows,
             commands::windows::focus_board_window,
         ])
