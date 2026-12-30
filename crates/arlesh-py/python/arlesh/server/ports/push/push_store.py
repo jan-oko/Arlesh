@@ -131,7 +131,7 @@ class PushStore(ABC):
 
     @abstractmethod
     def restore(self, client: str, kept: list[str], *, now: datetime | None = None) -> None:
-        """``client``'s phone lost notifications: it shows, or had swiped away, only the Tasks in
+        """``client``'s phone is missing notifications: it shows, or has snoozed, only the Tasks in
         progress ``kept`` names. The others still in progress are owed to it again."""
 
     @abstractmethod
@@ -153,9 +153,12 @@ class PushStore(ABC):
         owed all the same: time asked for it."""
 
     @abstractmethod
-    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
-        """**Ask later**: puts the Commitment ``key`` names off for ``client``, or says why it is
-        no longer waiting. It writes the push record only, never the board."""
+    def remind(
+        self, client: str, key: str, *, minutes: int | None = None, now: datetime | None = None
+    ) -> ActOutcome:
+        """**Ask later**: puts the Commitment ``key`` names off for ``client`` for ``minutes``,
+        its snooze time (an hour when left out or out of range), or says why it is no longer
+        waiting. It writes the push record only, never the board."""
 
     @abstractmethod
     def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:

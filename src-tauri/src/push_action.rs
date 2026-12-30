@@ -32,6 +32,9 @@ pub struct Press {
     pub request: Request,
     /// The press's own id, the same on every attempt, so a row written for it is the same row.
     pub request_id: String,
+    /// This device's snooze time, said with **Ask later**.
+    #[serde(default)]
+    pub snooze_minutes: Option<i64>,
 }
 
 /// What a press asks of the server.
@@ -49,7 +52,7 @@ pub enum Request {
 /// What a phone that lost notifications still has.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Restore {
-    /// The tags of the Tasks in progress it shows, or that the user swiped away.
+    /// The tags of the Tasks in progress it shows, or has snoozed.
     pub kept: Vec<String>,
     /// Always `restore`.
     pub action: RestoreWord,
@@ -222,7 +225,9 @@ async fn attempt(connection: &Connection, press: &Press) -> Result<Answer, WireE
     };
     // Ask later writes nothing on the board, so it is no act but a reminder.
     if request.action == Action::AskLater {
-        let outcome = backend.remind_push(&request.key).await?;
+        let outcome = backend
+            .remind_push(&request.key, press.snooze_minutes)
+            .await?;
         return Ok(Answer::Answered(outcome));
     }
     let send = backend.act_push(request);

@@ -65,7 +65,9 @@ class FakeStore(PushStore):
     def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:
         raise NotImplementedError
 
-    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
+    def remind(
+        self, client: str, key: str, *, minutes: int | None = None, now: datetime | None = None
+    ) -> ActOutcome:
         raise NotImplementedError
 
     def plan(

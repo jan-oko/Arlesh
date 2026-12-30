@@ -56,6 +56,8 @@ enum Request {
     Remind {
         client: String,
         key: String,
+        #[serde(default)]
+        minutes: Option<i64>,
         now: Option<NaiveDateTime>,
     },
     /// **Undo** of **Ask later**.
@@ -138,9 +140,10 @@ async fn dispatch(
         Request::Remind {
             client,
             key,
+            minutes,
             now: at,
         } => {
-            json!(push::remind(db, &client, &key, at.unwrap_or_else(now)).await?)
+            json!(push::remind(db, &client, &key, at.unwrap_or_else(now), minutes).await?)
         }
         Request::CancelReminder {
             client,

@@ -18,14 +18,6 @@ pub const SUPPORTS_COMMITMENT_DUE: &str = "commitment_due";
 /// What an app says it supports when it can mirror the Tasks in progress.
 pub const SUPPORTS_TASK_PROGRESS: &str = "task_progress";
 
-/// What an app says it supports when it records the swipes of Tasks in progress and asks for the
-/// notifications it lost.
-pub const SUPPORTS_TASK_RESTORE: &str = "task_restore";
-
-/// The value recorded for a Task in progress that was sent to an app which recorded no swipes: it
-/// may have been swiped away, so it is never restored.
-pub const UNHEARD: &str = "unheard";
-
 /// The value of an event that takes a notification down: once sent, its record is forgotten.
 pub const WITHDRAWN: &str = "withdraw";
 

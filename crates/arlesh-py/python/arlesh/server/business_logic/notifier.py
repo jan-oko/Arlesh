@@ -120,11 +120,13 @@ class Notifier:
             await asyncio.to_thread(self._store.restore, client, kept, now=self._clock())
         self._asked.set()
 
-    async def remind(self, client: str, key: str) -> ActOutcome:
+    async def remind(self, client: str, key: str, minutes: int | None = None) -> ActOutcome:
         """**Ask later** for one device. Serialised with the looks, so a look never overwrites
         the record it makes."""
         async with self._lock:
-            return await asyncio.to_thread(self._store.remind, client, key, now=self._clock())
+            return await asyncio.to_thread(
+                self._store.remind, client, key, minutes=minutes, now=self._clock()
+            )
 
     async def cancel_reminder(self, client: str, key: str) -> UndoOutcome:
         """**Undo** of **Ask later**, serialised with the looks as the reminder was."""

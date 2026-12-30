@@ -64,6 +64,8 @@
     "openSettings": "Open Android notification settings",
     "resultStays": "How long a result such as “Done” stays on screen, with its Undo",
     "resultStaysUnit": "seconds",
+    "snooze": "How long a swiped “In progress” notification, or “Ask later”, waits before coming back",
+    "snoozeUnit": "minutes",
     "channel": {
       "agent_question": "Agent questions",
       "task_overdue": "Overdue tasks",

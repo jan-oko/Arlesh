@@ -82,8 +82,12 @@ class DatabasePushStore(PushStore):
             self._call("cancel_reminder", client=client, key=key, now=_at(now))
         )
 
-    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
-        return _OUTCOME.validate_python(self._call("remind", client=client, key=key, now=_at(now)))
+    def remind(
+        self, client: str, key: str, *, minutes: int | None = None, now: datetime | None = None
+    ) -> ActOutcome:
+        return _OUTCOME.validate_python(
+            self._call("remind", client=client, key=key, minutes=minutes, now=_at(now))
+        )
 
     def record(self, client: str, entries: list[SentEntry], *, now: datetime | None = None) -> None:
         self._call(

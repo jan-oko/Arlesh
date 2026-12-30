@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 import Switch from "@/components/Switch/Switch";
 import ResultStaysSetting from "@/components/SettingsModal/ResultStaysSetting";
+import SnoozeSetting from "@/components/SettingsModal/SnoozeSetting";
 import { useNotificationSwitches } from "@/hooks/use-notification-switches";
+import { usePhoneSnoozeMinutes } from "@/hooks/use-phone-snooze-minutes";
 import { usePushSettings } from "@/hooks/use-push-settings";
 import { useClientModeStore } from "@/stores/use-client-mode-store";
 import { isAndroid } from "@/utils/platform";
@@ -54,6 +56,7 @@ function DesktopNotifications() {
 function PhoneNotifications() {
   const { t } = useTranslation("server");
   const { status, error, requestPermission, openSystemSettings } = usePushSettings();
+  const snooze = usePhoneSnoozeMinutes();
 
   return (
     <div className={styles.page}>
@@ -81,6 +84,7 @@ function PhoneNotifications() {
       {(status === "ready" || status === "blocked") && (
         <>
           <ResultStaysSetting />
+          <SnoozeSetting minutes={snooze.minutes} onChange={snooze.change} />
           <button className={styles.button} type="button" onClick={openSystemSettings}>
             {t("notifications.openSettings")}
           </button>

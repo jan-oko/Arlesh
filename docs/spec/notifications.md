@@ -101,7 +101,7 @@ Each device registers its FCM token under its own client, the name its pairing t
 
 - `PUT /devices/current/push` `{fcm_token, supports?}` registers or replaces; `{"new": bool}`.
   `supports` lists what the installed app understands: `actions`, `commitment_due`,
-  `task_progress`, `task_restore`. It
+  `task_progress`. It
   is stored as this device's reserved `push_sent` row `supports` and replaced on every
   registration; left out, it is empty.
 - `DELETE /devices/current/push` unregisters.
@@ -236,6 +236,16 @@ the notification **Undo** brings back included.
 drawn after it is not taken down by the result's timer (Android 14 and earlier keep that timer
 running, so it is replaced with one of 30 days).
 
+### Snooze time
+
+The user's ruling, 2026-12-31: one setting of how long something put off waits, **an hour** by
+default, in whole minutes from 5 to 1440. It times both a swiped notification of a
+[Task in progress](#tasks-in-progress) and [**Ask later**](#ask-later). Settings → Notifications
+holds it beside [the time a result stays](#how-long-a-result-stays), kept and read the same way: per
+device, never synced, read with the app closed. A missing or invalid value means 60. A change
+applies from the next swipe or **Ask later**; ones already running keep their end. The desktop has
+no such field yet.
+
 ### Undo on a result
 
 The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept**,
@@ -365,8 +375,11 @@ approved the notification and ruled on when it comes (2026-12-30); that the phon
 
 ### Ask later
 
-`POST /push/reminders` `{key}` marks this device's record of the fact as due again in **one hour**
-(the user's word). The reminder is sent at the first look after that, so up to five minutes late.
+`POST /push/reminders` `{key, minutes?}` marks this device's record of the fact as due again after
+the phone's [snooze time](#snooze-time), which the phone sends as `minutes`. Left out (an older app)
+or outside 5 to 1440 it is **one hour**; a server that does not know the field also takes an hour.
+The reminder is sent at the first look after that, so up to five minutes late. The result says when,
+with the day when it is not today.
 
 - It lives on the server, so it survives a restart of either side, and asks this phone only.
 - Judged, archived or Expired meanwhile: nothing is sent. The window ending first changes nothing,
@@ -395,7 +408,7 @@ mirrored, not news.
 - **The deepest one only** (the user's ruling). A Task with a sub-task beneath it, at any depth, in
   progress or Doing has none: the sub-task has its own. When the last such sub-task leaves, the
   parent's appears if it is still in progress; when one starts, the parent's is withdrawn. A
-  parent that had been swiped away is shown again once its sub-task leaves (D): to the server it
+  parent that had been snoozed is shown again as soon as its sub-task leaves (D): to the server it
   stopped being mirrored and started again.
 - **Never without a button** (D). One whose Done and Pause are both refused (blocked, say) has no
   notification until one can be pressed.
@@ -412,10 +425,15 @@ mirrored, not news.
 - **Whoever started it.** It is sent after the user's own changes too, this phone's included
   ([Own actions](#own-actions) does not apply): a Task started on the laptop, or with **Start** on
   a notification, gets one.
-- **Swiped away** while still in progress, it stays away until the Task is next set to In Progress
-  (the user's ruling), the two cases above aside. The server records that the phone has it (`progress:<task>` in
-  `push_sent`), so an edit, a reconnect or a restart of the server sends nothing again. The phone
-  records the swipe, so nothing below brings it back.
+- **Swiped away, it is snoozed** (the user's ruling, 2026-12-31, in place of "gone until the Task
+  restarts": a Task in progress must not go stale). It is hidden for the
+  [snooze time](#snooze-time). If the Task then still has one (in progress, the deepest, a button to
+  press), it comes back silently with its title and buttons as they are now; swiped again, it is
+  snoozed again. Each Task is snoozed on its own, and swiping the group snoozes each in it. It comes
+  back sooner if the Task is set to In Progress anew, and not at all if the Task left progress
+  meanwhile. Only a swipe snoozes: a press, a result leaving, a withdrawal and a redraw do not.
+- **The server records that the phone has it** (`progress:<task>` in `push_sent`), so an edit, a
+  reconnect or a restart of the server sends nothing again.
 - **Put back** when the phone lost it some other way ([Lost notifications](#lost-notifications)).
 - **Withdrawn** when the Task leaves In Progress or Doing by any means (Done, Started, To Do, an
   agent's write, undo, archiving, deletion): the server sends a silent message and forgets the
@@ -439,21 +457,18 @@ A restart of the phone, an app update or a force stop takes notifications down, 
 to a stopped app is never delivered. The server does not know, so the phone asks
 ([ADR 0022](../adr/0022-notification-action-buttons.md), decision 10).
 
-- **When.** After the phone starts, after the app is updated, and each time the app starts, which is
-  the only sign after a force stop. After a restart Android says so only once the phone has been
-  unlocked, so they come back then.
+- **When.** After the phone starts, after the app is updated, each time the app starts, which is
+  the only sign after a force stop, and when a [snooze](#tasks-in-progress) ends. After a restart
+  Android says so only once the phone has been unlocked, so they come back then.
 - **What it says.** `POST /push/restore` `{kept}`: the Tasks in progress whose notification is
-  showing, and those the user swiped away. The phone stores only the swiped ones' tags.
+  showing, and those still snoozed. The phone stores only each snooze's end, by tag, so a restart or
+  an update keeps a snooze, and one that ended while the phone was off is over at once.
 - **What the server does.** It forgets this device's record of each Task **still in progress** that
   is not in `kept`, and looks again, so the usual message is sent, as the board is now. A Task that
   left progress is never sent again, and keeps its record until it is withdrawn.
 - **No network, or no server.** The phone asks once it has a network, and again, waiting longer each
   time, until the server answers. Nothing is drawn meanwhile: nothing is drawn from an old copy.
 - **Signed out**, or a server without the route: it does not ask again until the next of *When*.
-- **Gate.** Only for a phone that registered with `task_restore`. What the server had sent it
-  before that registration is never put back, since the app of that time recorded no swipes: at the
-  update that brings this, a Task already in progress has its notification again once it is next set
-  to In Progress.
 
 ## On the desktop
 

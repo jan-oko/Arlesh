@@ -22,7 +22,7 @@ import java.util.UUID
 class PushActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     intent.getStringExtra(SWIPED_EXTRA)?.let {
-      PushSwiped.add(context, it)
+      PushNotifications.swiped(context, it)
       return
     }
     val kept = intent.getStringExtra(PushActionWorker.REQUEST_ID)
