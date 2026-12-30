@@ -104,3 +104,173 @@ pub struct DevicePlan {
     /// What it is to be sent, in order.
     pub events: Vec<PushEvent>,
 }
+
+/// A button a notification can carry. Its wire name is what the message lists and a press sends
+/// back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    /// Set the Task Done.
+    Done,
+    /// Begin the Task.
+    Start,
+    /// Archive this one Habit occurrence.
+    Skip,
+    /// Record that a Commitment was held to.
+    Kept,
+    /// Record that a Commitment was not held to.
+    Broken,
+    /// Be asked about a Commitment again later. Writes nothing on the board.
+    AskLater,
+    /// Release a review as approved.
+    Approve,
+    /// Release a review as needing changes, with a note.
+    RequestChanges,
+    /// Release a question with a typed answer.
+    Reply,
+    /// Clear the hand locks that hold the capacity lock set.
+    Unlock,
+}
+
+impl Action {
+    /// The action's name on the wire and on the phone.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Start => "start",
+            Self::Skip => "skip",
+            Self::Kept => "kept",
+            Self::Broken => "broken",
+            Self::AskLater => "ask_later",
+            Self::Approve => "approve",
+            Self::RequestChanges => "request_changes",
+            Self::Reply => "reply",
+            Self::Unlock => "unlock",
+        }
+    }
+}
+
+/// The buttons a notification is to carry, and the state they were drawn for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Offer {
+    /// The offered buttons, in the order they are drawn.
+    pub actions: Vec<Action>,
+    /// Opaque to the phone, which sends it back with a press: a digest of what the buttons write.
+    /// Absent where the board itself cannot be written twice (a wait, a Commitment).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
+}
+
+/// One press of a button, as the phone sends it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ActRequest {
+    /// The notification's tag: the fact's key.
+    pub key: String,
+    /// The button pressed.
+    pub action: Action,
+    /// The basis the notification carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
+    /// What was typed, for a reply or a request for changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// Why the rules refuse a button now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionRefusal {
+    /// The notification never offers this button for what it tells of.
+    NotOffered,
+    /// The Task is blocked.
+    Blocked,
+    /// The Task consists of its sub-items: it has no status of its own.
+    Compound,
+    /// A counted sub-item is not Done.
+    OpenSubItems,
+    /// The Task is already Done.
+    AlreadyDone,
+    /// The Task is already begun this way.
+    AlreadyBegun,
+    /// An agent holds the Task.
+    HeldByAgent,
+    /// The Agentic Task has no Spec.
+    NoSpec,
+    /// The item is not a Habit occurrence, so there is nothing to skip.
+    NotAnOccurrence,
+    /// The Commitment has a verdict.
+    Judged,
+    /// No hand lock holds the capacity lock set.
+    NoHandLock,
+    /// A reply or a note was sent empty.
+    EmptyText,
+    /// The writer refused the write; the outcome's message says why.
+    Writer,
+}
+
+/// What a press finds instead of what the notification told of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "what", rename_all = "snake_case")]
+pub enum Gone {
+    /// Deleted or archived.
+    NotThere,
+    /// The question or review was released some other way.
+    Answered,
+    /// The Commitment was judged the other way.
+    Judged {
+        /// The verdict it has.
+        verdict: crate::tasks::model::Verdict,
+    },
+}
+
+/// Something worth saying about a successful press.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ActNote {
+    /// A full usage window still holds the capacity lock.
+    UsageLimit {
+        /// When the window resets, as the agent reported it.
+        resets_at: String,
+    },
+}
+
+/// What a press did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum ActOutcome {
+    /// Written.
+    Done {
+        /// Something worth saying about it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<ActNote>,
+    },
+    /// What the button asks for already holds; nothing was written.
+    Already {
+        /// Something worth saying about it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<ActNote>,
+    },
+    /// What the notification told of is no longer there to act on; nothing was written.
+    Gone {
+        /// What it now is.
+        now: Gone,
+    },
+    /// The state differs from what the buttons were drawn for; nothing was written.
+    Changed {
+        /// The notification's current title.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// The buttons it should carry now.
+        offer: Offer,
+    },
+    /// The rules refuse the press now; nothing was written.
+    Refused {
+        /// Why.
+        reason: ActionRefusal,
+        /// The writer's own words, for [`ActionRefusal::Writer`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+        /// The buttons still offered.
+        offer: Offer,
+    },
+}

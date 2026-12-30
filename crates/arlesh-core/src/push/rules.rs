@@ -11,7 +11,9 @@ use crate::mindmap::model::MindmapLoad;
 
 use super::model::{Channel, Observed, Plan, PushEvent, SentEntry, CAPACITY_KEY};
 
+pub mod actions;
 pub mod desktop;
+pub mod subject;
 pub mod view;
 
 pub use view::BoardView;

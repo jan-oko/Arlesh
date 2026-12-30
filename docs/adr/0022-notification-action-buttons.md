@@ -65,13 +65,13 @@ Order of the checks, the first that applies wins:
 | What the action asks for already holds | `already` (a success; nothing written) |
 | The node is gone or archived, or the wait was released differently | `gone`, with what it now is |
 | A field the action writes differs from `basis` | `changed`, with the notification's new content |
-| The rules refuse it now (blocked, Compound, a Plan outside its parent's) | `refused`, with the reason |
+| The rules refuse it now (blocked, Compound, open sub-items) | `refused`, with the reason |
 | Otherwise | written: `done` |
 
 The outcomes are a `200` with a tag, not errors, so the phone can word each one. Because `already`
 is read from the state, a retry after a lost answer is safe and no request id is stored.
 
-`basis` holds only what the buttons write: a Task's status and own Plan, and for the capacity lock
+`basis` holds only what the buttons write: a digest of a Task's status, and for the capacity lock
 a digest of the set of hand locks. A wait and a Commitment need none: a wait is released once, and
 a verdict is recorded only on an Unresolved Commitment.
 
@@ -85,14 +85,13 @@ same function again, so what is offered and what is accepted cannot drift apart.
 
 The fact is `commitment:<id>`, compared and recorded like the others. Two additions:
 
-- **A phone says what it supports** when it registers: `supports: ["actions", "commitment_due",
-  "withdraw"]`, kept as one reserved `push_sent` row (`key = "supports"`), which no look forgets.
+- **A phone says what it supports** when it registers: `supports: ["actions", "commitment_due"]`, kept as one reserved `push_sent` row (`key = "supports"`), which no look forgets.
   A device without `commitment_due` is not sent Commitments. A device that gains it is taken to
   have been told of those already waiting, so an update does not release a flood. Registration
   happens on every start, so the row follows the installed app in both directions.
 - **A time-made fact is told even beside the user's own write.** The fact carries the moment it
   became true. When a look's origin is the user, a Commitment whose moment lies after the previous
-  look is still sent. Without this, a write in the same second as 22:00 would lose the reminder.
+  look is still sent. Without this, a write in the same second as the window's end would lose the reminder.
   The other channels keep their accepted edge (*Mixed spans*).
 
 ### 5. "Ask later" is a value in `push_sent`
@@ -132,5 +131,5 @@ not see it.
 - The JNI entry shares the app's TLS set-up. If a server is reached by `https`, the platform
   certificate verifier must be initialised with an Android context there too.
 - A question's or review's text now passes through Google's servers, as Task titles already do.
-- With withdrawal (the last slice), handling something elsewhere costs one more message per device.
-  The buttons do not depend on it.
+- A notification handled elsewhere is not withdrawn (designed as a separable step, not built). The
+  buttons do not depend on it.

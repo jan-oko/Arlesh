@@ -4,6 +4,7 @@
 //! The tables are the server's own, like `server_tokens`: the desktop app never reads them and
 //! they are not journaled ([`crate::undo::EXCLUDED_TABLES`]). See `docs/spec/notifications.md`.
 
+pub mod act;
 pub mod model;
 pub mod rules;
 

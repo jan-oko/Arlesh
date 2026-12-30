@@ -716,6 +716,53 @@ pub async fn blocking<M: SessionMode>(
     Ok(Blocking { subtrees })
 }
 
+/// What holds the capacity lock set: the hand locks a user can clear, and the usage windows they
+/// cannot.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CapacityHold {
+    /// The agents locked by hand.
+    pub locked_agents: Vec<AgentId>,
+    /// The accounts locked by hand, by label.
+    pub locked_accounts: Vec<String>,
+    /// When the last full usage window holding the lock resets.
+    pub usage_resets_at: Option<String>,
+}
+
+/// Why the capacity lock reads set, over the agents [`blocking`] counts: a lock or a full window
+/// on an agent with no active Claim holds nothing.
+#[tracing::instrument(skip(db))]
+pub async fn capacity_hold<M: SessionMode>(
+    db: &mut Db<M>,
+    now: NaiveDateTime,
+) -> Result<CapacityHold, AgentError> {
+    let ground = Ground::read(db).await?;
+    let accounts = accounts(db).await?;
+    let shadowed = claims::shadowed(&ground.lineage, &ground.held());
+    let mut hold = CapacityHold::default();
+    let mut resets: Vec<NaiveDateTime> = Vec::new();
+    for agent in ground.agents.iter().filter(|agent| {
+        agent.parent_id.is_none()
+            && agent.claim.is_some()
+            && ground.standing_of(agent, &shadowed) == AgentStanding::Active
+    }) {
+        let account = accounts
+            .iter()
+            .find(|account| account.label == agent.account);
+        if agent.locked {
+            hold.locked_agents.push(agent.id);
+        }
+        if account.is_some_and(|account| account.locked) {
+            hold.locked_accounts.push(agent.account.clone());
+        }
+        let windows = account.map(usage_windows).transpose()?.unwrap_or_default();
+        resets.extend(usage::full_until(&windows, now).map(|window| window.resets_at));
+    }
+    hold.locked_accounts.sort();
+    hold.locked_accounts.dedup();
+    hold.usage_resets_at = resets.into_iter().max().map(format_time);
+    Ok(hold)
+}
+
 /// Registers a subagent of the Agent `parent` as a child Agent, named `name` (made unique) and
 /// working under the parent's account, for the client's subagent `client_id`. Answers the child
 /// and its sub-token, shown this once. Registering the same `client_id` again answers the same
