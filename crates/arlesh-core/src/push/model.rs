@@ -21,6 +21,19 @@ pub const SUPPORTS_TASK_PROGRESS: &str = "task_progress";
 /// The value of an event that takes a notification down: once sent, its record is forgotten.
 pub const WITHDRAWN: &str = "withdraw";
 
+/// The value of an event that takes a notification down and leaves its record, which then reads
+/// so: the fact still holds, and it is not to be announced again.
+pub const SETTLED: &str = "settled";
+
+/// Whether an event of this value takes a notification down.
+pub fn is_withdrawal(value: &str) -> bool {
+    value == WITHDRAWN || value == SETTLED
+}
+
+/// What an app says it supports when it can be told to take down a notification of an agent's
+/// wait, or of an Overdue or new Task, and keeps what must not be lost when it does.
+pub const SUPPORTS_CLOSED_WITHDRAWAL: &str = "closed_withdrawal";
+
 /// The kind of event a notification tells of. Each is one Android notification channel, named by
 /// [`Channel::as_str`], so the user can switch each off in the system settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]

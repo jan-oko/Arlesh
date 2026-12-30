@@ -751,3 +751,196 @@ async fn ask_later_waits_the_devices_own_snooze_time() {
         }
     );
 }
+
+/// A device that takes closed notifications down, and an Agentic Task with an open review.
+async fn reviewing(
+    supports: &[&str],
+) -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+    String,
+) {
+    let (factory, task) = scoped_board(supports, Overdue::No, Agent::Yes).await;
+    let mut db = factory.begin().await.unwrap();
+    let wait = crate::tasks::create_expectation(
+        &mut db,
+        crate::tasks::model::CreateExpectationRequest {
+            title: "PR is up".into(),
+            parent_type: "task".into(),
+            parent_id: task,
+            agentic: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    let key = format!("question:{}", wait.id);
+    (factory, wait.id, key)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Overdue {
+    Yes,
+    No,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Agent {
+    Yes,
+    No,
+}
+
+async fn overdue_board(
+    supports: &[&str],
+) -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+) {
+    scoped_board(supports, Overdue::Yes, Agent::No).await
+}
+
+/// A device supporting `supports`, and then a Task, Overdue at `noon` when asked for.
+async fn scoped_board(
+    supports: &[&str],
+    overdue: Overdue,
+    agent: Agent,
+) -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+) {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    let supports: Vec<String> = supports.iter().map(|one| (*one).to_owned()).collect();
+    register_device(&mut db, "phone", "token", &supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let time_scope = (overdue == Overdue::Yes).then(|| {
+        crate::tasks::model::TimeScope::single(crate::scopes::key::ScopeKey::Day {
+            date: noon().date().pred_opt().unwrap(),
+        })
+    });
+    let task = crate::tasks::create_task(
+        &mut db,
+        crate::tasks::model::CreateTaskRequest {
+            title: "Ship".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            agentic: (agent == Agent::Yes).then_some(crate::tasks::model::TaskAgentic::Yes),
+            time_scope,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    (factory, task.id)
+}
+
+async fn release(
+    factory: &crate::database::session::SessionFactory,
+    wait: &crate::nodes::id::NodeId,
+    released: bool,
+) {
+    let mut db = factory.begin().await.unwrap();
+    crate::nodes::write::update_expectation(
+        &mut db,
+        wait,
+        crate::tasks::model::UpdateExpectationRequest {
+            status: Some(if released {
+                crate::tasks::model::ExpectationStatus::Released
+            } else {
+                crate::tasks::model::ExpectationStatus::Pending
+            }),
+            answer: released.then(|| Some("yes".to_owned())),
+            ..Default::default()
+        },
+        noon(),
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+}
+
+fn told_of(events: &[crate::push::model::PushEvent]) -> Vec<(&str, &str)> {
+    events
+        .iter()
+        .map(|event| (event.key.as_str(), event.value.as_str()))
+        .collect()
+}
+
+const CLOSES: &[&str] = &["actions", "task_progress", "closed_withdrawal"];
+
+#[tokio::test]
+async fn closing_a_review_by_hand_withdraws_it_once_and_reopening_notifies_again() {
+    let (factory, wait, key) = reviewing(CLOSES).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    release(&factory, &wait, true).await;
+    let closed = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(told_of(&closed), [(key.as_str(), "withdraw")]);
+    assert_eq!(
+        closed[0].channel,
+        crate::push::model::Channel::AgentQuestion
+    );
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    release(&factory, &wait, false).await;
+    let again = sent_after(&factory, ChangeOrigin::Agent).await;
+    assert_eq!(told_of(&again), [(key.as_str(), "")]);
+}
+
+#[tokio::test]
+async fn an_app_that_cannot_take_it_down_is_sent_nothing_when_a_review_closes() {
+    let (factory, wait, _) = reviewing(&["actions", "task_progress"]).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    release(&factory, &wait, true).await;
+
+    assert!(sent_after(&factory, ChangeOrigin::Agent).await.is_empty());
+}
+
+#[tokio::test]
+async fn beginning_an_overdue_task_withdraws_it_and_pausing_announces_nothing() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = overdue_board(CLOSES).await;
+    let key = format!("overdue:{task}");
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    let begun = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert!(told_of(&begun).contains(&(key.as_str(), "settled")));
+    assert!(told_of(&begun).contains(&(format!("progress:{task}").as_str(), "")));
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    set_status(&factory, &task, TaskStatus::Todo).await;
+    let paused = sent_after(&factory, ChangeOrigin::Agent).await;
+    assert_eq!(
+        told_of(&paused),
+        [(format!("progress:{task}").as_str(), "withdraw")]
+    );
+
+    set_status(&factory, &task, TaskStatus::Done).await;
+    let done = sent_after(&factory, ChangeOrigin::User).await;
+    assert_eq!(told_of(&done), [(key.as_str(), "withdraw")]);
+}
+
+#[tokio::test]
+async fn one_that_becomes_overdue_while_in_progress_is_told_and_stays() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = overdue_board(CLOSES).await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+
+    let first = sent_after(&factory, ChangeOrigin::Agent).await;
+
+    assert!(told_of(&first).contains(&(format!("overdue:{task}").as_str(), "begun")));
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}

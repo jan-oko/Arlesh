@@ -19,6 +19,7 @@ pub mod desktop;
 pub mod key;
 pub mod message;
 pub mod progress;
+pub mod settled;
 pub mod snooze;
 pub mod subject;
 pub mod view;
@@ -108,7 +109,7 @@ pub fn baseline(observed: &Observed) -> Vec<SentEntry> {
         .iter()
         .map(|fact| SentEntry {
             key: fact.key.clone(),
-            value: String::new(),
+            value: fact.value.clone(),
         })
         .collect();
     entries.push(SentEntry {

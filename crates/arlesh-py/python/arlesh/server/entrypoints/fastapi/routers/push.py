@@ -32,8 +32,9 @@ class PushRegistration(BaseModel):
     fcm_token: str = Field(min_length=1, max_length=4096)
     """The device's FCM registration token."""
     supports: list[str] = Field(default_factory=list, max_length=16)
-    """What the installed app understands of a message: ``actions``, ``commitment_due``. Left out,
-    as an app without buttons leaves it, it is empty."""
+    """What the installed app understands of a message: ``actions``, ``commitment_due``,
+    ``task_progress``, ``closed_withdrawal``. Left out, as an app without buttons leaves it, it is
+    empty."""
 
 
 class Reminder(BaseModel):

@@ -117,6 +117,23 @@ async def test_a_task_in_progress_is_sent_at_normal_priority_and_withdrawn_with_
     assert message["data"] == {"channel": "task_progress", "tag": "progress:3", "withdraw": "1"}
 
 
+@pytest.mark.parametrize(
+    ("value", "channel"),
+    [("withdraw", Channel.agent_question), ("settled", Channel.task_overdue)],
+)
+async def test_a_withdrawal_is_two_fields_at_normal_priority(
+    account: ServiceAccount, value: str, channel: Channel
+) -> None:
+    google = Google()
+    event = PushEvent(key="question:3", value=value, channel=channel)
+
+    await sender(account, google).send("device-token", event)
+
+    message = json.loads(google.requests[-1].content)["message"]
+    assert message["android"] == {"priority": "NORMAL"}
+    assert message["data"] == {"channel": channel.value, "tag": "question:3", "withdraw": "1"}
+
+
 async def test_the_access_token_is_reused_until_it_nears_its_end(account: ServiceAccount) -> None:
     google = Google()
     fcm = sender(account, google)

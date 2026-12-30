@@ -10,7 +10,7 @@ use crate::{
 };
 
 use super::{
-    super::model::{Channel, Content, PushEvent, SentEntry, WITHDRAWN},
+    super::model::{Channel, Content, PushEvent, SentEntry},
     actions::{self, Subject},
     subject,
 };
@@ -86,18 +86,6 @@ pub fn lost(sent: &[SentEntry], working: &[PushEvent], kept: &[String]) -> Vec<S
         .filter(|key| working.contains(key.as_str()) && !kept.contains(key.as_str()))
         .cloned()
         .collect()
-}
-
-/// The message that takes down the notification `key` names.
-pub fn withdrawal(key: &str) -> PushEvent {
-    PushEvent {
-        key: key.to_owned(),
-        value: WITHDRAWN.to_owned(),
-        channel: Channel::TaskProgress,
-        task: None,
-        title: None,
-        content: Content::default(),
-    }
 }
 
 #[cfg(test)]
