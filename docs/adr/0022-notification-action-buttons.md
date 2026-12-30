@@ -142,10 +142,10 @@ without it a short setting would take down *Sending…* or the restored notifica
 ### 8. The receiver checks the lock, not the action
 
 The buttons that need the phone unlocked are not marked `setAuthenticationRequired`. For a marked
-action Android 12 and later dismiss the lock screen, even over a phone already unlocked by
-fingerprint, which brings forward whatever app was beneath. The receiver's `isDeviceLocked` check
-refuses a locked press instead, at the cost of pressing again after unlocking. A RemoteInput action
-still dismisses the lock screen, by Android's own rule for the inline field.
+action Android 12 and later run the press through the lock screen's dismissal and then close the
+notification shade, on an unlocked phone too, so *Sending…* and the result are not seen. The
+receiver's `isDeviceLocked` check refuses a locked press instead, at the cost of pressing again after
+unlocking.
 
 ### 9. No migration
 

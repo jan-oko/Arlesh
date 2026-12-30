@@ -290,13 +290,11 @@ nothing else. Whether the lock screen shows a notification's content is Android'
   `KeyguardManager.isDeviceLocked`. When locked it sends nothing and says "Unlock the phone, then
   press again", with the buttons, keeping a typed text. A refused **Undo** stays with that result
   until pressed again.
-- **No action is marked `setAuthenticationRequired`** (the user's ruling: a button must not open
-  anything). For a marked action Android dismisses the lock screen, also one that is only still up
-  over a phone already unlocked by fingerprint, and whatever app was beneath comes to the front.
-  Unmarked, a press there goes through in place.
-- **Request changes and Reply** open Android's inline field, and that is Android's to decide: while
-  the lock screen is up it dismisses it first (asking for the PIN if the phone is locked) and reopens
-  the field in the notification shade. The app cannot change this while the field is inline.
+- **A press leaves the notification shade open** (the user's ruling), so *Sending…* and the result
+  show in place. That is why no action is marked `setAuthenticationRequired`: for a marked action
+  Android closes the shade, also on an unlocked phone, and dismisses a lock screen still up over one,
+  showing the app beneath. Sending from the inline field of **Request changes** and **Reply** leaves
+  the shade open too. Opening that field from the lock screen is Android's own matter.
 - A phone with no screen lock is never locked, and the button simply works.
 
 ### Long questions and reviews
