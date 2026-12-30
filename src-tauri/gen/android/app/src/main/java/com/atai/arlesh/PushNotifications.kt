@@ -23,6 +23,7 @@ object PushNotifications {
   private const val SUMMARY_TAG = "progress-summary"
   private const val PASSING_EXTRA = "arlesh_passing"
   private const val RESTORED = "restored:"
+  private const val STAYS_SECONDS = "result_stays_seconds"
 
   /** `request` names the press whose typed text `look` shows, if it shows one. */
   fun post(context: Context, look: Look, request: String? = null) {
@@ -48,7 +49,8 @@ object PushNotifications {
       .setSilent(look.silent)
       .addExtras(Bundle().apply { putBoolean(PASSING_EXTRA, look.passing) })
     if (look.mirrors) builder.setGroup(PROGRESS_GROUP)
-    look.goesAfterMillis?.let { builder.setTimeoutAfter(it) }
+    PushLook.timeout(look.goesAfterMillis, shownTimeout(context, notice.tag))
+      ?.let { builder.setTimeoutAfter(it) }
     for (button in look.buttons) {
       val retry = button == look.retry
       // *Try again* on a kept text sends that text: it asks for none.
@@ -68,6 +70,31 @@ object PushNotifications {
       group(context, posted = tag.takeIf { look.mirrors }, left = tag.takeUnless { look.mirrors })
     }
   }
+
+  /** This device's setting of how long a result stays, read without the app running. */
+  fun resultSeconds(context: Context): Int = PushLook.staysSeconds(
+    try {
+      settings(context).takeIf { it.contains(STAYS_SECONDS) }?.getInt(STAYS_SECONDS, 0)
+    } catch (error: ClassCastException) {
+      null
+    }
+  )
+
+  fun setResultSeconds(context: Context, seconds: Int) {
+    settings(context).edit().putInt(STAYS_SECONDS, PushLook.staysSeconds(seconds)).apply()
+  }
+
+  private fun settings(context: Context) =
+    context.getSharedPreferences("arlesh_push_settings", Context.MODE_PRIVATE)
+
+  /** The timer of the notification shown under `tag`; 0 when it has none or nothing is shown. */
+  private fun shownTimeout(context: Context, tag: String): Long =
+    context.getSystemService(NotificationManager::class.java)
+      ?.activeNotifications
+      ?.firstOrNull { it.tag == tag }
+      ?.notification
+      ?.let { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) it.timeoutAfter else 0L }
+      ?: 0L
 
   /**
    * The Task left progress elsewhere at `sentAt`: its notification goes, unless it is showing a

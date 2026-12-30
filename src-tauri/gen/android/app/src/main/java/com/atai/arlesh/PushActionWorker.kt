@@ -27,7 +27,8 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
     if (state is State.Answered && !PushLook.keepsText(state.reply)) {
       KeptText.delete(applicationContext, request)
     }
-    PushNotifications.post(applicationContext, PushLook.of(notice, state, typed), request)
+    val stays = PushLook.staysMillis(PushNotifications.resultSeconds(applicationContext))
+    PushNotifications.post(applicationContext, PushLook.of(notice, state, typed, stays), request)
     return Result.success()
   }
 

@@ -135,7 +135,7 @@ class PushLookTest {
     val look = PushLook.of(working, State.Answered(Button.PAUSE, Reply("done")))
 
     assertEquals(Line.PAUSED, look.line)
-    assertEquals(5_000L, look.goesAfterMillis)
+    assertEquals(3_000L, look.goesAfterMillis)
     assertTrue(look.passing)
     assertEquals(false, look.mirrors)
   }
@@ -176,7 +176,7 @@ class PushLookTest {
     val look = PushLook.of(working, State.Answered(Button.PAUSE, reply))
 
     assertEquals(listOf(Button.UNDO), look.buttons)
-    assertEquals(5_000L, look.goesAfterMillis)
+    assertEquals(3_000L, look.goesAfterMillis)
     assertEquals("abc", look.notice.fields()["step"])
     assertEquals(false, look.mirrors)
   }
@@ -217,7 +217,7 @@ class PushLookTest {
     val done = PushLook.of(question, State.Answered(Button.REPLY, Reply("done", step = "abc")))
 
     assertEquals(listOf(Button.UNDO_ANSWER), done.buttons)
-    assertEquals(5_000L, done.goesAfterMillis)
+    assertEquals(3_000L, done.goesAfterMillis)
 
     val locked = PushLook.of(done.notice, State.Locked(Button.UNDO_ANSWER))
 
@@ -264,7 +264,7 @@ class PushLookTest {
 
       assertEquals(Line.STARTED, look.line)
       assertTrue(look.buttons.isEmpty())
-      assertEquals(5_000L, look.goesAfterMillis)
+      assertEquals(3_000L, look.goesAfterMillis)
     }
   }
 
@@ -360,5 +360,36 @@ class PushLookTest {
     val review = question.copy(kind = "review", merges = true, cut = true)
     assertEquals(review, Notice.of(review.fields()))
     assertNull(Notice.of(mapOf("tag" to "capacity")))
+  }
+
+  @Test
+  fun aResultStaysAsLongAsTheDeviceSays() {
+    val twelve = PushLook.staysMillis(12)
+    val withUndo = PushLook.of(working, State.Answered(Button.PAUSE, Reply("done", step = "a")), stays = twelve)
+    val without = PushLook.of(working, State.Answered(Button.PAUSE, Reply("done")), stays = twelve)
+
+    assertEquals(12_000L, withUndo.goesAfterMillis)
+    assertEquals(12_000L, without.goesAfterMillis)
+  }
+
+  @Test
+  fun whyNothingHappenedStaysTenSecondsWhateverTheSetting() {
+    val gone = PushLook.of(working, State.Answered(Button.DONE, Reply("gone")), stays = 1_000L)
+
+    assertEquals(10_000L, gone.goesAfterMillis)
+  }
+
+  @Test
+  fun aMissingSettingIsThreeSecondsAndAnyOtherIsKeptInRange() {
+    assertEquals(3_000L, PushLook.staysMillis(null))
+    assertEquals(1_000L, PushLook.staysMillis(0))
+    assertEquals(30_000L, PushLook.staysMillis(99))
+  }
+
+  @Test
+  fun whatReplacesATimedNotificationAndStaysOutlivesItsTimer() {
+    assertEquals(3_000L, PushLook.timeout(goesAfter = 3_000L, shownTimeout = 0L))
+    assertNull(PushLook.timeout(goesAfter = null, shownTimeout = 0L))
+    assertEquals(PushLook.OUTLIVES_MILLIS, PushLook.timeout(goesAfter = null, shownTimeout = 3_000L))
   }
 }

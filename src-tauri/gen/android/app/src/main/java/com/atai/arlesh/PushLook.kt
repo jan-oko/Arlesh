@@ -165,8 +165,25 @@ object PushLook {
   const val PROGRESS_CHANNEL = "task_progress"
   private const val MAX_BUTTONS = 3
   private const val STALE_AFTER_MILLIS = 120_000L
-  private const val DONE_STAYS_MILLIS = 5_000L
+  /** How long a result stays, in seconds, unless the device says otherwise, and what it may say. */
+  private const val DEFAULT_STAYS_SECONDS = 3
+  private val STAYS_SECONDS = 1..30
   private const val GONE_STAYS_MILLIS = 10_000L
+  /** A timer no notification lives to see. */
+  const val OUTLIVES_MILLIS = 30L * 24 * 60 * 60 * 1000
+
+  /** How long a result stays, from the seconds the device holds; `null` when it holds none. */
+  fun staysSeconds(stored: Int?): Int = (stored ?: DEFAULT_STAYS_SECONDS).coerceIn(STAYS_SECONDS)
+
+  /** [staysSeconds] in milliseconds. */
+  fun staysMillis(stored: Int?): Long = staysSeconds(stored) * 1000L
+
+  /**
+   * The timer to post with. Android 14 and earlier keep a replaced notification's timer running,
+   * which would take down what replaced it, so what stays puts a far one in its place.
+   */
+  fun timeout(goesAfter: Long?, shownTimeout: Long): Long? =
+    goesAfter ?: OUTLIVES_MILLIS.takeIf { shownTimeout > 0 }
 
   /** Whether a press taken at `pressedAt` is too old to send at `now`; both count from boot. */
   fun tooLate(pressedAt: Long, now: Long): Boolean =
@@ -188,8 +205,14 @@ object PushLook {
   /** Whether a typed text is still the phone's to keep after `reply`: the server took none. */
   fun keepsText(reply: Reply): Boolean = reply.outcome != "done" && reply.outcome != "already"
 
-  fun of(notice: Notice, state: State, typed: String? = null): Look {
-    val drawn = drawn(notice, state, typed)
+  /** `stays` is how long a result stays before it goes by itself, and its **Undo** with it. */
+  fun of(
+    notice: Notice,
+    state: State,
+    typed: String? = null,
+    stays: Long = staysMillis(null),
+  ): Look {
+    val drawn = drawn(notice, state, typed, stays)
     // A Task in progress is never shown with nothing to press.
     val left = notice.channel == PROGRESS_CHANNEL && drawn.buttons.isEmpty() &&
       drawn.goesAfterMillis == null && drawn.line != null && drawn.line != Line.SENDING
@@ -201,7 +224,7 @@ object PushLook {
     )
   }
 
-  private fun drawn(notice: Notice, state: State, typed: String?): Look = when (state) {
+  private fun drawn(notice: Notice, state: State, typed: String?, stays: Long): Look = when (state) {
     State.Fresh -> Look(notice, buttons = offered(notice), silent = false)
     State.Sending -> Look(notice, Line.SENDING)
     State.Empty -> Look(notice, Line.NOTHING_TYPED, buttons = offered(notice))
@@ -214,7 +237,7 @@ object PushLook {
     is State.Answered -> if (state.pressed.undoes) {
       undone(notice, state.pressed, state.reply)
     } else {
-      val look = answered(notice, state.pressed, state.reply)
+      val look = answered(notice, state.pressed, state.reply, stays)
       // A text nobody took stays on the screen until it is read.
       if (typed == null || !keepsText(state.reply)) look
       else look.copy(typed = typed, goesAfterMillis = null)
@@ -253,18 +276,19 @@ object PushLook {
   private fun undoable(
     notice: Notice,
     pressed: Button,
+    stays: Long,
     line: Line,
     argument: String? = null,
   ): Look {
     val undo = if (pressed.needsUnlock) Button.UNDO_ANSWER else Button.UNDO
     return Look(
-      notice, line, argument, buttons = listOf(undo), goesAfterMillis = DONE_STAYS_MILLIS,
+      notice, line, argument, buttons = listOf(undo), goesAfterMillis = stays,
     )
   }
 
-  private fun answered(notice: Notice, pressed: Button, reply: Reply): Look =
+  private fun answered(notice: Notice, pressed: Button, reply: Reply, stays: Long): Look =
     when (reply.outcome) {
-      "done", "already" -> succeeded(notice, pressed, reply)
+      "done", "already" -> succeeded(notice, pressed, reply, stays)
       "gone" -> Look(notice, gone(reply), goesAfterMillis = GONE_STAYS_MILLIS)
       "changed" -> redrawn(notice.copy(title = reply.title ?: notice.title), reply, Line.CHANGED)
       "refused" -> redrawn(notice, reply, refusal(reply.reason))
@@ -277,14 +301,14 @@ object PushLook {
       else -> retrying(notice, Line.SERVER_FAILED, pressed)
     }
 
-  private fun succeeded(notice: Notice, pressed: Button, reply: Reply): Look {
+  private fun succeeded(notice: Notice, pressed: Button, reply: Reply, stays: Long): Look {
     // The lock is not lifted while a usage window holds it, so that stays on the screen.
     reply.resetsAt?.let {
       return Look(notice, Line.UNLOCKED_BUT_LIMITED, argument = clock(it))
     }
     // Ask later wrote nothing on the board: its undo cancels the reminder, and needs no step.
     reply.asksAt?.let {
-      return undoable(notice.copy(step = null), pressed, Line.ASK_AGAIN_AT, clock(it).takeLast(5))
+      return undoable(notice.copy(step = null), pressed, stays, Line.ASK_AGAIN_AT, clock(it).takeLast(5))
     }
     val line = when (pressed) {
       Button.DONE -> Line.DONE
@@ -303,12 +327,12 @@ object PushLook {
       Button.UNDO, Button.UNDO_ANSWER -> Line.UNDONE
     }
     reply.step?.let {
-      val look = undoable(notice.copy(step = it), pressed, line)
+      val look = undoable(notice.copy(step = it), pressed, stays, line)
       // One that names text nobody sent stays until it is read.
       return if (reply.unsent == null) look
       else look.copy(unsent = reply.unsent, goesAfterMillis = null)
     }
-    return Look(notice, line, goesAfterMillis = DONE_STAYS_MILLIS)
+    return Look(notice, line, goesAfterMillis = stays)
   }
 
   /** `2026-12-30T18:05:00` as `12-30 18:05`. */

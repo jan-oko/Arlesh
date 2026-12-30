@@ -1,8 +1,9 @@
 - **Buttons on the phone's notifications.** Act without opening the app: **Done**, **Start** and
   **Skip** on a Task; **Approve**, **Request changes** and **Reply** on an agent's review or
   question; **Unlock** on the capacity lock. What you
-  press, an answer to an agent included, can be undone from the notification for five seconds
-  (Unlock excepted); an undone answer comes back staged. Buttons that speak to an agent ask you to unlock the
+  press, an answer to an agent included, can be undone from the notification while its result shows
+  (Unlock excepted): 3 seconds, or as long as you set in Settings → Notifications. An undone
+  answer comes back staged. Buttons that speak to an agent ask you to unlock the
   phone first. A press that could not be sent says so and offers to try again.
 
   A Commitment with no verdict now notifies you when its window ends, with **Kept**, **Broken**

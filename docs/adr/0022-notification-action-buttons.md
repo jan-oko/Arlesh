@@ -132,6 +132,13 @@ open under a Task that is done or archived.
 A newer write to other rows that depends on this one, such as a parent finished because this Task
 was, is not detected: the check is of rows, not of rules.
 
+**Undo** shows for as long as its result does: a per-device setting, 3 seconds by default (the
+user's ruling), 1 to 30 (D). It is in the app's own preferences, written by the settings page through
+the activity's bridge and read as the result is drawn, so no web page or Rust runs for it. A server
+setting was rejected: it is this phone's screen. Android 14 and earlier leave a replaced
+notification's timer running, so what replaces a timed one and stays is posted with a far timer;
+without it a short setting would take down *Sending…* or the restored notification.
+
 ### 8. No migration
 
 `push_sent` already holds a key and a free text value per device.

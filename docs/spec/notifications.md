@@ -197,7 +197,7 @@ now (user, 2026-12-30).
 
 | Outcome | The notification |
 | --- | --- |
-| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after 5 seconds (D), **Undo** included ([Undo](#undo-on-a-result)) |
+| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after [the set time](#how-long-a-result-stays), **Undo** included ([Undo](#undo-on-a-result)) |
 | `already` | The same as `done`: a repeat, or the same change made elsewhere |
 | `gone` | What it now is ("Already answered", "Already judged: Broken", "No longer there"); goes after 10 seconds (D) |
 | `changed` | "This changed since": redrawn with the current title and buttons. Nothing was written |
@@ -220,11 +220,26 @@ notification away deletes it. When the question turns out to be answered already
 that and does not go by itself, so it can be copied. A text no notification shows any more is deleted
 after a week (D).
 
+### How long a result stays
+
+The user's ruling, 2026-12-30: a setting, **3 seconds** by default, in whole seconds from 1 to 30 (D).
+Settings → Notifications holds it on the phone in Client mode, and nowhere else. It is kept on the
+device and never synced, and the Android side reads it as it draws each result, so it works with the
+app closed and applies to the next result. A missing or unreadable value means 3.
+
+It times every result that goes by itself after a press that worked, with or without **Undo**. A
+notice saying why nothing happened keeps its 10 seconds, and what stays until dismissed still stays,
+the notification **Undo** brings back included.
+
+**Undo** pressed as the result leaves still counts: the button carries the whole press, and what is
+drawn after it is not taken down by the result's timer (Android 14 and earlier keep that timer
+running, so it is replaced with one of 30 days).
+
 ### Undo on a result
 
 The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept**,
 **Broken**, **Approve**, **Request changes** and **Reply** has **Undo** for as long as it shows,
-which is 5 seconds, as long as any result (the user's ruling). None while it says *Sending…*, and none on **Unlock**. It needs the unlock
+which is [the set time](#how-long-a-result-stays), as long as any result. None while it says *Sending…*, and none on **Unlock**. It needs the unlock
 exactly when the press it undoes did ([Locked phone](#locked-phone)).
 
 - **An answer to an agent** reopens its wait, and the agent hears `reopened`, which tells it to stop
@@ -399,7 +414,7 @@ mirrored, not news.
   agent's write, undo, archiving, deletion): the server sends a silent message and forgets the
   record once FCM has taken it. A failed send is tried at the next look. The phone leaves a
   notification that is showing the result of a press to go by itself, so **Pause** reads "Paused"
-  for five seconds and then goes, with no Resume (the user's ruling).
+  for [the set time](#how-long-a-result-stays) and then goes, with no Resume (the user's ruling).
   A press that finds the Task no longer in progress says so and goes too.
 - **Delivery.** These messages are sent with **normal** priority: nothing about them is urgent, and
   FCM lowers the priority of an app whose high-priority messages show nothing. A dozing phone takes
