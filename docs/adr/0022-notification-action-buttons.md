@@ -170,6 +170,16 @@ be gone and still needs a request to check; **the server timing the snooze**, wh
 to report each swipe while it may be offline. The cost: nothing comes back until the server is
 reachable.
 
+### 11. A notification dealt with elsewhere is withdrawn, and a Task's news keeps its record
+
+Task `406d` ([behaviour](../spec/notifications.md#withdrawal)). An agent's wait is forgotten on
+withdrawal like a Task in progress. A Task that is begun may still be Overdue, so forgetting there
+would announce it again: the record's value says how the Task stands instead (`begun`, `settled`,
+`lapsed`), in `push::rules::settled`, with no migration. The phone, not the server, decides what a
+withdrawal leaves: only it knows whether it is showing a result or holds an unsent text. The press
+that closed something is therefore not told apart on the server, and gets a withdrawal it ignores.
+A new `supports` word, `closed_withdrawal`, because an app without it cancels whatever is showing.
+
 ## Rejected
 
 - **Kotlin calling HTTP.** Refused in a release build for a plain-HTTP server, unless cleartext is
@@ -198,5 +208,5 @@ reachable.
   reaches only a plain-`http` server today, buttons or not. The entry catches the panic and answers
   a failure; giving the verifier what it needs is a change to the app as a whole, not to this.
 - A question's or review's text now passes through Google's servers, as Task titles already do.
-- A notification handled elsewhere is not withdrawn (designed as a separable step, not built), a
-  Task in progress excepted. The buttons do not depend on it.
+- A Commitment's and the capacity lock's notifications are not withdrawn when handled elsewhere.
+  The buttons do not depend on withdrawal (decision 11).

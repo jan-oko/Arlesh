@@ -22,6 +22,9 @@ object PushNotifications {
   private const val PROGRESS_GROUP = "arlesh_progress"
   private const val SUMMARY_TAG = "progress-summary"
   private const val PASSING_EXTRA = "arlesh_passing"
+  private const val RESULT_EXTRA = "arlesh_result"
+  private const val TEXT_REQUEST_EXTRA = "arlesh_text_request"
+  private const val NOTICE_EXTRA = "arlesh_notice"
   private const val RESTORED = "restored:"
   private const val STAYS_SECONDS = "result_stays_seconds"
   private const val SNOOZE_MINUTES = "snooze_minutes"
@@ -48,7 +51,7 @@ object PushNotifications {
       .setAutoCancel(!look.mirrors)
       .setOngoing(look.mirrors)
       .setSilent(look.silent)
-      .addExtras(Bundle().apply { putBoolean(PASSING_EXTRA, look.passing) })
+      .addExtras(remembered(look, request))
     if (look.mirrors) builder.setGroup(PROGRESS_GROUP)
     PushLook.timeout(look.goesAfterMillis, shownTimeout(context, notice.tag))
       ?.let { builder.setTimeoutAfter(it) }
@@ -73,6 +76,19 @@ object PushNotifications {
     if (notice.channel == PushLook.PROGRESS_CHANNEL) {
       val tag = notice.tag
       group(context, posted = tag.takeIf { look.mirrors }, left = tag.takeUnless { look.mirrors })
+    }
+  }
+
+  /** What a later withdrawal needs to know of the notification drawn from `look`. */
+  private fun remembered(look: Look, request: String?) = Bundle().apply {
+    putBoolean(PASSING_EXTRA, look.passing)
+    putBoolean(RESULT_EXTRA, look.result)
+    // Only the name of a kept text: the text itself stays in its file.
+    if (look.typed != null && request != null) {
+      putString(TEXT_REQUEST_EXTRA, request)
+      putBundle(NOTICE_EXTRA, Bundle().apply {
+        look.notice.fields().forEach { (name, value) -> putString(name, value) }
+      })
     }
   }
 
@@ -109,18 +125,36 @@ object PushNotifications {
       ?: 0L
 
   /**
-   * The Task left progress elsewhere at `sentAt`: its notification goes, unless it is showing a
-   * press or its result, which goes by itself.
+   * What `tag`'s notification told of was closed elsewhere at `sentAt`: it goes, silently, unless
+   * it is showing a press or its result. A text the server never took is not lost with it.
    */
   fun withdraw(context: Context, tag: String, sentAt: Long) {
     if (PushLook.outdated(sentAt, withdrawals(context).getLong(RESTORED + tag, 0))) return
     withdrawals(context).edit().putLong(tag, sentAt).apply()
     PushSnoozes.end(context, tag)
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val showing = manager.activeNotifications.firstOrNull { it.tag == tag }
-    if (showing?.notification?.extras?.getBoolean(PASSING_EXTRA) == true) return
+    val extras = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras
+    val request = extras?.getString(TEXT_REQUEST_EXTRA)
+    val typed = request?.let { KeptText.read(context, it) }
+    val does = PushLook.onWithdrawal(
+      passing = extras?.getBoolean(PASSING_EXTRA) == true,
+      result = extras?.getBoolean(RESULT_EXTRA) == true,
+      unsentText = typed != null,
+    )
+    if (does == Withdrawn.KEEP) return
+    if (does == Withdrawn.SAY_ANSWERED && typed != null) {
+      val fields = extras?.getBundle(NOTICE_EXTRA)
+      val notice = fields?.let { kept ->
+        Notice.of(kept.keySet().mapNotNull { name -> kept.getString(name)?.let { name to it } }.toMap())
+      }
+      if (notice != null) {
+        post(context, PushLook.answeredElsewhere(notice, typed), request)
+        return
+      }
+    }
     NotificationManagerCompat.from(context).cancel(tag, 0)
-    group(context, posted = null, left = tag)
+    // Only a Task in progress is grouped: news of the same Task going leaves that one alone.
+    if (PushLook.isProgress(tag)) group(context, posted = null, left = tag)
   }
 
   /** Whether a message of `tag` sent at `sentAt` was overtaken by its withdrawal. */
