@@ -9,6 +9,8 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-30
+
 ### Added
 - **Buttons on the phone's notifications.** Act without opening the app: **Done**, **Start** and
   **Skip** on a Task; **Approve**, **Request changes** and **Reply** on an agent's review or
