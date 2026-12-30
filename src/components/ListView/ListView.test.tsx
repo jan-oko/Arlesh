@@ -1697,6 +1697,52 @@ describe("ListView — deleting a row", () => {
     ]);
   });
 
+  /** Right-clicks (or holds) the row and picks Delete in its menu. */
+  async function deleteFromMenu(id: string) {
+    const card = document.querySelector(`[data-row-id='${id}']`);
+    if (card === null) throw new Error(`no row ${id}`);
+    vi.useFakeTimers();
+    fireEvent.contextMenu(card);
+    fireEvent.click(screen.getByRole("menuitem", { name: "delete" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); }); // not all: a toast times out
+    vi.useRealTimers();
+  }
+
+  it("deletes from the row's menu as the key does, after the same confirmation", async () => {
+    const { removeNode } = twoSiblings();
+    render(<ListViewInApp />);
+    await deleteFromMenu("task-a");
+    expect(screen.getByText("warnings:deleteHeading")).toBeInTheDocument();
+    expect(removeNode).not.toHaveBeenCalled();
+    await confirm();
+    expect(removeNode).toHaveBeenCalledWith([{ id: "task-a", kind: "task" }]);
+  });
+
+  it("offers it on a wait's row too, beside Edit", async () => {
+    const wait = n("expectation-1", "expectation", { status: "waiting" });
+    const removeNode = vi.fn(() => Promise.resolve());
+    mockUseListData.mockReturnValue(listData({
+      tree: treeWith(wait), rows: [], removeNode,
+      expectationRows: [{ node: wait, ancestors: [], hasPrivateAncestor: false, scopeTokens: ["unscoped", "unplanned"] }],
+    }));
+    render(<ListViewInApp />);
+    await deleteFromMenu("expectation-1");
+    await confirm();
+    expect(removeNode).toHaveBeenCalledWith([{ id: "expectation-1", kind: "expectation" }]);
+  });
+
+  it("refuses a derived wait from the menu out loud, as the key does", async () => {
+    const wait = n("expectation-1", "expectation", { status: "waiting", capabilities: DERIVED_WAIT_CAPABILITIES });
+    mockUseListData.mockReturnValue(listData({
+      tree: treeWith(wait), rows: [],
+      expectationRows: [{ node: wait, ancestors: [], hasPrivateAncestor: false, scopeTokens: ["unscoped", "unplanned"] }],
+    }));
+    render(<ListViewInApp />);
+    await deleteFromMenu("expectation-1");
+    expect(useMindmapStore.getState().pendingToast?.message).toBe("deleteDerivedWaitRefused");
+    expect(screen.queryByText("warnings:deleteHeading")).not.toBeInTheDocument();
+  });
+
   it("does nothing with no row selected", () => {
     const { removeNode } = twoSiblings();
     render(<ListViewInApp />);

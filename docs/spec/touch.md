@@ -443,7 +443,18 @@ Whenever a touchscreen is present, at any width.
   round 5): full screen hides the action bar's Edit, and one consistent menu is simpler than one
   that changes with the mode. Edit selects the node and runs the editor binding. The List's row menu
   now opens on every row (it used to open only where the archive applied).
-- A quick **flick up** on a node opens its editor. Scrolling wins when the move is slow or long.
+- **Delete** closes both menus, set apart at the end (user, 2026-12-30). In the List View it runs the
+  `Delete` key's own binding, so it has the key's confirmation, undo and refusals; a wait's row has
+  the menu too (Edit, Delete).
+- **Ways out of the menu** (user, 2026-12-30: "I have no way to exit the long-press menu"). In the
+  phone layout the sheet lies over a dimmed backdrop, the other sheets' own: **a tap anywhere outside
+  the sheet closes it and does nothing else**, and **Android's back** closes it. Escape closes it in
+  any layout. The view's keys are off while the sheet is up, as under any sheet. A press outside is
+  not enough there: a tap on a node is a gesture, whose emulated mouse events are cancelled. In the
+  Mindmap, **dragging the node** out of its hold closes the menu, which would cover the drop targets.
+  (`ContextMenuShell`; the tab menu is its own.)
+- A move **up or down** on a node is the list's scroll, at any speed. There is no flick to the editor
+  (user, 2026-12-30, who had found the flick disrupted scrolling); the quick action menu has **Edit**.
 - **Tap a node's status icon** to step its status, exactly as the status-cycle key does (a
   Commitment's icon its verdict, a wait's its release). The tap **selects the node** and steps it,
   and a second quick tap does not open its editor. The icon is a control of its
@@ -481,18 +492,21 @@ button, a tag pill, a collapse dot), is left to that control.
 
 *Decided in implementation, where the grill was silent:*
 
-- **A long-press selects the node when the finger lifts**, with a short vibration at the moment the
-  hold registers; the quick action menu is the webview's own `contextmenu` for that hold, handled
-  by the node. (An earlier build also opened the palette on lift, so one hold opened two things.)
-  Holding then moving is what lets the Mindmap's hold-and-drag start from the same hold.
+- **A long-press opens the quick action menu with the finger still down**, as the hold registers
+  (a short vibration, at 500 ms): the menu is the webview's own `contextmenu` for that hold, handled
+  by the node. The node is selected, and lifting the finger does nothing more: it does not close the
+  menu, press an item in it or tap what is beneath. A webview whose own long-press is shorter than
+  500 ms has its asking counted as the hold. (An earlier build also opened the palette on lift, so
+  one hold opened two things.) Holding then moving is what lets the Mindmap's hold-and-drag start
+  from the same hold.
 - **The tap that deselects waits out the double-tap window** (300 ms), so a double-tap on the
   selected node goes into it without deselecting it on the way. A tap on an unselected node selects
   at once.
 - **The Zen View's "open in List"** switches to the List View narrowed Under the card, the List
   View's own double-tap.
 - **The Plan View has no scope swipe.** An earlier build stepped the scope with a sideways swipe on
-  the planned pane and climbed to the parent with a swipe up; the header's buttons do that now, and a
-  flick up on a planned card opens its editor like any other.
+  the planned pane and climbed to the parent with a swipe up; the header's buttons do that now, and a move
+  up or down on a planned card is the list's scroll.
 - **The two-finger swipe** turns the same way: left to the next preset, right to the previous. In
   the Plan and Zen Views, which lock their preset, it says why.
 - **The Mindmap's collapse dot** is drawn on every node with children on a touchscreen — filled
@@ -537,7 +551,7 @@ mock, 2026-12-28. The desktop's search is unchanged, and so is the Agents page's
   swiped. In the Plan View a swipe is therefore never a row's advance or Started; a card that cannot
   cross (no take-out target) swipes as any row. With the planned pane split into buckets there is no
   "the scope itself" to plan a to-plan card into, so on the phone its swipe opens the drop overlay's
-  tiles in pick mode (see *The Plan View stacks its panes*) instead of moving it. A vertical swipe is the flick up, the editor's. The acting card is
+  tiles in pick mode (see *The Plan View stacks its panes*) instead of moving it. A vertical swipe is the list's scroll. The acting card is
   selected first, like every other per-node action. Both directions run the same
   `planView.moveAcross` command (`usePlanMove`); only the gesture mapping in `PlanView` changed.
   **Hold a card, then drag** it (the Mindmap's hold-and-drag, from `useTouchGestures`' `holdDrag`;
@@ -575,7 +589,6 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Tap a status icon | Selects the node and steps its status, as Enter does |
 | Everywhere | Double-tap | Goes into the node (the Mindmap enters a leaf too; elsewhere a node with nothing beneath it opens its editor); what that means is each view's, below |
 | Everywhere | Long-press | Opens the node's quick action menu |
-| Everywhere | Flick up | Opens the node's editor |
 | Everywhere | Swipe right | Advances the status: a Task's, a Commitment's verdict, a wait's release |
 | Everywhere | Swipe left | Sets Started |
 | Everywhere | Two-finger swipe | Left shows the next preset, right the previous |

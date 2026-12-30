@@ -79,3 +79,26 @@ describe("MindmapNode — status icon", () => {
     expect(onSelect).toHaveBeenCalledWith("task-1");
   });
 });
+
+describe("MindmapNode — quick action menu and drag", () => {
+  it("closes the menu when the node starts to be dragged: a sheet would cover the drop targets", () => {
+    const element = (isDragSource: boolean) => (
+      <svg>
+        <MindmapNode
+          node={node()} parentKind={null} position={{ x: 0, y: 0, depth: 1 }} isSelected={false}
+          isFocusExempt={false} isCollapsed={false} isDragTarget={false} isDragSource={isDragSource}
+          hasClipboard={false} isEditing={false} onSelect={vi.fn()} onDoubleClick={vi.fn()} onCommitEdit={vi.fn()}
+          onCancelEdit={vi.fn()} onContextAction={vi.fn()} onDragStart={vi.fn()}
+        />
+      </svg>
+    );
+    const { getByRole, queryByText, rerender } = render(element(false));
+    fireEvent.contextMenu(getByRole("treeitem"));
+    expect(queryByText("edit")).not.toBeNull();
+    rerender(element(true));
+    expect(queryByText("edit")).toBeNull();
+    // And stays closed once the node is put down.
+    rerender(element(false));
+    expect(queryByText("edit")).toBeNull();
+  });
+});

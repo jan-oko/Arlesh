@@ -10,7 +10,7 @@
     box devices list
     box devices rm <name>
     box run <branch> [<target>] [--server <branch> | --standalone] [--no-firebase] [--force] [--stale-ok]
-            [--local | --ci] [--reinstall] [--local-seed]
+            [--local | --ci] [--reinstall] [--notifications] [--local-seed]
     box keystore init [--force]
     box keystore rotate-password
     box keystore migrate [-y]
@@ -159,11 +159,14 @@ worktree through the same guard: it builds into the shared target (so the worktr
 and keeps the checkout's own target, which is the safe default: pointed at the shared target
 without the guard it could link another branch's workspace crates (see above).
 
-Notifications: after an install, before every launch, box grants a box app POST_NOTIFICATIONS
-(`pm grant`, box packages only, never the release app) so its first launch registers its push token.
-A device or package without that permission gets a note and the run goes on.
+Notifications: off for a box app. Before every Android launch box takes POST_NOTIFICATIONS back
+(`pm revoke`, which also undoes a grant an earlier run left); with `run --notifications` it grants it
+instead (`pm grant`), so that launch registers the push token. Box packages only, never the release
+app. The app itself asks only from Settings -> Notifications, so a box app never nags. A device or
+package without that permission (Android before 13 has none) gets a note and the run goes on.
 
-Android: the package is com.atai.arlesh.box.<branch> and the label "Arlesh (<branch>)", so it
+Android: the package is com.atai.arlesh.box.<branch> and the label "<slug> (Arlesh)" (the branch
+without its leading short id), so it
 installs beside the real app; build.gradle.kts and strings.xml are patched for the build and
 restored. Needs ANDROID_HOME, ANDROID_NDK_HOME and a JDK
 (ARLESH_BOX_JAVA_HOME wins over JAVA_HOME). Never pairs: pair once by hand with `adb pair`. A phone
@@ -726,8 +729,15 @@ def box_package(branch: str) -> str:
     return f"{BOX_PACKAGE_PREFIX}.{box_segment(branch)}"
 
 
+# The short id a branch is named after (`<short id>-<slug>`): 8 or more hex characters. Older
+# three-character ids are short enough to stay in a label.
+LEADING_SHORT_ID = re.compile(r"^[0-9a-f]{8,}-(?=.)")
+
+
 def box_label(branch: str) -> str:
-    return f"Arlesh ({branch})"
+    """The box app's name, what tells it apart first: an app drawer cuts a long label short, and
+    "Arlesh (<branch>)" then reads as the real app. A branch that is only an id keeps it."""
+    return f"{LEADING_SHORT_ID.sub('', branch)} (Arlesh)"
 
 
 def box_owners(package: str) -> list[str]:
@@ -1007,6 +1017,12 @@ def worktree_stamp(wt: Path) -> str:
     digest.update(head.stdout.strip().encode() + b"\0")
     hash_uncommitted(wt, digest)
     return digest.hexdigest()
+
+
+def android_stamp(wt: Path, name: str) -> str:
+    """The stamp of `name`'s APK: its worktree, and the label it is installed under. This script, not
+    the worktree, decides the label, so a change to it must rebuild and reinstall."""
+    return f"{worktree_stamp(wt)}:{box_label(name)}"
 
 
 def is_stale(
@@ -3840,29 +3856,44 @@ def install_android(name: str, serial: str, reinstall: bool = False) -> None:
 NOTIFICATIONS_PERMISSION = "android.permission.POST_NOTIFICATIONS"
 
 
-def grant_notifications(serial: str, package: str) -> None:
-    """Allow a box app to post notifications, so its first launch registers for push.
+def set_notification_permission(serial: str, package: str, verb: str) -> None:
+    """`pm grant` or `pm revoke` POST_NOTIFICATIONS on a box app.
 
     Box packages only, never the release app. A device or package without the permission (an
     Android before 13, a build whose manifest lacks it) gets a note, and the run goes on.
     """
     if not package.startswith(f"{BOX_PACKAGE_PREFIX}."):
-        raise die(f"Refusing to grant {NOTIFICATIONS_PERMISSION} to {package}: not a box package.")
-    res = capture(["adb", "-s", serial, "shell", "pm", "grant", package, NOTIFICATIONS_PERMISSION])
+        raise die(f"Refusing to {verb} {NOTIFICATIONS_PERMISSION} on {package}: not a box package.")
+    res = capture(["adb", "-s", serial, "shell", "pm", verb, package, NOTIFICATIONS_PERMISSION])
     detail = (res.stdout + res.stderr).strip()
+    done = {"grant": "granted", "revoke": "revoked"}[verb]
     if res.returncode == 0 and not detail:
-        print(f"granted {NOTIFICATIONS_PERMISSION} to {package}")
+        print(f"{done} {NOTIFICATIONS_PERMISSION} on {package}")
         return
     first_line = detail.splitlines()[-1] if detail else f"exit {res.returncode}"
-    note(f"note: {NOTIFICATIONS_PERMISSION} not granted to {package} ({first_line}); continuing.")
+    note(f"note: {NOTIFICATIONS_PERMISSION} not {done} on {package} ({first_line}); continuing.")
+
+
+def grant_notifications(serial: str, package: str) -> None:
+    """Allow a box app to post notifications, so its first launch registers for push."""
+    set_notification_permission(serial, package, "grant")
+
+
+def revoke_notifications(serial: str, package: str) -> None:
+    """Stop a box app posting notifications, whether or not an earlier run allowed it."""
+    set_notification_permission(serial, package, "revoke")
 
 
 def launch_android(
-    name: str, serial: str, bound: tuple[str, str] | None = None
+    name: str,
+    serial: str,
+    bound: tuple[str, str] | None = None,
+    notifications: bool = False,
 ) -> None:
     """Launch the box app; with `bound` (url, token), restart it handed that connection."""
     package = box_package(name)
-    grant_notifications(serial, package)  # before the launch, so the first one registers for push
+    # Before the launch: a granted app registers for push as it starts, and a revoke kills it.
+    (grant_notifications if notifications else revoke_notifications)(serial, package)
     if bound:
         # A running app has read its mode already: start it afresh so it reads the provision.
         capture(["adb", "-s", serial, "shell", "am", "force-stop", package])
@@ -3911,7 +3942,7 @@ def ci_mode(args: argparse.Namespace) -> str:
 
 def prepare_apk(name: str, wt: Path, args: argparse.Namespace) -> str:
     """The branch's APK at `android_apk(name)`, from CI or built locally; its build stamp."""
-    stamp = worktree_stamp(wt)
+    stamp = android_stamp(wt, name)
     ci_apk = pick_ci_build(wt, ci_mode(args))
     if ci_apk:
         stamp = f"ci:{stamp}"  # a CI build and a local one of the same commit are different APKs
@@ -4029,7 +4060,7 @@ def run_android(name: str, wt: Path, target: Target, args: argparse.Namespace) -
         bound = android_connection(
             name, target, args.server or name, args.force, had_package
         )
-    launch_android(name, serial, bound)
+    launch_android(name, serial, bound, args.notifications)
     if bound:
         record_provisioned(target.name, name, args.server or name, bound[0])
 
@@ -4165,8 +4196,9 @@ def branch_row(name: str, branch: str, state: dict[str, Any]) -> dict[str, Any]:
     """What box knows about one worktree: sync, builds, installs, server and app."""
     wt = worktrees_dir() / name
     stamp = worktree_stamp(wt)
+    apk_stamp = android_stamp(wt, name)
     installed = {
-        dev: ("fresh" if per.get(name) == stamp else "stale")
+        dev: ("fresh" if per.get(name) == apk_stamp else "stale")
         for dev, per in sorted(state["installed"].items())
         if name in per
     }
@@ -4176,7 +4208,7 @@ def branch_row(name: str, branch: str, state: dict[str, Any]) -> dict[str, Any]:
         "worktree": name,
         "sync": sync_label(wt, branch),
         "desktop": build_label(state, DESKTOP, name, stamp, desktop_binary(name)),
-        "android": build_label(state, ANDROID, name, stamp, android_apk(name)),
+        "android": build_label(state, ANDROID, name, apk_stamp, android_apk(name)),
         "installed": installed,
         "server": {
             "running": server_running(name),
@@ -4320,8 +4352,8 @@ def cmd_run(args: argparse.Namespace) -> None:
     if args.server:
         ensure_worktree(args.server)
         args.server = dir_name(args.server)
-    if target.os != ANDROID and (args.ci or args.reinstall):
-        raise UsageError("--ci and --reinstall apply to Android targets only.")
+    if target.os != ANDROID and (args.ci or args.reinstall or args.notifications):
+        raise UsageError("--ci, --reinstall and --notifications apply to Android targets only.")
     if target.os == ANDROID:
         run_android(name, wt, target, args)
     else:
@@ -5100,6 +5132,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--reinstall",
         action="store_true",
         help="uninstall the app first (after a signature mismatch); box re-provisions the token (android)",
+    )
+    run.add_argument(
+        "--notifications",
+        action="store_true",
+        help="let the box app post notifications; without it the permission is revoked (android)",
     )
     run.add_argument("--local-seed", action="store_true", help=LOCAL_SEED_HELP)
     run.set_defaults(fn=cmd_run)

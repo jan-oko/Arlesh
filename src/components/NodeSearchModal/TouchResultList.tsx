@@ -36,7 +36,6 @@ export default function TouchResultList({ results, active, details, nodeOf, onOp
     onTap: onRow(onOpen),
     onDoubleTap: onRow(onOpen),
     onLongPress: onEdit,
-    onFlickUp: () => undefined,
     onSwipe: (id, direction) => onRow(direction === "right" ? onStep : onShowCard)(id),
     defersTap: () => false,
     follow: {

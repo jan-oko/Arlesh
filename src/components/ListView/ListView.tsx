@@ -66,7 +66,7 @@ import { usePublishSelection } from "@/hooks/use-publish-selection";
 import { useTouchCommand } from "@/hooks/use-touch-command";
 import { hasRowsBeneath } from "@/utils/list-rows-beneath";
 import { runAfterSelect, useViewGestures } from "@/hooks/use-view-gestures";
-import { OPEN_EDITOR_IDS } from "@/utils/touch/command-ids";
+import { DELETE_IDS, OPEN_EDITOR_IDS } from "@/utils/touch/command-ids";
 import touchStyles from "@/styles/touch-surface.module.css";
 
 export default function ListView() {
@@ -145,12 +145,12 @@ export default function ListView() {
     settle,
     showToast,
   });
-  // The row context menu: the hand archive, on a row that takes one.
+  // The row context menu: Edit, the hand archive on a row that takes one, and Delete.
   const [rowMenu, setRowMenu] = useState<{ nodeId: string; x: number; y: number; offer: ArchiveOffer } | null>(null);
   const openRowMenu = (nodeId: string, x: number, y: number) => {
     const node = findNode(tree, nodeId);
     if (node === undefined) return;
-    // Every row has Edit, so the menu always opens; the archive item is there only where it applies.
+    // Every row has Edit and Delete, so the menu always opens; the archive item only where it applies.
     const offer = archiveOfferFor(node);
     setSelectedRowId(nodeId);
     setRowMenu({ nodeId, x, y, offer });
@@ -458,6 +458,7 @@ export default function ListView() {
           archive={rowMenu.offer}
           onArchive={() => toggleArchive(rowMenu.nodeId)}
           onEdit={() => runAfterSelect(OPEN_EDITOR_IDS)}
+          onDelete={() => runAfterSelect(DELETE_IDS)}
           onClose={() => setRowMenu(null)}
         />
       )}
@@ -514,6 +515,7 @@ export default function ListView() {
                 onSelect={setSelectedRowId}
                 onToggleRelease={toggleRelease}
                 onOpenEditor={onDoubleClick}
+                onContextMenu={openRowMenu}
               />
             ))}
           </div>
@@ -605,6 +607,7 @@ export default function ListView() {
                   onSelect={setSelectedRowId}
                   onToggleRelease={toggleRelease}
                   onOpenEditor={onDoubleClick}
+                  onContextMenu={openRowMenu}
                 />
               );
             }

@@ -8,16 +8,9 @@ describe("classifyRelease", () => {
     expect(classifyRelease(at(100, 100, 0), at(104, 103, 120))).toEqual({ kind: "tap" });
   });
 
-  it("reads a quick, short move up as a flick", () => {
-    expect(classifyRelease(at(100, 300, 0), at(102, 240, 150))).toEqual({ kind: "flickUp" });
-  });
-
-  it("leaves a slow move up to the scroll", () => {
+  it("reads no move up as anything, however quick: that is the browser's scroll", () => {
+    expect(classifyRelease(at(100, 300, 0), at(102, 240, 150))).toEqual({ kind: "none" });
     expect(classifyRelease(at(100, 300, 0), at(102, 240, 600))).toEqual({ kind: "none" });
-  });
-
-  it("leaves a long move up to the scroll, however fast", () => {
-    expect(classifyRelease(at(100, 500, 0), at(100, 200, 150))).toEqual({ kind: "none" });
   });
 
   it("reads a long enough sideways move as a swipe that way", () => {
