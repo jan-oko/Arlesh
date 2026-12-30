@@ -9,6 +9,18 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Added
+- **Delete in the List View's row menu.** Long-press or right-click a row to delete it, with the same
+  confirmation and undo as the Delete key. Wait rows now have the menu too.
+
+### Fixed
+- **You can leave the long-press menu on a phone.** Tap anywhere outside it, or press Android's Back.
+  The tap only closes the menu. Escape closes it too, and in the Mindmap dragging the node does.
+
+### Removed
+- **The flick up to edit is gone.** On a touchscreen, flicking up on a row or node no longer opens its
+  editor, so it only scrolls. To edit, long-press and choose Edit.
+
 ## [1.2.1] — 2026-12-29
 
 ### Added
