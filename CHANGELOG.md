@@ -9,6 +9,18 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Changed
+- **Swiping an “In progress” notification snoozes it.** It comes back after a while if the Task is
+  still in progress, instead of staying away. How long is a new setting on the phone, under
+  Settings → Notifications (5 minutes to a day, one hour by default), and **Ask later** on a
+  Commitment uses it too.
+
+### Fixed
+- **Task-in-progress notifications come back.** The phone's notifications for Tasks in progress
+  no longer stay gone after a phone restart, an app update or a force stop: they return once the
+  phone can reach the server, and after a force stop once the app is opened. It needs the server
+  updated too.
+
 ## [1.3.0] — 2026-12-30
 
 ### Added
