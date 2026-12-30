@@ -362,3 +362,33 @@ def test_the_poll_form_refuses_a_connect_token_without_an_agent_token(
     )
 
     assert refused.status_code == 401
+
+
+def test_undoing_an_answer_given_from_a_notification_is_heard_as_reopened(
+    live: str, agent_board: dict[str, Any]
+) -> None:
+    agent: Agent = agent_board["agent"]
+    asked = agent.call(
+        "arlesh_waits", operation="ask", task_id=agent_board["task"]["full_id"], title="Which?"
+    )
+    cursor = _poll(live, agent_board, "wait=0&agentic=true")
+    key = f"question:{asked['full_id']}"
+    pressed = httpx.post(
+        f"{live}/push/actions",
+        json={"key": key, "action": "reply", "text": "Blue"},
+        headers=agent_board["admin"],
+    ).json()
+    released = _after(live, agent_board, cursor, "wait=20&agentic=true")
+
+    undone = httpx.post(
+        f"{live}/push/undo",
+        json={"key": key, "step": pressed["step"]},
+        headers=agent_board["admin"],
+    )
+    reopened = _after(live, agent_board, released, "wait=20&agentic=true")
+
+    assert undone.json() == {"outcome": "undone"}, undone.text
+    assert [c["change"] for c in released["changes"]] == ["released"]
+    assert [(c["change"], c["wait_id"]) for c in reopened["changes"]] == [
+        ("reopened", asked["full_id"])
+    ]

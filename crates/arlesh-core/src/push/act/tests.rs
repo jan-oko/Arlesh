@@ -11,6 +11,7 @@ use crate::nodes::id::RowId;
 use crate::nodes::origin::Origin;
 use crate::push::model::{Action, CAPACITY_KEY};
 use crate::scopes::{key::ScopeKey, model::ScopeKind};
+use crate::tasks::answer_drafts::{save_draft, DraftRequest};
 use crate::tasks::model::{
     AgenticStatus, CreateCommitmentRequest, CreateExpectationRequest, CreateTaskRequest,
     ReviewDetails, Status, TaskAgentic, TaskStatus, TimeScope,
@@ -164,10 +165,7 @@ impl Board {
             .unwrap();
         // The step a press names is minted per run; only that it names one is checked here.
         if let ActOutcome::Done { step, .. } = &mut outcome {
-            let takes_back = !matches!(
-                action,
-                Action::Approve | Action::RequestChanges | Action::Reply | Action::Unlock
-            );
+            let takes_back = action != Action::Unlock;
             assert_eq!(step.take().is_some(), takes_back, "{action:?}");
         }
         outcome
@@ -462,7 +460,11 @@ async fn approve_releases_its_own_review_once_and_leaves_other_drafts() {
     let first = board.gesture(&key, Action::Approve, None, None).await;
     let again = board.gesture(&key, Action::Approve, None, None).await;
 
-    assert_eq!((first, again), (WRITTEN, HELD));
+    let told = ActOutcome::Done {
+        note: Some(ActNote::StagedNotSent { text: "no".into() }),
+        step: None,
+    };
+    assert_eq!((first, again), (told, HELD));
     let released = board.read_wait(&review).await;
     assert_eq!(released.status, ExpectationStatus::Released);
     assert_eq!(
@@ -616,4 +618,152 @@ async fn a_key_no_notification_has_is_refused_as_a_request() {
     let error = press(&board.factory, &request, noon()).await.unwrap_err();
 
     assert_eq!(error.kind(), WireErrorKind::InvalidRequest);
+}
+
+/// Presses on a wait as the server does, and answers the step the press names.
+async fn answered(board: &Board, key: &str, action: Action) -> crate::undo::model::GestureId {
+    let mut db = board.factory.connect().await.unwrap();
+    db.undo().open_gesture().await.unwrap();
+    drop(db);
+    let outcome = board.send(key, action, None, Some("Blue")).await;
+    crate::undo::close_gesture(&board.factory, &board.stacks)
+        .await
+        .unwrap();
+    let ActOutcome::Done {
+        step: Some(step), ..
+    } = outcome
+    else {
+        panic!("the press named no step: {outcome:?}");
+    };
+    crate::undo::model::GestureId(step)
+}
+
+#[tokio::test]
+async fn an_approval_is_taken_back_and_the_review_reopens() {
+    let board = board().await;
+    let task = board.agentic_task().await;
+    let review = board.wait(&task, true).await;
+    let key = format!("question:{review}");
+    let step = answered(&board, &key, Action::Approve).await;
+
+    let undone = undo(&board.factory, &board.stacks, &step, noon())
+        .await
+        .unwrap();
+    let again = board.send(&key, Action::Approve, None, None).await;
+
+    assert_eq!(undone, UndoOutcome::Undone);
+    assert!(matches!(again, ActOutcome::Done { .. }), "{again:?}");
+}
+
+#[tokio::test]
+async fn an_approval_is_not_taken_back_once_the_agent_has_finished_its_task() {
+    let board = board().await;
+    let task = board.agentic_task().await;
+    let review = board.wait(&task, true).await;
+    let key = format!("question:{review}");
+    let step = answered(&board, &key, Action::Approve).await;
+    let mut db = board.session().await;
+    let finish = UpdateTaskRequest {
+        status: Some(Status::Agentic(AgenticStatus::Done)),
+        ..Default::default()
+    };
+    write::update_task(&mut db, &task, finish, noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    let undone = undo(&board.factory, &board.stacks, &step, noon())
+        .await
+        .unwrap();
+    let still = board.send(&key, Action::Approve, None, None).await;
+
+    assert_eq!(undone, UndoOutcome::Stale);
+    assert!(matches!(still, ActOutcome::Already { .. }), "{still:?}");
+}
+
+async fn staged(board: &Board) -> Vec<(Option<String>, Option<ReviewVerdict>)> {
+    let mut db = board.session().await;
+    let drafts = db.answer_drafts().list().await.unwrap();
+    drafts
+        .into_iter()
+        .map(|draft| (draft.answer, draft.verdict))
+        .collect()
+}
+
+#[tokio::test]
+async fn an_undone_answer_is_staged_again_and_a_new_press_replaces_it() {
+    let board = board().await;
+    let task = board.agentic_task().await;
+    let review = board.wait(&task, true).await;
+    let key = format!("question:{review}");
+    let step = answered(&board, &key, Action::RequestChanges).await;
+    assert!(staged(&board).await.is_empty());
+
+    undo(&board.factory, &board.stacks, &step, noon())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        staged(&board).await,
+        [(
+            Some("Blue".to_owned()),
+            Some(ReviewVerdict::ChangesRequested)
+        )]
+    );
+
+    let approved = board.send(&key, Action::Approve, None, None).await;
+
+    assert_eq!(
+        approved,
+        ActOutcome::Done {
+            note: Some(ActNote::StagedNotSent {
+                text: "Blue".into()
+            }),
+            step: None,
+        }
+    );
+    assert!(staged(&board).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_staged_answer_written_in_the_app_is_told_of_and_comes_back_with_undo() {
+    let board = board().await;
+    let task = board.agentic_task().await;
+    let question = board.wait(&task, false).await;
+    let key = format!("question:{question}");
+    let mut db = board.session().await;
+    let typed = DraftRequest {
+        answer: Some("Green, probably".into()),
+        verdict: None,
+    };
+    save_draft(&mut db, &question, typed, noon()).await.unwrap();
+    db.commit().await.unwrap();
+
+    let step = answered(&board, &key, Action::Reply).await;
+    undo(&board.factory, &board.stacks, &step, noon())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        staged(&board).await,
+        [(Some("Blue\n\nGreen, probably".to_owned()), None)]
+    );
+}
+
+#[tokio::test]
+async fn an_undone_approval_is_staged_again() {
+    let board = board().await;
+    let task = board.agentic_task().await;
+    let review = board.wait(&task, true).await;
+    let key = format!("question:{review}");
+    let step = answered(&board, &key, Action::Approve).await;
+
+    undo(&board.factory, &board.stacks, &step, noon())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        staged(&board).await,
+        [(None, Some(ReviewVerdict::Approved))]
+    );
 }

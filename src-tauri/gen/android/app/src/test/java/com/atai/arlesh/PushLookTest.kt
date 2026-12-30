@@ -42,7 +42,9 @@ class PushLookTest {
   @Test
   fun theButtonsThatSpeakToAnAgentNeedTheUnlock() {
     assertEquals(
-      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.REPLY, Button.UNLOCK),
+      listOf(
+        Button.APPROVE, Button.REQUEST_CHANGES, Button.REPLY, Button.UNLOCK, Button.UNDO_ANSWER,
+      ),
       Button.entries.filter { it.needsUnlock },
     )
     assertEquals(listOf(Button.REQUEST_CHANGES, Button.REPLY), Button.entries.filter { it.needsText })
@@ -169,12 +171,12 @@ class PushLookTest {
   }
 
   @Test
-  fun aPressThatWroteOffersUndoForLonger() {
+  fun aPressThatWroteOffersUndo() {
     val reply = Reply("done", step = "abc")
     val look = PushLook.of(working, State.Answered(Button.PAUSE, reply))
 
     assertEquals(listOf(Button.UNDO), look.buttons)
-    assertEquals(10_000L, look.goesAfterMillis)
+    assertEquals(5_000L, look.goesAfterMillis)
     assertEquals("abc", look.notice.fields()["step"])
     assertEquals(false, look.mirrors)
   }
@@ -208,6 +210,34 @@ class PushLookTest {
 
     assertEquals(listOf(Button.UNDO), look.buttons)
     assertEquals(null, look.notice.step)
+  }
+
+  @Test
+  fun anAnswerIsUndoneOnlyFromAnUnlockedPhone() {
+    val done = PushLook.of(question, State.Answered(Button.REPLY, Reply("done", step = "abc")))
+
+    assertEquals(listOf(Button.UNDO_ANSWER), done.buttons)
+    assertEquals(5_000L, done.goesAfterMillis)
+
+    val locked = PushLook.of(done.notice, State.Locked(Button.UNDO_ANSWER))
+
+    assertEquals(Line.UNLOCK_FIRST, locked.line)
+    assertEquals(listOf(Button.UNDO_ANSWER), locked.buttons)
+    assertEquals("abc", locked.notice.step)
+
+    val undone = PushLook.of(done.notice, State.Answered(Button.UNDO_ANSWER, Reply("undone")))
+
+    assertEquals(listOf(Button.REPLY), undone.buttons)
+  }
+
+  @Test
+  fun aStagedAnswerThatWasNotSentStaysOnTheScreen() {
+    val reply = Reply("done", step = "abc", unsent = "Green")
+    val look = PushLook.of(question, State.Answered(Button.REPLY, reply))
+
+    assertEquals("Green", look.unsent)
+    assertEquals(null, look.goesAfterMillis)
+    assertEquals(listOf(Button.UNDO_ANSWER), look.buttons)
   }
 
   @Test

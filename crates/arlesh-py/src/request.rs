@@ -1940,8 +1940,7 @@ async fn dispatch(
         }
         Request::UndoPress { step } => {
             let gesture = arlesh_core::undo::model::GestureId(step);
-            let reversal = arlesh_core::undo::undo_unchanged(factory, stacks, &gesture).await;
-            json(push::model::UndoOutcome::from(reversal.wired()?))
+            json(push::act::undo(factory, stacks, &gesture, now()).await?)
         }
         Request::Undo => json(arlesh_core::undo::undo(factory, stacks).await.wired()?),
         Request::Redo => json(arlesh_core::undo::redo(factory, stacks).await.wired()?),

@@ -106,7 +106,7 @@ impl UndoStacks {
     }
 
     /// Drops `gesture` from the Undo Stack, wherever it is in it: it was taken back by name.
-    pub(super) fn remove(&self, gesture: &GestureId) {
+    pub fn forget(&self, gesture: &GestureId) {
         self.locked()
             .undoable
             .retain(|stacked| stacked.gesture() != gesture);

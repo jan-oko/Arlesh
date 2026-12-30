@@ -182,7 +182,7 @@ Each is one Gesture of the phone's client, through the writer the app's own gest
 
 Approve, Request changes and Reply release **only their own wait**. Answers staged on other waits
 ([ADR 0021](../adr/0021-staged-answers-sent-as-a-batch.md)) stay staged, and a draft on this wait is
-removed in the same transaction. The record is the same as an answer given in the app.
+removed in the same transaction ([Undo](#undo-on-a-result) says what becomes of its text). The record is the same as an answer given in the app.
 
 **Tomorrow** (plan the Task for the next day) was considered for Overdue Tasks and left out for
 now (user, 2026-12-30).
@@ -197,7 +197,7 @@ now (user, 2026-12-30).
 
 | Outcome | The notification |
 | --- | --- |
-| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after 5 seconds (D), or after 10 when it has **Undo** ([Undo](#undo-on-a-result)) |
+| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after 5 seconds (D), **Undo** included ([Undo](#undo-on-a-result)) |
 | `already` | The same as `done`: a repeat, or the same change made elsewhere |
 | `gone` | What it now is ("Already answered", "Already judged: Broken", "No longer there"); goes after 10 seconds (D) |
 | `changed` | "This changed since": redrawn with the current title and buttons. Nothing was written |
@@ -222,16 +222,32 @@ after a week (D).
 
 ### Undo on a result
 
-The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept** and
-**Broken** has **Undo** for as long as it shows, which is 10 seconds (D). None while it says
-*Sending…*. None on Approve, Request changes, Reply or Unlock: the agent has been told.
-Like the press it undoes, it needs no unlock.
+The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept**,
+**Broken**, **Approve**, **Request changes** and **Reply** has **Undo** for as long as it shows,
+which is 5 seconds, as long as any result (the user's ruling). None while it says *Sending…*, and none on **Unlock**. It needs the unlock
+exactly when the press it undoes did ([Locked phone](#locked-phone)).
+
+- **An answer to an agent** reopens its wait, and the agent hears `reopened`, which tells it to stop
+  what depended on the answer, as when the app's own undo takes an answer back. What the agent has
+  done outside the board (a merge, say) is not reversed.
+- **What was sent comes back staged** (the user's ruling), as when the app's undo takes back a sent
+  batch ([ADR 0021](../adr/0021-staged-answers-sent-as-a-batch.md)): the answer to a question, a
+  review's verdict and note, an approval too. Nothing sends it by itself; the next **Send** in the
+  app, which sends every staged answer, includes it. Pressing a button on the redrawn notification
+  sends the new answer and leaves nothing staged.
+- **An answer already staged** on that wait, with other text, is not sent by a press. The result
+  says so and shows the text, and does not go by itself, its **Undo** with it. Undoing stages both,
+  the sent text first (D).
 
 - **Exactly that press.** A written press answers with its `step`, the undo step it made, and
   `POST /push/undo` takes that step back. Nothing is written when a row it wrote has been written
   since by anyone, or when something was hung under a row it made: "Not undone: it has changed
   since". The same when the server has restarted, which empties the undo history. Sent twice, the
   second answers `already`.
+- **Never a finished Task with an open wait** (D). An agent that set its Task Done after an
+  approval wrote nothing the answer did, so this is checked apart: an Undo that would leave a wait
+  open under a Done or archived Task writes nothing and says it has changed since. A follow-up wait
+  the agent raised in the meantime does not stop it: both are then open.
 - **Afterwards** the notification is redrawn as it arrived, under "Undone", with its buttons. A Task
   in progress has its ongoing notification back; what the undone press had started is withdrawn.
 - **Ask later** wrote nothing on the board. Its **Undo** cancels the reminder, so the Commitment
@@ -249,7 +265,8 @@ write is pending, so nothing local is overwritten.
 ### Locked phone
 
 Approve, Request changes, Reply and Unlock speak to an agent or start it working, which an undo on
-the board cannot call back, so they need the phone unlocked (the user's ruling). The other buttons
+the board cannot wholly call back, so they need the phone unlocked (the user's ruling). So does the
+**Undo** of an answer (the user's ruling); the other Undos do not. The other buttons
 change one item, reversibly, so they work on the lock screen (the user's ruling). Someone
 holding the locked phone can therefore finish, start, skip or judge the items shown there, and
 nothing else. Whether the lock screen shows a notification's content is Android's own setting.

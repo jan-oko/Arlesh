@@ -6,7 +6,7 @@
 //! uses. So a press sent twice never toggles anything, and a stale one writes nothing. See
 //! `docs/adr/0022-notification-action-buttons.md`.
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDateTime, Timelike};
 
 use crate::{
     agents::{self, model::AgentAction, service::CapacityHold},
@@ -21,8 +21,11 @@ use crate::{
     },
 };
 
+use crate::tasks::answer_drafts::AnswerDraft;
+use crate::undo::{model::GestureId, stacks::UndoStacks, Reversal};
+
 use super::{
-    model::{ActNote, ActOutcome, ActRequest, Action, ActionRefusal, Gone, Offer},
+    model::{ActNote, ActOutcome, ActRequest, Action, ActionRefusal, Gone, Offer, UndoOutcome},
     rules::{
         actions::{self, HandLock, Subject},
         key::{FactKey, TaskNews},
@@ -65,12 +68,79 @@ pub async fn press(
     }
 }
 
-/// Whether a press of `action` can be taken back: it wrote to the board, and told no agent.
+/// Whether a press of `action` can be taken back: every write but **Unlock**'s.
 fn takes_back(action: Action) -> bool {
-    matches!(
-        action,
-        Action::Done | Action::Start | Action::Pause | Action::Skip | Action::Kept | Action::Broken
-    )
+    !matches!(action, Action::Unlock | Action::AskLater)
+}
+
+/// **Undo** on a press's result: reverses the step it named, only while nothing it wrote has been
+/// written since, and never so as to reopen a wait under a Task that is finished or put away.
+#[tracing::instrument(skip(factory, stacks))]
+pub async fn undo(
+    factory: &SessionFactory,
+    stacks: &UndoStacks,
+    step: &GestureId,
+    now: NaiveDateTime,
+) -> Result<UndoOutcome, WireError> {
+    let mut db = factory.begin().await.map_err(WireError::from_error)?;
+    let reversal = crate::undo::reverse_unchanged(&mut db, step)
+        .await
+        .map_err(WireError::from_error)?;
+    if reversal != Reversal::Undone {
+        return Ok(reversal.into());
+    }
+    if reopens_under_finished(&mut db, step, now).await? {
+        return Ok(UndoOutcome::Stale);
+    }
+    db.commit().await.map_err(WireError::from_error)?;
+    stacks.forget(step);
+    Ok(UndoOutcome::Undone)
+}
+
+/// Whether a wait `step` wrote now stands open under a Task that is done or archived. An agent
+/// finishing its Task after an approval writes nothing the step did, so the rows do not show it.
+async fn reopens_under_finished(
+    db: &mut Db<Transactional>,
+    step: &GestureId,
+    now: NaiveDateTime,
+) -> Result<bool, WireError> {
+    let entries = db
+        .undo()
+        .entries_for(step)
+        .await
+        .map_err(WireError::from_error)?;
+    let waits: Vec<String> = entries
+        .iter()
+        .filter(|entry| entry.table == "expectations")
+        .filter_map(|entry| entry.after.as_ref())
+        .flat_map(|image| image.columns())
+        .filter(|(column, _)| *column == "id")
+        .filter_map(|(_, id)| id.as_str().map(str::to_owned))
+        .collect();
+    if waits.is_empty() {
+        return Ok(false);
+    }
+    let blocking = agents::service::blocking(db, now)
+        .await
+        .map_err(WireError::from_error)?;
+    let load = mindmap::board(db, now, blocking)
+        .await
+        .map_err(WireError::from_error)?;
+    Ok(load
+        .expectations
+        .iter()
+        .filter(|wait| waits.contains(&wait.id.to_string()))
+        .filter(|wait| wait.status == ExpectationStatus::Pending)
+        .any(|wait| {
+            load.tasks
+                .iter()
+                .filter(|task| task.id == wait.parent_id)
+                .any(|task| {
+                    task.status.is_done()
+                        || task.archival == TaskArchival::Archived
+                        || subject::is_archived(&load.lifecycles, "task", &task.id)
+                })
+        }))
 }
 
 /// What a press came to, and whether its transaction is to be kept.
@@ -330,16 +400,70 @@ async fn on_wait(
         verdict,
         ..UpdateExpectationRequest::default()
     };
+    let unsent = stage(db, id, &update, now).await?;
     let result = write::update_expectation(db, id, update, now).await;
-    let attempt = written(
+    let mut attempt = written(
         result.map_err(WireError::from_error),
         actions::offer(&subject),
     )?;
+    if let Attempt::Keep(ActOutcome::Done { note, .. }) = &mut attempt {
+        *note = unsent.map(|text| ActNote::StagedNotSent { text });
+    }
     db.answer_drafts()
         .delete(id)
         .await
         .map_err(WireError::from_error)?;
     Ok(attempt)
+}
+
+/// Stages what `release` is about to send, so that deleting the draft after it is a step **Undo**
+/// reverses: the answer comes back staged, as after undoing a batch sent from the app. The staging
+/// itself is not journalled, or reversing the step would take it out again.
+///
+/// A draft already there with other text is kept under the text being sent, and that older text is
+/// answered so the phone can show it: it was not sent.
+async fn stage(
+    db: &mut Db<Transactional>,
+    wait: &NodeId,
+    release: &UpdateExpectationRequest,
+    now: NaiveDateTime,
+) -> Result<Option<String>, WireError> {
+    let sent = release.answer.clone().flatten();
+    let drafts = db
+        .answer_drafts()
+        .list()
+        .await
+        .map_err(WireError::from_error)?;
+    let unsent = drafts
+        .into_iter()
+        .find(|draft| draft.wait_id == *wait)
+        .and_then(|draft| draft.answer)
+        .filter(|old| !old.trim().is_empty() && sent.as_deref() != Some(old.trim()));
+    let answer = match (&sent, &unsent) {
+        (Some(sent), Some(old)) => Some(format!("{sent}\n\n{old}")),
+        (sent, old) => sent.clone().or_else(|| old.clone()),
+    };
+    let draft = AnswerDraft {
+        wait_id: wait.clone(),
+        answer,
+        verdict: release.verdict,
+        // The column holds whole seconds.
+        saved_at: now.with_nanosecond(0).unwrap_or(now),
+    };
+    let previous = db
+        .undo()
+        .set_suppressed(true)
+        .await
+        .map_err(WireError::from_error)?;
+    db.answer_drafts()
+        .upsert(&draft)
+        .await
+        .map_err(WireError::from_error)?;
+    db.undo()
+        .set_suppressed(previous)
+        .await
+        .map_err(WireError::from_error)?;
+    Ok(unsent)
 }
 
 pub(super) fn hand_locks(hold: &CapacityHold) -> Vec<HandLock> {

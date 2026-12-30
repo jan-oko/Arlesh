@@ -123,6 +123,12 @@ journal is the source, not the stack, so a repeat finds the rows already restore
 `already`. Calling the ordinary undo was rejected: it takes whatever is newest, which after a press
 in the app, or a second press, is another step.
 
+An answer to an agent is undone the same way, which reopens its wait and so sends the agent
+`reopened`. So that the answer comes back staged, the press writes it to `answer_drafts` with
+journalling suppressed and then deletes that row as part of the step: reversing the step restores
+it. A second write after the undo would have been another step, or none. One rule is checked beside the rows: the transaction is dropped if it would leave a wait
+open under a Task that is done or archived.
+
 A newer write to other rows that depends on this one, such as a parent finished because this Task
 was, is not detected: the check is of rows, not of rules.
 

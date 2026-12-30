@@ -292,6 +292,11 @@ pub enum ActNote {
         /// When the window resets, as the agent reported it.
         resets_at: String,
     },
+    /// The wait had a staged answer that the press did not send. **Undo** stages it again.
+    StagedNotSent {
+        /// Its text.
+        text: String,
+    },
     /// **Ask later** was taken: the Commitment is asked about again.
     Reminder {
         /// When, on the server's clock.

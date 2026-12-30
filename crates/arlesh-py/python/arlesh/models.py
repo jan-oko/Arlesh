@@ -41,6 +41,18 @@ class ActNoteUsageLimit(BaseModel):
     """
 
 
+class ActNoteStagedNotSent(BaseModel):
+    """
+    The wait had a staged answer that the press did not send. **Undo** stages it again.
+    """
+
+    kind: Literal["staged_not_sent"]
+    text: str
+    """
+    Its text.
+    """
+
+
 class ActNoteReminder(BaseModel):
     """
     **Ask later** was taken: the Commitment is asked about again.
@@ -58,7 +70,7 @@ class ActOutcomeDone(BaseModel):
     Written.
     """
 
-    note: ActNoteUsageLimit | ActNoteReminder | None = None
+    note: ActNoteUsageLimit | ActNoteStagedNotSent | ActNoteReminder | None = None
     """
     Something worth saying about it.
     """
@@ -74,7 +86,7 @@ class ActOutcomeAlready(BaseModel):
     What the button asks for already holds; nothing was written.
     """
 
-    note: ActNoteUsageLimit | ActNoteReminder | None = None
+    note: ActNoteUsageLimit | ActNoteStagedNotSent | ActNoteReminder | None = None
     """
     Something worth saying about it.
     """
@@ -6511,7 +6523,7 @@ class MindmapLoad(BaseModel):
 
 
 # The tagged unions, by the names the Rust types have.
-ActNote: TypeAlias = ActNoteUsageLimit | ActNoteReminder
+ActNote: TypeAlias = ActNoteUsageLimit | ActNoteStagedNotSent | ActNoteReminder
 CapacityCause: TypeAlias = CapacityCauseAgentLocked | CapacityCauseAccountLocked | CapacityCauseUsageLimit
 Dependency: TypeAlias = DependencyTask | DependencyGoal | DependencyExpectation
 FlowHabitResult: TypeAlias = FlowHabitResultLoaded | FlowHabitResultFailed

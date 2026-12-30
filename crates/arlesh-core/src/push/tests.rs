@@ -617,18 +617,18 @@ async fn pressed_in_a_step(
 
 #[tokio::test]
 async fn a_press_is_taken_back_once_and_only_while_nothing_it_wrote_changed() {
+    use crate::push::model::UndoOutcome;
     use crate::tasks::model::TaskStatus;
-    use crate::undo::{undo_unchanged, Reversal};
     let (factory, task) = mirrored().await;
     let stacks = crate::undo::stacks::UndoStacks::new();
     set_status(&factory, &task, TaskStatus::InProgress).await;
     let step = pressed_in_a_step(&factory, &stacks, Action::Pause).await;
 
-    let first = undo_unchanged(&factory, &stacks, &step).await.unwrap();
-    let second = undo_unchanged(&factory, &stacks, &step).await.unwrap();
+    let first = act::undo(&factory, &stacks, &step, noon()).await.unwrap();
+    let second = act::undo(&factory, &stacks, &step, noon()).await.unwrap();
 
-    assert_eq!(first, Reversal::Undone);
-    assert_eq!(second, Reversal::AlreadyUndone);
+    assert_eq!(first, UndoOutcome::Undone);
+    assert_eq!(second, UndoOutcome::Already);
     assert!(stacks.status().undo.is_none());
 
     sent_after(&factory, ChangeOrigin::Agent).await;
@@ -638,9 +638,9 @@ async fn a_press_is_taken_back_once_and_only_while_nothing_it_wrote_changed() {
     let step = pressed_in_a_step(&factory, &stacks, Action::Done).await;
     set_status(&factory, &task, TaskStatus::Started).await;
 
-    let changed = undo_unchanged(&factory, &stacks, &step).await.unwrap();
+    let changed = act::undo(&factory, &stacks, &step, noon()).await.unwrap();
 
-    assert_eq!(changed, Reversal::Stale);
+    assert_eq!(changed, UndoOutcome::Stale);
 }
 
 #[tokio::test]

@@ -80,7 +80,7 @@ use std::collections::BTreeMap;
 use sqlx::SqliteConnection;
 
 use crate::database::client::ClientId;
-use crate::database::session::SessionFactory;
+use crate::database::session::{Db, SessionFactory, Transactional};
 use error::UndoError;
 use model::{
     GestureId, GestureSummary, JournalEntry, RowImage, StackedGesture, UndoContext, WriteSource,
@@ -348,14 +348,13 @@ pub enum Reversal {
 
 /// Reverses `gesture`, wherever it stands in this client's history, only while nothing it wrote
 /// has been written since. So a newer step, this client's or anyone's, is never undone with it.
-/// The check and the reversal are one transaction.
-#[tracing::instrument(skip(factory, stacks))]
-pub async fn undo_unchanged(
-    factory: &SessionFactory,
-    stacks: &UndoStacks,
+/// The check and the reversal are in the caller's transaction, which it commits to keep the
+/// reversal and drops to refuse it; [`UndoStacks::forget`] follows a commit.
+#[tracing::instrument(skip(db))]
+pub async fn reverse_unchanged(
+    db: &mut Db<Transactional>,
     gesture: &GestureId,
 ) -> Result<Reversal, UndoError> {
-    let mut db = factory.begin().await?;
     let entries = db.undo().entries_for(gesture).await?;
     let Some(last) = entries.last().map(|entry| entry.seq) else {
         return Ok(Reversal::Stale);
@@ -379,8 +378,6 @@ pub async fn undo_unchanged(
         return Ok(Reversal::Stale);
     }
     db.undo().replay(&entries, Replay::Inverse).await?;
-    db.commit().await?;
-    stacks.remove(gesture);
     Ok(Reversal::Undone)
 }
 

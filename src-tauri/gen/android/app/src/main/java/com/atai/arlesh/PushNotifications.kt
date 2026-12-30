@@ -34,7 +34,8 @@ object PushNotifications {
     // A question's or review's text names itself, so it stands in place of the sentence.
     val rest = if (look.cut) context.getString(R.string.push_cut) else null
     val typed = look.typed?.let { context.getString(R.string.push_typed, it) }
-    val long = listOfNotNull(line, typed, notice.body ?: subject, rest).joinToString("\n")
+    val unsent = look.unsent?.let { context.getString(R.string.push_unsent, it) }
+    val long = listOfNotNull(line, typed, unsent, notice.body ?: subject, rest).joinToString("\n")
     val builder = NotificationCompat.Builder(context, notice.channel)
       .setSmallIcon(R.drawable.ic_stat_arlesh)
       .setContentTitle(context.getString(R.string.app_name))
@@ -199,7 +200,7 @@ object PushNotifications {
     Button.APPROVE ->
       if (notice.merges) R.string.push_button_approve_merge else R.string.push_button_approve
     Button.REQUEST_CHANGES -> R.string.push_button_request_changes
-    Button.UNDO -> R.string.push_button_undo
+    Button.UNDO, Button.UNDO_ANSWER -> R.string.push_button_undo
     Button.REPLY -> R.string.push_button_reply
     Button.UNLOCK -> R.string.push_button_unlock
   }
