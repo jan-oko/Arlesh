@@ -104,6 +104,19 @@ async def test_a_message_is_a_high_priority_data_message_with_a_signed_in_token(
     }
 
 
+async def test_a_task_in_progress_is_sent_at_normal_priority_and_withdrawn_with_two_fields(
+    account: ServiceAccount,
+) -> None:
+    google = Google()
+    withdrawal = PushEvent(key="progress:3", value="withdraw", channel=Channel.task_progress)
+
+    await sender(account, google).send("device-token", withdrawal)
+
+    message = json.loads(google.requests[-1].content)["message"]
+    assert message["android"] == {"priority": "NORMAL"}
+    assert message["data"] == {"channel": "task_progress", "tag": "progress:3", "withdraw": "1"}
+
+
 async def test_the_access_token_is_reused_until_it_nears_its_end(account: ServiceAccount) -> None:
     google = Google()
     fcm = sender(account, google)

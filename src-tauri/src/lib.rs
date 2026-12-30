@@ -8,6 +8,7 @@ pub mod commands;
 pub mod icon;
 mod logging;
 pub mod notifications;
+pub mod push_action;
 pub mod tray;
 pub mod windows;
 

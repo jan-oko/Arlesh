@@ -296,3 +296,19 @@ mod review_content {
         );
     }
 }
+
+#[test]
+fn a_pull_request_link_is_read_as_the_frontend_reads_it() {
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../conformance/review-links.json"
+    ))
+    .unwrap();
+    for case in corpus["cases"].as_array().unwrap() {
+        let url = case["url"].as_str().unwrap();
+        assert_eq!(
+            links_pull_request([url]),
+            case["pullRequest"].as_bool().unwrap(),
+            "{url}"
+        );
+    }
+}

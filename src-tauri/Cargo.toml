@@ -53,6 +53,11 @@ axum = "0.8.9"
 schemars = "1.2.2"
 arlesh-workspace-hack = { version = "0.1", path = "../crates/arlesh-workspace-hack" }
 
+# `PushNative.act`, a notification's button, is a JNI entry of the app's library. The version is the
+# one Tauri links.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
 # Client mode keeps the server token in the OS keychain: the macOS Keychain, the Windows Credential
 # Manager, or the Secret Service on Linux (through libdbus, which Tauri already links). Android has
 # no keychain this crate reaches, so it keeps the token in a file in app-private storage instead.
@@ -91,5 +96,7 @@ tauri = { version = "2", features = ["test"] }
 # The same crate sqlx links, named so the test helpers can copy a migrated template database into a
 # test's own with SQLite's backup API (`tests/helpers/mod.rs`). Keep it on sqlx's version.
 libsqlite3-sys = "0.30"
+# A throwaway data directory per test of a notification's press.
+uuid = { version = "1", features = ["v4"] }
 # Switches on `tid`, `tkey` and `From<i64> for NodeId`, the helpers the integration tests write ids with.
 arlesh-rules = { path = "../crates/arlesh-rules", features = ["test-support"] }

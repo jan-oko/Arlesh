@@ -36,6 +36,8 @@ from arlesh.backends import (
 )
 from arlesh.errors import InvalidRequest, NotPermitted, from_native
 from arlesh.models import (
+    ActOutcome,
+    ActRequest,
     AgentAction,
     AgentsOverview,
     AnswerDraft,
@@ -104,6 +106,7 @@ from arlesh.models import (
     TaskDependencyEdge,
     TaskWithBlockers,
     TimeScope,
+    UndoOutcome,
     UndoStatus,
     UpdateCommitmentRequest,
     UpdateDomainRequest,
@@ -833,6 +836,17 @@ class Database(ABC):
     @abstractmethod
     async def set_agent_account_locked(self, label: str, locked: bool) -> None:
         """Locks or unlocks a whole account by hand."""
+
+    @abstractmethod
+    async def act_push(self, request: ActRequest) -> ActOutcome:
+        """Presses a button of a phone notification: one checked write, or why nothing was
+        written. A database behind an ``arlesh-server`` refuses it: the press is the phone's own
+        call."""
+
+    @abstractmethod
+    async def undo_press(self, step: str) -> UndoOutcome:
+        """**Undo** on a notification's result: takes back the step a press named, while nothing
+        it wrote has changed since. A database behind an ``arlesh-server`` refuses it."""
 
     @abstractmethod
     async def delete_nodes(self, nodes: list[GestureNode]) -> None:
@@ -1623,6 +1637,12 @@ class Arlesh(Database):
     async def set_agent_account_locked(self, label: str, locked: bool) -> None:
         await self._call(_NOTHING, "set_agent_account_locked", label=label, locked=locked)
 
+    async def act_push(self, request: ActRequest) -> ActOutcome:
+        return await self._call(_ACT_OUTCOME, "act_push", request=request)
+
+    async def undo_press(self, step: str) -> UndoOutcome:
+        return await self._call(_UNDO_OUTCOME, "undo_press", step=step)
+
     async def delete_nodes(self, nodes: list[GestureNode]) -> None:
         await self._call(_NOTHING, "delete_nodes", nodes=nodes)
 
@@ -1750,6 +1770,8 @@ _RECURRENCE = TypeAdapter(FlowRecurrence)
 _MATERIALIZED = TypeAdapter(MaterializedFlow)
 _FORK: TypeAdapter[ForkedTemplate | None] = TypeAdapter(ForkedTemplate | None)
 _DEPENDENCIES = TypeAdapter(list[Dependency])
+_ACT_OUTCOME: TypeAdapter[ActOutcome] = TypeAdapter(ActOutcome)
+_UNDO_OUTCOME: TypeAdapter[UndoOutcome] = TypeAdapter(UndoOutcome)
 _STATUS_STEP = TypeAdapter(StatusStepOutcome)
 _INSTANT: TypeAdapter[datetime | None] = TypeAdapter(datetime | None)
 _COUNT = TypeAdapter(int)

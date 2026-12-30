@@ -6,7 +6,10 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use arlesh_core::error::WireError;
+use arlesh_core::{
+    error::WireError,
+    push::model::{ActOutcome, ActRequest, UndoOutcome},
+};
 
 use super::{Call, HttpBackend};
 
@@ -32,11 +35,42 @@ impl HttpBackend {
         self.read(Call::new(Method::GET, "/push".to_owned())).await
     }
 
-    /// Registers this device's FCM token with the server, replacing its last.
-    pub async fn register_push(&self, fcm_token: &str) -> Result<Registered, WireError> {
+    /// Registers this device's FCM token with the server, replacing its last. `supports` is what
+    /// this app understands of a message; a server that does not know the field ignores it.
+    pub async fn register_push(
+        &self,
+        fcm_token: &str,
+        supports: &[&str],
+    ) -> Result<Registered, WireError> {
         self.write(
             Call::new(Method::PUT, "/devices/current/push".to_owned())
-                .json(&json!({ "fcm_token": fcm_token })),
+                .json(&json!({ "fcm_token": fcm_token, "supports": supports })),
+        )
+        .await
+    }
+
+    /// Presses a notification's button. Sent whatever the server was last seen as, unlike the
+    /// board's writes: the press is what finds out, and nothing is shown read-only for it.
+    pub async fn act_push(&self, request: &ActRequest) -> Result<ActOutcome, WireError> {
+        self.send(Call::new(Method::POST, "/push/actions".to_owned()).json(&json!(request)))
+            .await
+    }
+
+    /// **Ask later** on a Commitment's notification: it is asked about again in an hour. Sent as
+    /// [`Self::act_push`] is.
+    pub async fn remind_push(&self, key: &str) -> Result<ActOutcome, WireError> {
+        self.send(
+            Call::new(Method::POST, "/push/reminders".to_owned()).json(&json!({ "key": key })),
+        )
+        .await
+    }
+
+    /// **Undo** on a notification's result: the step a press named, or, with none, its
+    /// **Ask later**. Sent as [`Self::act_push`] is; sent twice it answers `already`.
+    pub async fn undo_push(&self, key: &str, step: Option<&str>) -> Result<UndoOutcome, WireError> {
+        self.send(
+            Call::new(Method::POST, "/push/undo".to_owned())
+                .json(&json!({ "key": key, "step": step })),
         )
         .await
     }

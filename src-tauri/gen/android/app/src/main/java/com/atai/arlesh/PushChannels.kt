@@ -6,7 +6,7 @@ import android.content.Context
 import android.os.Build
 
 /**
- * The five notification channels, one per event type the server pushes. The user switches each in
+ * The seven notification channels, one per event type the server pushes. The user switches each in
  * Android's system settings; the server tags every message with its channel id and stores no toggles.
  * Ids match the server's `Channel` (`arlesh.server.ports.push.push_store`).
  */
@@ -19,6 +19,9 @@ object PushChannels {
     Spec("task_generated", R.string.channel_task_generated, NotificationManager.IMPORTANCE_DEFAULT),
     Spec("capacity_locked", R.string.channel_capacity_locked, NotificationManager.IMPORTANCE_DEFAULT),
     Spec("capacity_cleared", R.string.channel_capacity_cleared, NotificationManager.IMPORTANCE_DEFAULT),
+    Spec("commitment_due", R.string.channel_commitment_due, NotificationManager.IMPORTANCE_DEFAULT),
+    // Silent: a state being mirrored, not news.
+    Spec("task_progress", R.string.channel_task_progress, NotificationManager.IMPORTANCE_LOW),
   )
 
   /** Creates the channels. Idempotent: a channel that exists keeps what the user changed. */
@@ -44,6 +47,8 @@ object PushChannels {
       "task_generated" -> context.getString(R.string.push_task_generated, task)
       "capacity_locked" -> context.getString(R.string.push_capacity_locked)
       "capacity_cleared" -> context.getString(R.string.push_capacity_cleared)
+      "commitment_due" -> context.getString(R.string.push_commitment_due, task)
+      "task_progress" -> context.getString(R.string.push_task_progress, task)
       else -> null
     }
   }

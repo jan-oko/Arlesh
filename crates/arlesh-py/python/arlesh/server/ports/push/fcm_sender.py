@@ -20,7 +20,7 @@ from loguru import logger
 from pydantic import BaseModel, ValidationError
 
 from arlesh.server.ports.push.push_sender import Delivery, PushSender
-from arlesh.server.ports.push.push_store import PushEvent
+from arlesh.server.ports.push.push_store import Channel, PushEvent
 
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
@@ -126,8 +126,10 @@ def _message(fcm_token: str, event: PushEvent) -> dict[str, Any]:
         "message": {
             "token": fcm_token,
             "data": event.data(),
-            # High priority is what lets a data message reach a phone in Doze.
-            "android": {"priority": "HIGH"},
+            # High priority is what lets a data message reach a phone in Doze. A Task in progress
+            # is silent and can wait for the phone to wake, and FCM lowers the priority of an app
+            # whose high-priority messages show nothing.
+            "android": {"priority": "NORMAL" if event.channel is Channel.task_progress else "HIGH"},
         }
     }
 

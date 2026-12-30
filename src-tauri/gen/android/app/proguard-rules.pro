@@ -42,3 +42,9 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.atai.arlesh.PushService
+
+# A notification's button calls Rust through PushNative: the native function is found by the class's
+# and the method's names, so neither may be renamed.
+-keep class com.atai.arlesh.PushNative {
+    native <methods>;
+}

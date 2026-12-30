@@ -31,6 +31,8 @@ enum Request {
     Register {
         client: String,
         fcm_token: String,
+        #[serde(default)]
+        supports: Vec<String>,
         now: Option<NaiveDateTime>,
     },
     /// Removes a device's registration; answers whether it had one.
@@ -41,6 +43,20 @@ enum Request {
     Plan {
         now: Option<NaiveDateTime>,
         origin: ChangeOrigin,
+        #[serde(default)]
+        looked_at: Option<NaiveDateTime>,
+    },
+    /// **Ask later**: puts a Commitment off for one device.
+    Remind {
+        client: String,
+        key: String,
+        now: Option<NaiveDateTime>,
+    },
+    /// **Undo** of **Ask later**.
+    CancelReminder {
+        client: String,
+        key: String,
+        now: Option<NaiveDateTime>,
     },
     /// Records that a device was told these facts.
     Record {
@@ -77,9 +93,11 @@ async fn dispatch(
         Request::Register {
             client,
             fcm_token,
+            supports,
             now: at,
         } => {
-            let new = push::register_device(db, &client, &fcm_token, at.unwrap_or_else(now))
+            let at = at.unwrap_or_else(now);
+            let new = push::register_device(db, &client, &fcm_token, &supports, at)
                 .await
                 .map_err(WireError::from_error)?;
             json!(new)
@@ -90,10 +108,34 @@ async fn dispatch(
             .await
             .map_err(WireError::from_error)?),
         Request::Devices => json!(db.push().devices().await.map_err(WireError::from_error)?),
-        Request::Plan { now: at, origin } => {
-            json!(push::plan_all(db, at.unwrap_or_else(now), origin)
-                .await
-                .map_err(WireError::from_error)?)
+        Request::Plan {
+            now: at,
+            origin,
+            looked_at,
+        } => {
+            json!(
+                push::plan_all(db, at.unwrap_or_else(now), origin, looked_at)
+                    .await
+                    .map_err(WireError::from_error)?
+            )
+        }
+        Request::Remind {
+            client,
+            key,
+            now: at,
+        } => {
+            json!(push::remind(db, &client, &key, at.unwrap_or_else(now)).await?)
+        }
+        Request::CancelReminder {
+            client,
+            key,
+            now: at,
+        } => {
+            json!(
+                push::cancel_reminder(db, &client, &key, at.unwrap_or_else(now))
+                    .await
+                    .map_err(WireError::from_error)?
+            )
         }
         Request::Record {
             client,
@@ -101,8 +143,7 @@ async fn dispatch(
             at,
         } => {
             let stamp = at.unwrap_or_else(now).to_string();
-            db.push()
-                .record(&client, &entries, &stamp)
+            push::record(db, &client, &entries, &stamp)
                 .await
                 .map_err(WireError::from_error)?;
             json!(true)

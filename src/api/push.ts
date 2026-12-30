@@ -16,6 +16,9 @@ export interface PushBridge {
   fetchToken: () => void;
   /** Opens the system's notification settings for this app. */
   openSettings: () => void;
+  /** How many seconds a result of a notification's button stays, and its Undo with it. */
+  resultSeconds: () => number;
+  setResultSeconds: (seconds: number) => void;
   /**
    * What a tapped notification asked to open, once, as JSON `{"task": "task-12", "wait": "<id>",
    * "channel": "agent_question"}` (`wait` only for a question); empty when none. See {@link readOpenedNotification}.
@@ -30,9 +33,10 @@ export const OPEN_TASK_EVENT = "arlesh-open-task";
 
 function isBridge(value: unknown): value is PushBridge {
   if (typeof value !== "object" || value === null) return false;
-  return ["available", "allowed", "requestPermission", "fetchToken", "openSettings", "takeOpenedNotification"].every(
-    (name) => typeof Reflect.get(value, name) === "function",
-  );
+  return [
+    "available", "allowed", "requestPermission", "fetchToken", "openSettings",
+    "resultSeconds", "setResultSeconds", "takeOpenedNotification",
+  ].every((name) => typeof Reflect.get(value, name) === "function");
 }
 
 /** A tapped notification: the Task it is about, if it is about one, and the channel it came on. */

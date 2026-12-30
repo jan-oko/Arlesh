@@ -434,6 +434,15 @@
     "revoke_device": [
       "DELETE /devices/{name}"
     ],
+    "act_push": [
+      "POST /push/actions"
+    ],
+    "remind_push": [
+      "POST /push/reminders"
+    ],
+    "undo_press": [
+      "POST /push/undo"
+    ],
     "push_state": [
       "GET /push"
     ],

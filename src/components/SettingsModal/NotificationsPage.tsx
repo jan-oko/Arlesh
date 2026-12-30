@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import Switch from "@/components/Switch/Switch";
+import ResultStaysSetting from "@/components/SettingsModal/ResultStaysSetting";
 import { useNotificationSwitches } from "@/hooks/use-notification-switches";
 import { usePushSettings } from "@/hooks/use-push-settings";
 import { useClientModeStore } from "@/stores/use-client-mode-store";
@@ -78,9 +79,12 @@ function PhoneNotifications() {
         </>
       )}
       {(status === "ready" || status === "blocked") && (
-        <button className={styles.button} type="button" onClick={openSystemSettings}>
-          {t("notifications.openSettings")}
-        </button>
+        <>
+          <ResultStaysSetting />
+          <button className={styles.button} type="button" onClick={openSystemSettings}>
+            {t("notifications.openSettings")}
+          </button>
+        </>
       )}
     </div>
   );

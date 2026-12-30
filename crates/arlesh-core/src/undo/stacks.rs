@@ -25,7 +25,7 @@
 
 use std::sync::Mutex;
 
-use super::model::{StackedGesture, UndoStatus};
+use super::model::{GestureId, StackedGesture, UndoStatus};
 use super::statement::Replay;
 use super::MAX_JOURNALLED_GESTURES;
 
@@ -103,6 +103,13 @@ impl UndoStacks {
             let excess = stacks.undoable.len() - MAX_JOURNALLED_GESTURES;
             stacks.undoable.drain(..excess);
         }
+    }
+
+    /// Drops `gesture` from the Undo Stack, wherever it is in it: it was taken back by name.
+    pub fn forget(&self, gesture: &GestureId) {
+        self.locked()
+            .undoable
+            .retain(|stacked| stacked.gesture() != gesture);
     }
 
     /// Whether there is anything to undo or redo, and what each one is.

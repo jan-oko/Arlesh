@@ -11,20 +11,21 @@ push needs a server. Settled with the user on 2026-10-31 and 2026-11-04; the rea
 
 ## What notifies
 
-Five events, each its own Android notification channel:
+Six events, each its own Android notification channel:
 
 | Channel id | Event |
 | --- | --- |
 | `agent_question` | An agent asked a question: a Task went to Review (see [Resources](resources.md), *Expectations*) |
 | `task_overdue` | A Task became Overdue |
 | `task_generated` | A task was generated: a Habit occurrence, a wait's check task |
+| `commitment_due` | A Commitment's window is closing and it has no verdict ([Commitments](#commitments)); the phone only |
 | `capacity_locked` | The agent capacity lock was set |
 | `capacity_cleared` | The agent capacity lock was cleared |
 
 Each notification of a Task carries the Task's title. Tapping a notification of an agent's question
 opens the **List View on the Review preset** with the Task that holds the question selected and
 scrolled into view ([Opening the Review list](#opening-the-review-list)); tapping any other opens
-its Task in the app.
+its Task, or its Commitment, in the app. On the phone most of them also carry [buttons](#buttons).
 
 ## Own actions
 
@@ -55,7 +56,8 @@ or reopened its wait.
   forgotten as usual. A look that failed keeps its span, so a retry still knows who wrote.
 - **Mixed spans.** An agent's change and the user's in the same span read as the agent's, and
   notify what both made true. A change by time that lands in the same span as the user's own write
-  is not told: it is recorded as told with the rest. Both are a notification too many or too few
+  is not told: it is recorded as told with the rest (a Commitment is the exception, see
+  [Commitments](#commitments)). Both are a notification too many or too few
   at the edge, taken in preference to a rule that cannot tell the two apart.
 - **After a gap.** A desktop in Client mode that missed events (a gap, a new run of the server)
   loads the whole board, which carries no origin, so what is new on it is told. A change the user
@@ -80,7 +82,8 @@ sends, records and schedules.
 
 - **Facts.** Each open agentic question or review (`question:<wait>`, so a second one on a Task
   already in Review is news of its own), an Overdue Task (`overdue:<task>`), a
-  generated Task that is not done or archived (`generated:<task>`), and the lock (`capacity`).
+  generated Task that is not done or archived (`generated:<task>`), a Commitment waiting for its
+  verdict (`commitment:<commitment>`), and the lock (`capacity`).
 - **Looks.** A look runs shortly after every committed write (once the board has been quiet for a
   second), at the scope boundaries (each part of day, the 02:00 day start) and every five minutes.
   Time alone makes a Task Overdue or an occurrence appear, so a write is not the only trigger.
@@ -96,7 +99,10 @@ sends, records and schedules.
 
 Each device registers its FCM token under its own client, the name its pairing token carries:
 
-- `PUT /devices/current/push` `{fcm_token}` registers or replaces; `{"new": bool}`.
+- `PUT /devices/current/push` `{fcm_token, supports?}` registers or replaces; `{"new": bool}`.
+  `supports` lists what the installed app understands: `actions`, `commitment_due`. It
+  is stored as this device's reserved `push_sent` row `supports` and replaced on every
+  registration; left out, it is empty.
 - `DELETE /devices/current/push` unregisters.
 - `GET /push` says `{enabled, project_id}`: whether the server has credentials.
 - `GET /devices` gains `push: bool` per device.
@@ -112,7 +118,8 @@ journaled.
 secret). Unset, the server runs, takes registrations, sends nothing and logs that pushes are off.
 Set but unusable, the server refuses to start and says why. Sending is the FCM HTTP v1 API with an
 OAuth token minted from the key. Every message is a high-priority **data** message
-(`channel`, `tag`, and for a Task `task` and `title`), so the app builds the notification.
+(`channel`, `tag`, and for a Task `task` and `title`), so the app builds the notification. What the
+buttons add is in [The message](#the-message).
 
 ## On the phone
 
@@ -123,7 +130,7 @@ OAuth token minted from the key. Every message is a high-priority **data** messa
   same way.
 - **Permission.** On Android 13 and later Settings → Notifications asks for `POST_NOTIFICATIONS`;
   nothing asks at startup.
-- **Channels.** The five are created at startup, named in the user's language.
+- **Channels.** The six are created at startup, named in the user's language.
 - **Registration.** On each start, in Client mode on Android, the app reads its FCM token and
   registers it with the server (and again when FCM rotates it).
 - **The tap** opens the app at what the notification names: for an agent's question the Review list
@@ -131,12 +138,308 @@ OAuth token minted from the key. Every message is a high-priority **data** messa
   active tab. The intent carries the Task's board key and the channel, and is explicit to Arlesh's
   own activity; there is no link another app could send.
 
+## Buttons
+
+Task `6d62`. The user approved the list of buttons on 2026-12-30, and ruled the same day on which
+need the unlock, that Overdue has no Tomorrow button, and that a question's text may pass through
+FCM. Everything marked **(D)** is the designer's default, not the user's ruling. The mechanism and the rejected options are in
+[ADR 0022](../adr/0022-notification-action-buttons.md). Buttons are on the phone only (D).
+
+| Notification | Buttons, in order | Unlock needed |
+| --- | --- | --- |
+| Overdue Task | **Done**, **Start** | no |
+| New Task (Habit occurrence, wait's check) | **Done**, **Start**, **Skip** | no |
+| Commitment without a verdict | **Kept**, **Broken**, **Ask later** | no |
+| Agent's review | **Approve**, **Request changes** | yes, both |
+| Agent's question | **Reply** | yes |
+| Capacity lock set | **Unlock** | yes |
+
+A button that the app would refuse now is not drawn, so a notification may have fewer, or none.
+The core decides which are offered (`push::rules::actions`), when the message is sent and again when
+a button is pressed. Tapping the notification itself does what it did before.
+
+### What each button writes
+
+Each is one Gesture of the phone's client, through the writer the app's own gesture uses.
+
+- **Done** sets the Task's status to Done. Not offered when the Task is already Done, is Compound
+  (its status is derived), has an open counted sub-item, is a Habit occurrence whose completion
+  would ask for confirmation, or is blocked. The last matches `Enter` in the views.
+- **Start** sets an ordinary Task In Progress, from To Do or Started, and an Agentic one Doing, from
+  To Do. Not offered when it is already begun that way, Compound, blocked, or Agentic with no Spec.
+  Nor when it is On Agent or in Review (D): a one-tap button would take the Task from the agent.
+- **Skip** archives this one Habit occurrence: it is the delete the app does. On an iteration's root
+  that sets the whole iteration aside. Not offered on a wait's check, which cannot be archived.
+- **Kept** and **Broken** record that verdict on an Unresolved Commitment, never clearing one.
+- **Ask later** writes nothing on the board ([Ask later](#ask-later)).
+- **Approve** releases the review with the verdict `approved` and no note. Its label is **Approve and
+  merge** when a link of the review is a pull request, by the app's rule.
+- **Request changes** releases it with `changes_requested` and the typed note. **Reply** releases the
+  question with the typed answer. An empty text is refused on the phone.
+- **Unlock** clears every hand lock, on agents and on accounts, that holds the capacity lock set.
+  Offered only when there is one: a full usage window cannot be cleared by hand. If a usage window
+  still holds the lock, the result says so, with the time it resets.
+
+Approve, Request changes and Reply release **only their own wait**. Answers staged on other waits
+([ADR 0021](../adr/0021-staged-answers-sent-as-a-batch.md)) stay staged, and a draft on this wait is
+removed in the same transaction ([Undo](#undo-on-a-result) says what becomes of its text). The record is the same as an answer given in the app.
+
+**Tomorrow** (plan the Task for the next day) was considered for Overdue Tasks and left out for
+now (user, 2026-12-30).
+
+### A press
+
+1. The notification changes in place to *Sending…*, silently and without buttons.
+2. The phone sends the action with the **basis** the message carried: the state the buttons were
+   drawn for. The server compares and writes in one transaction. At most three attempts are made
+   within 30 seconds (D), and only when the server could not be reached or failed.
+3. The notification shows the result:
+
+| Outcome | The notification |
+| --- | --- |
+| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after [the set time](#how-long-a-result-stays), **Undo** included ([Undo](#undo-on-a-result)) |
+| `already` | The same as `done`: a repeat, or the same change made elsewhere |
+| `gone` | What it now is ("Already answered", "Already judged: Broken", "No longer there"); goes after 10 seconds (D) |
+| `changed` | "This changed since": redrawn with the current title and buttons. Nothing was written |
+| `refused` | Why, with the buttons that are still offered |
+| Not reached | "Not sent: the server cannot be reached", with the same buttons and **Try again** first |
+| `401` | "This phone is no longer connected to the server"; a tap opens the app |
+| The server failed, or would not take the request | "Not sent: the server failed", with **Try again** first |
+| A server without the route | "The server is too old for this button"; a tap opens the app |
+| A server with a newer API than the app | "Update Arlesh to use this button", as for any write; a tap opens the app |
+
+Android shows at most three buttons, so **Try again** replaces the button that failed and the rest
+stay. A failure does not go away by itself.
+
+A press is **never queued for later**: there is no offline queue in Client mode. If Android ran the
+work only after two minutes (D), nothing is sent and the notification says so, with **Try again**.
+
+**Typed text is kept.** Until the server has accepted it, a reply or note is in a private file of the
+app, named by the request. A failure shows the text and **Try again** sends it unchanged. Swiping the
+notification away deletes it. When the question turns out to be answered already, the notification shows the text beside
+that and does not go by itself, so it can be copied. A text no notification shows any more is deleted
+after a week (D).
+
+### How long a result stays
+
+The user's ruling, 2026-12-30: a setting, **3 seconds** by default, in whole seconds from 1 to 30 (D).
+Settings → Notifications holds it on the phone in Client mode, and nowhere else. It is kept on the
+device and never synced, and the Android side reads it as it draws each result, so it works with the
+app closed and applies to the next result. A missing or unreadable value means 3.
+
+It times every result that goes by itself after a press that worked, with or without **Undo**. A
+notice saying why nothing happened keeps its 10 seconds, and what stays until dismissed still stays,
+the notification **Undo** brings back included.
+
+**Undo** pressed as the result leaves still counts: the button carries the whole press, and what is
+drawn after it is not taken down by the result's timer (Android 14 and earlier keep that timer
+running, so it is replaced with one of 30 days).
+
+### Undo on a result
+
+The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept**,
+**Broken**, **Approve**, **Request changes** and **Reply** has **Undo** for as long as it shows,
+which is [the set time](#how-long-a-result-stays), as long as any result. None while it says *Sending…*, and none on **Unlock**. It needs the unlock
+exactly when the press it undoes did ([Locked phone](#locked-phone)).
+
+- **An answer to an agent** reopens its wait, and the agent hears `reopened`, which tells it to stop
+  what depended on the answer, as when the app's own undo takes an answer back. What the agent has
+  done outside the board (a merge, say) is not reversed.
+- **What was sent comes back staged** (the user's ruling), as when the app's undo takes back a sent
+  batch ([ADR 0021](../adr/0021-staged-answers-sent-as-a-batch.md)): the answer to a question, a
+  review's verdict and note, an approval too. Nothing sends it by itself; the next **Send** in the
+  app, which sends every staged answer, includes it. Pressing a button on the redrawn notification
+  sends the new answer and leaves nothing staged.
+- **An answer already staged** on that wait, with other text, is not sent by a press. The result
+  says so and shows the text, and does not go by itself, its **Undo** with it. Undoing stages both,
+  the sent text first (D).
+
+- **Exactly that press.** A written press answers with its `step`, the undo step it made, and
+  `POST /push/undo` takes that step back. Nothing is written when a row it wrote has been written
+  since by anyone, or when something was hung under a row it made: "Not undone: it has changed
+  since". The same when the server has restarted, which empties the undo history. Sent twice, the
+  second answers `already`.
+- **Never a finished Task with an open wait** (D). An agent that set its Task Done after an
+  approval wrote nothing the answer did, so this is checked apart: an Undo that would leave a wait
+  open under a Done or archived Task writes nothing and says it has changed since. A follow-up wait
+  the agent raised in the meantime does not stop it: both are then open.
+- **Afterwards** the notification is redrawn as it arrived, under "Undone", with its buttons. A Task
+  in progress has its ongoing notification back; what the undone press had started is withdrawn.
+- **Ask later** wrote nothing on the board. Its **Undo** cancels the reminder, so the Commitment
+  does not ask again.
+- A press that answered `already` (a retry whose first answer was lost) has no Undo.
+- The step is taken off the phone's Undo Stack, and is not offered to Redo.
+
+**Own actions.** The request is behind the phone's token, so it is a *user* write and notifies nobody.
+It is one step on the phone's own undo history, taken back with the app's Undo.
+
+**The running app.** The write reaches it as any other device's does: over the change stream in the
+foreground, with the whole board when it returns. The Replica holds server rows back while a local
+write is pending, so nothing local is overwritten.
+
+### Locked phone
+
+Approve, Request changes, Reply and Unlock speak to an agent or start it working, which an undo on
+the board cannot wholly call back, so they need the phone unlocked (the user's ruling). So does the
+**Undo** of an answer (the user's ruling); the other Undos do not. The other buttons
+change one item, reversibly, so they work on the lock screen (the user's ruling). Someone
+holding the locked phone can therefore finish, start, skip or judge the items shown there, and
+nothing else. Whether the lock screen shows a notification's content is Android's own setting.
+
+- **The app's receiver is the guard**, on every version: it checks
+  `KeyguardManager.isDeviceLocked`. When locked it sends nothing and says "Unlock the phone, then
+  press again", with the buttons, keeping a typed text. A refused **Undo** stays with that result
+  until pressed again.
+- **A press leaves the notification shade open** (the user's ruling), so *Sending…* and the result
+  show in place. That is why no action is marked `setAuthenticationRequired`: for a marked action
+  Android closes the shade, also on an unlocked phone, and dismisses a lock screen still up over one,
+  showing the app beneath. Sending from the inline field of **Request changes** and **Reply** leaves
+  the shade open too. Opening that field from the lock screen is Android's own matter.
+- A phone with no screen lock is never locked, and the button simply works.
+
+### Long questions and reviews
+
+The notification shows the question's or review's text (title, then its note or summary), as far as
+it fits. That text passes through FCM, as titles do (the user's ruling, 2026-12-30). A question has
+no list of options in the model; options are in its text. When a **question** is cut, **Reply** is
+not offered and the notification says "Open Arlesh to read all of it": an
+answer needs the whole question. A **review** that is cut keeps both buttons, and says it is cut.
+
+### The message
+
+Sent only to a device that supports `actions`. Every value is a string:
+
+| Field | Meaning |
+| --- | --- |
+| `actions` | The offered buttons in order, comma-separated: `done`, `start`, `skip`, `kept`, `broken`, `ask_later`, `approve`, `request_changes`, `reply`, `unlock` |
+| `basis` | Opaque to the phone, which sends it back: a digest of a Task's status, or of the hand locks. No agent or account name |
+| `kind` | `question` or `review`, on `agent_question` |
+| `merges` | `1` when the review links a pull request |
+| `body`, `cut` | The question's or review's text, and `1` when it was cut |
+
+FCM allows 4096 bytes. The server keeps the keys and values under 3800, counted in UTF-8 (D): `title`
+is cut to 400 bytes and `body` takes what is left, both at a character boundary. `basis` is never cut.
+
+Versions that differ:
+
+- **An older app, a newer server.** The app registers without `supports`, so it gets today's messages.
+- **A newer app, an older server.** The server ignores `supports` and sends no `actions`: no buttons.
+- **A server rolled back** under a notification that has buttons answers with no such route, and the
+  notification says so.
+- An action id the app does not know is not drawn.
+
+### Withdrawal (not built, except for Tasks in progress)
+
+Handling something on the laptop does not clear the phone's notification, and the buttons do not need
+it to: a press on a stale one answers `already`, `gone` or `changed`. Withdrawing it (a second,
+silent message when a fact stops holding) was designed as a separable step and is **not built**.
+
+## Commitments
+
+Task `6d62`. A Commitment that has no verdict asks for it **once, when its window ends**. The user
+approved the notification and ruled on when it comes (2026-12-30); that the phone alone gets it is
+(D).
+
+- **Which.** Every Commitment on the board, stored or a Habit's occurrence, each on its own, that is
+  Unresolved, reads Live, and has a window: its own Time Scope or else the nearest one above it. So
+  one that is judged, archived by hand, inside an archived Project, Domain, Task or Commitment, or
+  Expired is not asked about. One without a window never is. A Commitment cannot be delegated or
+  depended on. One in a cooldown is still asked about, as the app still takes its verdict.
+- **When** (`push::rules::commitments::ask_at`, one pure function), for every kind of window:
+  **as it ends**. A Day, Week or Month closes at the 02:00 day turn. A moment between midnight and
+  06:00 moves to **06:00**, so those ask the next morning (the user's ruling). The shortest Verdict
+  Window is counted in days, so a Commitment still takes its verdict at 06:00; one whose Verdict
+  Window has run out by then does not ask.
+- **After the window** it stays true until the Commitment is judged, archived or Expired, so a
+  server that was down at the moment asks when it is back.
+- **Once.** The fact `commitment:<id>` is recorded per device in `push_sent` like any other, so a
+  restart does not ask again. Judged, it is forgotten; judged and cleared, it is news again, unless
+  the user's own write made it so.
+- **Beside the user's own write.** A Commitment whose moment lies after the previous look is told
+  even when the look's origin is the user, since time made it true, not the user.
+- **The first time** a phone that supports it registers, Commitments already waiting count as told.
+- **Channel.** `commitment_due`, named "Commitments to judge", importance default. Text: "Kept or
+  broken? *title*". The message's `task` field carries the Commitment's board key, and a tap selects
+  it in the active tab.
+
+### Ask later
+
+`POST /push/reminders` `{key}` marks this device's record of the fact as due again in **one hour**
+(the user's word). The reminder is sent at the first look after that, so up to five minutes late.
+
+- It lives on the server, so it survives a restart of either side, and asks this phone only.
+- Judged, archived or Expired meanwhile: nothing is sent. The window ending first changes nothing,
+  since the question still stands.
+- The confirmation names the time ("I'll ask again at 23:05"), and the reminder has the same buttons,
+  Ask later included.
+- Pressed when the Commitment is no longer waiting, it answers `gone`.
+
+### Open
+
+Whether the desktop shows Commitments too. The ruling of 2026-11-13 was "same as the phone"; the
+default built is the phone only (D).
+
+## Tasks in progress
+
+Task `6d62`. The user asked for this on 2026-12-30 and ruled on the points marked so; the rest is
+(D). Phone only: the laptop shows nothing.
+
+A Task being worked on has **one notification, for as long as it is**. It is a state being
+mirrored, not news.
+
+- **Which** (`push::rules::progress`). An ordinary Task In Progress, a Habit occurrence included,
+  and an Agentic Task in **Doing**, each Live. Not one that reads In Progress only from its
+  sub-items (Compound, or a parent raised by them) (D): it was not set, and nothing could be
+  pressed on it.
+- **The deepest one only** (the user's ruling). A Task with a sub-task beneath it, at any depth, in
+  progress or Doing has none: the sub-task has its own. When the last such sub-task leaves, the
+  parent's appears if it is still in progress; when one starts, the parent's is withdrawn. A
+  parent that had been swiped away is shown again once its sub-task leaves (D): to the server it
+  stopped being mirrored and started again.
+- **Never without a button** (D). One whose Done and Pause are both refused (blocked, say) has no
+  notification until one can be pressed.
+- **Buttons** (the user's ruling). An ordinary Task: **Done** and **Pause**, which sets Started. An
+  Agentic Task: **Done** only; nothing here hands it back to an agent. A button the app would
+  refuse is not drawn. Neither needs the unlock. A press is the same checked write as any other
+  ([A press](#a-press)), one step of the phone's undo history.
+- **Several** are one notification each, grouped by Android (the user's ruling).
+- **Silent.** Channel `task_progress`, "Tasks in progress", importance **low**: no sound, no
+  vibration, no heads-up. It is ongoing. Android 14 and later let an ongoing notification be swiped
+  away while the phone is unlocked.
+- **Text** "In progress: *title*". A tap opens the Task. A rename does not reach a notification
+  already shown (D).
+- **Whoever started it.** It is sent after the user's own changes too, this phone's included
+  ([Own actions](#own-actions) does not apply): a Task started on the laptop, or with **Start** on
+  a notification, gets one.
+- **Swiped away** while still in progress, it stays away until the Task is next set to In Progress
+  (the user's ruling), the two cases above aside. The server records that the phone has it (`progress:<task>` in
+  `push_sent`), so an edit, a reconnect or a restart sends nothing again.
+- **Withdrawn** when the Task leaves In Progress or Doing by any means (Done, Started, To Do, an
+  agent's write, undo, archiving, deletion): the server sends a silent message and forgets the
+  record once FCM has taken it. A failed send is tried at the next look. The phone leaves a
+  notification that is showing the result of a press to go by itself, so **Pause** reads "Paused"
+  for [the set time](#how-long-a-result-stays) and then goes, with no Resume (the user's ruling).
+  A press that finds the Task no longer in progress says so and goes too.
+- **Delivery.** These messages are sent with **normal** priority: nothing about them is urgent, and
+  FCM lowers the priority of an app whose high-priority messages show nothing. A dozing phone takes
+  them when it wakes. The phone ignores a notification sent before the last withdrawal it saw, since
+  FCM does not promise order.
+- **On first support** the Tasks already in progress are shown (D), unlike the other events: they
+  are what is going on now.
+- **Gate.** Sent only to a phone that supports `task_progress`.
+
+Lost cases: a restart of the phone, an app update or a force stop takes every notification down, and
+these are not put back until the Task is next set to In Progress. A withdrawal FCM drops leaves a
+notification whose buttons answer `already`, `gone` or `changed`.
+
 ## On the desktop
 
-The desktop app shows a native notification for the same five events while it is running, tray
+The desktop app shows a native notification for the same events, except `commitment_due` and
+[tasks in progress](#tasks-in-progress), while it is running, tray
 included, in both modes. There is no FCM: the app is the device. Task `2df`; the user's ruling
 (2026-11-13) is "same as the phone": whatever the phone's rules notify for, the desktop does too,
-with the same defaults, generated Tasks included.
+with the same defaults, generated Tasks included. Commitments and [buttons](#buttons) are the phone's
+only, a default that is not the user's ruling (*Open*, below).
 
 - **Where it runs.** One service for the whole process (`src-tauri/src/notifications.rs`), fed from
   the one place every window is told of a change event (`commands::board::emit_board_change`). A

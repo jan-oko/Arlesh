@@ -39,6 +39,7 @@ use arlesh_core::{
         id::NodeId,
         write,
     },
+    push::{self, model::ActRequest},
     tasks::{
         self,
         answer_drafts::{DraftRequest, SendRequest},
@@ -810,6 +811,20 @@ pub(crate) enum Request {
         /// Whether the lock is on.
         locked: bool,
     },
+    /// Presses a button of a phone notification: one checked write (`docs/spec/notifications.md`,
+    /// *Buttons*).
+    ActPush {
+        /// The press.
+        request: ActRequest,
+        /// The instant it is checked at; the server's clock when absent.
+        now: Option<NaiveDateTime>,
+    },
+    /// **Undo** on a notification's result: takes back the step a press named, while nothing it
+    /// wrote has changed since.
+    UndoPress {
+        /// The step.
+        step: String,
+    },
     /// Deletes every node in `nodes`, all or nothing: the multi-node delete gesture.
     DeleteNodes {
         /// The nodes, in the order they are deleted.
@@ -942,7 +957,9 @@ async fn run_request(
     let shared = crate::shared::for_database(path);
     let _writing = shared.writes.lock().await;
     let answer = match request {
-        Request::Undo | Request::Redo => Box::pin(dispatch(factory, stacks, request)).await,
+        Request::Undo | Request::Redo | Request::UndoPress { .. } => {
+            Box::pin(dispatch(factory, stacks, request)).await
+        }
         // Boxed: `dispatch`'s future is as large as its largest arm, and held inline inside
         // another future it overflowed a runtime worker's stack on the deeper writes.
         request => {
@@ -1906,6 +1923,9 @@ async fn dispatch(
             })
             .await
         }
+        Request::ActPush { request, now: at } => {
+            json(push::act::press(factory, &request, at.unwrap_or_else(now)).await?)
+        }
         Request::DeleteNodes { nodes } => {
             transaction(factory, async |db| {
                 nodes::gestures::delete_nodes(db, &nodes, now()).await
@@ -1917,6 +1937,10 @@ async fn dispatch(
                 nodes::gestures::run(db, name, steps, now()).await
             })
             .await
+        }
+        Request::UndoPress { step } => {
+            let gesture = arlesh_core::undo::model::GestureId(step);
+            json(push::act::undo(factory, stacks, &gesture, now()).await?)
         }
         Request::Undo => json(arlesh_core::undo::undo(factory, stacks).await.wired()?),
         Request::Redo => json(arlesh_core::undo::redo(factory, stacks).await.wired()?),

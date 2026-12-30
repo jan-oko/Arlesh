@@ -99,7 +99,8 @@ Arlesh's board over HTTP, run by Arlesh's own Rust core through the `arlesh` bin
   resume, release, lock, remove), behind a device token.
 * **`PUT /devices/current/push`** registers the asking device's FCM token, so the server can
   notify it (an agent's question, a Task Overdue, a task generated, an agent put at capacity or
-  freed); **`DELETE`** drops it, and revoking the device does. **`GET /push`** says whether the
+  freed); **`DELETE`** drops it, and revoking the device does. **`POST /push/actions`** presses a
+  notification's button. **`GET /push`** says whether the
   server has FCM credentials. Without them nothing is sent.
 * **`GET /backup`** exists only when the server has `ARLESH_BACKUP_TOKEN`: a consistent SQLite
   snapshot, for the administrator, behind that secret (a device's token does not open it).
@@ -152,7 +153,7 @@ class AppRouter(APIRouter):
         self.include_router(AgentAccountsRouter(*routed, tag="agents"), prefix="/agent-accounts")
         self.include_router(DevicesRouter(tokens, pairing, client_context, pushes))
         if notifier is not None:
-            self.include_router(PushRouter(notifier, client_context))
+            self.include_router(PushRouter(notifier, board, client_context))
 
 
 class ArleshServer(FastAPI):
