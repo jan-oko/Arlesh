@@ -216,7 +216,9 @@ work only after two minutes (D), nothing is sent and the notification says so, w
 
 **Typed text is kept.** Until the server has accepted it, a reply or note is in a private file of the
 app, named by the request. A failure shows the text and **Try again** sends it unchanged. Swiping the
-notification away deletes it.
+notification away deletes it. When the question turns out to be answered already, the notification shows the text beside
+that and does not go by itself, so it can be copied. A text no notification shows any more is deleted
+after a week (D).
 
 **Own actions.** The request is behind the phone's token, so it is a *user* write and notifies nobody.
 It is one step on the phone's own undo history, taken back with the app's Undo.

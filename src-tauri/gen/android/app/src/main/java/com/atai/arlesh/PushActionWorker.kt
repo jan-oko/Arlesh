@@ -18,18 +18,26 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
       .toMap()
     val notice = Notice.of(fields) ?: return Result.success()
     val button = Button.of(fields[PushActionReceiver.BUTTON_EXTRA]) ?: return Result.success()
+    val request = fields[REQUEST_ID].orEmpty()
+    val typed = if (button.needsText) KeptText.read(applicationContext, request) else null
     val late = PushLook.tooLate(inputData.getLong(PRESSED_AT, 0), SystemClock.elapsedRealtime())
-    val state = if (late) State.TooLate(button) else State.Answered(button, send(notice, button, fields))
-    PushNotifications.post(applicationContext, PushLook.of(notice, state))
+    val state =
+      if (late) State.TooLate(button)
+      else State.Answered(button, send(notice, button, request, typed))
+    if (state is State.Answered && !PushLook.keepsText(state.reply)) {
+      KeptText.delete(applicationContext, request)
+    }
+    PushNotifications.post(applicationContext, PushLook.of(notice, state, typed), request)
     return Result.success()
   }
 
-  private fun send(notice: Notice, button: Button, fields: Map<String, String>): Reply {
+  private fun send(notice: Notice, button: Button, request: String, typed: String?): Reply {
     val press = JSONObject()
       .put("key", notice.tag)
       .put("action", button.id)
-      .put("request_id", fields[REQUEST_ID].orEmpty())
+      .put("request_id", request)
     notice.basis?.let { press.put("basis", it) }
+    typed?.let { press.put("text", it) }
     return try {
       val dataDir = applicationContext.dataDir.absolutePath
       PushNative.act(dataDir, press.toString())?.let { reply(JSONObject(it)) } ?: FAILED

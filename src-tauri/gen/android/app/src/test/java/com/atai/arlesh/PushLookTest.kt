@@ -28,9 +28,75 @@ class PushLookTest {
     assertEquals(false, look.silent)
   }
 
+  private val question = Notice(
+    channel = "agent_question",
+    tag = "question:7",
+    task = "task-4",
+    title = "Name?",
+    actions = listOf("reply"),
+    basis = null,
+    kind = "question",
+    body = "Name?\n\nWhich one?",
+  )
+
   @Test
-  fun onlyTheCapacityLocksButtonNeedsTheUnlock() {
-    assertEquals(listOf(Button.UNLOCK), Button.entries.filter { it.needsUnlock })
+  fun theButtonsThatSpeakToAnAgentNeedTheUnlock() {
+    assertEquals(
+      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.REPLY, Button.UNLOCK),
+      Button.entries.filter { it.needsUnlock },
+    )
+    assertEquals(listOf(Button.REQUEST_CHANGES, Button.REPLY), Button.entries.filter { it.needsText })
+  }
+
+  @Test
+  fun aCutQuestionSaysWhereTheRestIs() {
+    assertEquals(false, PushLook.of(question, State.Fresh).cut)
+    assertEquals(true, PushLook.of(question.copy(cut = true, actions = emptyList()), State.Fresh).cut)
+  }
+
+  @Test
+  fun aTypedTextIsShownWithEveryFailureAndTryAgainSendsIt() {
+    for (state in listOf(
+      State.Answered(Button.REPLY, Reply("not_reached")),
+      State.TooLate(Button.REPLY),
+      State.Locked(Button.REPLY),
+    )) {
+      val look = PushLook.of(question, state, typed = "Ana")
+
+      assertEquals("Ana", look.typed)
+      assertEquals(Button.REPLY, look.retry)
+      assertEquals(listOf(Button.REPLY), look.buttons)
+    }
+  }
+
+  @Test
+  fun anAcceptedTextIsNotShownAgain() {
+    val look = PushLook.of(question, State.Answered(Button.REPLY, Reply("done")), typed = "Ana")
+
+    assertEquals(Line.REPLIED, look.line)
+    assertNull(look.typed)
+    assertEquals(false, PushLook.keepsText(Reply("done")))
+    assertEquals(false, PushLook.keepsText(Reply("already")))
+    assertEquals(true, PushLook.keepsText(Reply("not_reached")))
+  }
+
+  @Test
+  fun aTextForAQuestionAnsweredElsewhereStaysOnTheScreen() {
+    val look = PushLook.of(
+      question, State.Answered(Button.REPLY, Reply("gone", what = "answered")), typed = "Ana",
+    )
+
+    assertEquals("Ana", look.typed)
+    assertNull(look.goesAfterMillis)
+    assertTrue(look.buttons.isEmpty())
+  }
+
+  @Test
+  fun anEmptyTextIsNotSent() {
+    val look = PushLook.of(question, State.Empty)
+
+    assertEquals(Line.NOTHING_TYPED, look.line)
+    assertEquals(listOf(Button.REPLY), look.buttons)
   }
 
   @Test
@@ -131,7 +197,7 @@ class PushLookTest {
 
   @Test
   fun aLockedPhoneKeepsItsButtons() {
-    val look = PushLook.of(task, State.Locked)
+    val look = PushLook.of(task, State.Locked(Button.DONE))
 
     assertEquals(Line.UNLOCK_FIRST, look.line)
     assertEquals(listOf(Button.DONE, Button.START), look.buttons)
@@ -142,6 +208,8 @@ class PushLookTest {
     assertEquals(task, Notice.of(task.fields()))
     val capacity = Notice("capacity_locked", "capacity", null, null, listOf("unlock"), "ff")
     assertEquals(capacity, Notice.of(capacity.fields()))
+    val review = question.copy(kind = "review", merges = true, cut = true)
+    assertEquals(review, Notice.of(review.fields()))
     assertNull(Notice.of(mapOf("tag" to "capacity")))
   }
 }

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 
 /**
@@ -16,26 +17,34 @@ import androidx.core.content.ContextCompat
  * all under the fact's tag, so each replaces the last.
  */
 object PushNotifications {
-  fun post(context: Context, look: Look) {
+  /** `request` names the press whose typed text `look` shows, if it shows one. */
+  fun post(context: Context, look: Look, request: String? = null) {
     val notice = look.notice
     if (!PushChannels.exists(notice.channel) || !canPost(context)) return
     val subject = PushChannels.text(context, notice.channel, notice.title) ?: return
     PushChannels.ensure(context)
     val line = look.line?.let { word(context, it, look.argument) }
+    // A question's or review's text names itself, so it stands in place of the sentence.
+    val rest = if (look.cut) context.getString(R.string.push_cut) else null
+    val typed = look.typed?.let { context.getString(R.string.push_typed, it) }
+    val long = listOfNotNull(line, typed, notice.body ?: subject, rest).joinToString("\n")
     val builder = NotificationCompat.Builder(context, notice.channel)
       .setSmallIcon(R.drawable.ic_stat_arlesh)
       .setContentTitle(context.getString(R.string.app_name))
       .setContentText(line ?: subject)
-      .setStyle(
-        NotificationCompat.BigTextStyle()
-          .bigText(listOfNotNull(line, subject).joinToString("\n"))
-      )
+      .setStyle(NotificationCompat.BigTextStyle().bigText(long))
       .setContentIntent(open(context, notice))
       .setAutoCancel(true)
       .setSilent(look.silent)
     look.goesAfterMillis?.let { builder.setTimeoutAfter(it) }
     for (button in look.buttons) {
-      builder.addAction(action(context, notice, button, button == look.retry))
+      val retry = button == look.retry
+      // *Try again* on a kept text sends that text: it asks for none.
+      val kept = if (retry) request.takeIf { look.typed != null } else null
+      builder.addAction(action(context, notice, button, retry, kept))
+    }
+    if (look.typed != null && request != null) {
+      builder.setDeleteIntent(discard(context, request))
     }
     NotificationManagerCompat.from(context).notify(notice.tag, 0, builder.build())
   }
@@ -68,29 +77,61 @@ object PushNotifications {
     notice: Notice,
     button: Button,
     retry: Boolean,
+    kept: String?,
   ): NotificationCompat.Action {
+    val asks = button.needsText && kept == null
     val intent = Intent(context, PushActionReceiver::class.java).apply {
       // The data tells one button's intent from another's: extras alone do not.
-      data = Uri.parse("arlesh-press:${Uri.encode(notice.tag)}/${button.id}")
+      val path = if (kept == null) button.id else "${button.id}/again"
+      data = Uri.parse("arlesh-press:${Uri.encode(notice.tag)}/$path")
       putExtra(PushActionReceiver.BUTTON_EXTRA, button.id)
+      kept?.let { putExtra(PushActionWorker.REQUEST_ID, it) }
       for ((name, value) in notice.fields()) putExtra(name, value)
     }
+    // The system writes what is typed into the intent, so that one alone is mutable; it names its
+    // receiver, so nothing else can be made of it.
+    val mutability =
+      if (!asks) PendingIntent.FLAG_IMMUTABLE
+      else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE
+      else 0
     val press = PendingIntent.getBroadcast(
-      context, "${notice.tag}/${button.id}".hashCode(), intent,
-      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+      context, intent.data.toString().hashCode(), intent,
+      mutability or PendingIntent.FLAG_UPDATE_CURRENT
     )
-    val label = if (retry) R.string.push_try_again else label(button)
-    return NotificationCompat.Action.Builder(0, context.getString(label), press)
+    val label = context.getString(if (retry) R.string.push_try_again else label(button, notice))
+    val builder = NotificationCompat.Action.Builder(0, label, press)
       // Android 12 and later ask for the unlock themselves; the receiver checks on every version.
       .setAuthenticationRequired(button.needsUnlock)
       .setShowsUserInterface(false)
-      .build()
+    if (asks) {
+      val hint = if (button == Button.REPLY) R.string.push_hint_reply else R.string.push_hint_changes
+      builder.addRemoteInput(
+        RemoteInput.Builder(PushActionReceiver.TEXT_INPUT).setLabel(context.getString(hint)).build()
+      )
+    }
+    return builder.build()
   }
 
-  private fun label(button: Button): Int = when (button) {
+  /** Swiping the notification away deletes the text it was keeping. */
+  private fun discard(context: Context, request: String): PendingIntent {
+    val intent = Intent(context, PushActionReceiver::class.java).apply {
+      data = Uri.parse("arlesh-discard:$request")
+      putExtra(PushActionWorker.REQUEST_ID, request)
+    }
+    return PendingIntent.getBroadcast(
+      context, intent.data.toString().hashCode(), intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+  }
+
+  private fun label(button: Button, notice: Notice): Int = when (button) {
     Button.DONE -> R.string.push_button_done
     Button.START -> R.string.push_button_start
     Button.SKIP -> R.string.push_button_skip
+    Button.APPROVE ->
+      if (notice.merges) R.string.push_button_approve_merge else R.string.push_button_approve
+    Button.REQUEST_CHANGES -> R.string.push_button_request_changes
+    Button.REPLY -> R.string.push_button_reply
     Button.UNLOCK -> R.string.push_button_unlock
   }
 
@@ -100,6 +141,10 @@ object PushNotifications {
       Line.DONE -> R.string.push_done
       Line.STARTED -> R.string.push_started
       Line.SKIPPED -> R.string.push_skipped
+      Line.APPROVED -> R.string.push_approved
+      Line.CHANGES_REQUESTED -> R.string.push_changes_requested
+      Line.REPLIED -> R.string.push_replied
+      Line.NOTHING_TYPED -> R.string.push_nothing_typed
       Line.UNLOCKED -> R.string.push_unlocked
       Line.UNLOCKED_BUT_LIMITED -> R.string.push_unlocked_but_limited
       Line.CHANGED -> R.string.push_changed

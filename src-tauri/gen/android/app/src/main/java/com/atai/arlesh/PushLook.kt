@@ -7,10 +7,13 @@ package com.atai.arlesh
  */
 
 /** A button this app can draw. An id it does not know is left out. */
-enum class Button(val id: String, val needsUnlock: Boolean) {
+enum class Button(val id: String, val needsUnlock: Boolean, val needsText: Boolean = false) {
   DONE("done", false),
   START("start", false),
   SKIP("skip", false),
+  APPROVE("approve", true),
+  REQUEST_CHANGES("request_changes", true, needsText = true),
+  REPLY("reply", true, needsText = true),
   UNLOCK("unlock", true);
 
   companion object {
@@ -26,6 +29,14 @@ data class Notice(
   val title: String?,
   val actions: List<String>,
   val basis: String?,
+  /** `question` or `review`, on an agent's wait. */
+  val kind: String? = null,
+  /** Whether the review links a pull request. */
+  val merges: Boolean = false,
+  /** The question's or review's text. */
+  val body: String? = null,
+  /** Whether that text was cut to fit the message. */
+  val cut: Boolean = false,
 ) {
   /** The notice as the message's own string fields, to travel in an intent or a work request. */
   fun fields(): Map<String, String> = buildMap {
@@ -35,6 +46,10 @@ data class Notice(
     title?.let { put("title", it) }
     if (actions.isNotEmpty()) put("actions", actions.joinToString(","))
     basis?.let { put("basis", it) }
+    kind?.let { put("kind", it) }
+    if (merges) put("merges", "1")
+    body?.let { put("body", it) }
+    if (cut) put("cut", "1")
   }
 
   companion object {
@@ -43,7 +58,18 @@ data class Notice(
       val channel = fields["channel"] ?: return null
       val tag = fields["tag"] ?: return null
       val actions = fields["actions"]?.split(",").orEmpty()
-      return Notice(channel, tag, fields["task"], fields["title"], actions, fields["basis"])
+      return Notice(
+        channel = channel,
+        tag = tag,
+        task = fields["task"],
+        title = fields["title"],
+        actions = actions,
+        basis = fields["basis"],
+        kind = fields["kind"],
+        merges = fields["merges"] == "1",
+        body = fields["body"],
+        cut = fields["cut"] == "1",
+      )
     }
   }
 }
@@ -70,12 +96,15 @@ sealed class State {
   /** Android ran the work too long after the press. */
   data class TooLate(val pressed: Button) : State()
   /** A button that needs the unlock, pressed on a locked phone. */
-  object Locked : State()
+  data class Locked(val pressed: Button) : State()
+  /** A reply or a note was sent with nothing in it. */
+  object Empty : State()
 }
 
 /** What happened, for `PushNotifications` to word. */
 enum class Line {
-  SENDING, DONE, STARTED, SKIPPED, UNLOCKED, UNLOCKED_BUT_LIMITED, CHANGED,
+  SENDING, DONE, STARTED, SKIPPED, APPROVED, CHANGES_REQUESTED, REPLIED, NOTHING_TYPED,
+  UNLOCKED, UNLOCKED_BUT_LIMITED, CHANGED,
   GONE_NOT_THERE, GONE_ANSWERED, GONE_JUDGED_KEPT, GONE_JUDGED_BROKEN,
   REFUSED_BLOCKED, REFUSED_COMPOUND, REFUSED_OPEN_SUB_ITEMS, REFUSED_HELD_BY_AGENT,
   REFUSED_NO_SPEC, REFUSED_NO_HAND_LOCK, REFUSED_BY_WRITER, REFUSED,
@@ -84,7 +113,8 @@ enum class Line {
 
 /**
  * A notification to draw: `notice` (as it now reads) under `line`, with `buttons` in order, `retry`
- * being the one labelled *Try again*.
+ * being the one labelled *Try again*. `typed` is a text the server has not accepted: it is shown,
+ * and *Try again* sends it unchanged.
  */
 data class Look(
   val notice: Notice,
@@ -94,7 +124,11 @@ data class Look(
   val retry: Button? = null,
   val silent: Boolean = true,
   val goesAfterMillis: Long? = null,
-)
+  val typed: String? = null,
+) {
+  /** Whether the text shown under the line is only part of it. */
+  val cut: Boolean get() = notice.cut
+}
 
 object PushLook {
   private const val MAX_BUTTONS = 3
@@ -106,12 +140,23 @@ object PushLook {
   fun tooLate(pressedAt: Long, now: Long): Boolean =
     now < pressedAt || now - pressedAt > STALE_AFTER_MILLIS
 
-  fun of(notice: Notice, state: State): Look = when (state) {
+  /** Whether a typed text is still the phone's to keep after `reply`: the server took none. */
+  fun keepsText(reply: Reply): Boolean = reply.outcome != "done" && reply.outcome != "already"
+
+  fun of(notice: Notice, state: State, typed: String? = null): Look = when (state) {
     State.Fresh -> Look(notice, buttons = offered(notice), silent = false)
     State.Sending -> Look(notice, Line.SENDING)
-    State.Locked -> Look(notice, Line.UNLOCK_FIRST, buttons = offered(notice))
-    is State.TooLate -> retrying(notice, Line.TOO_LATE, state.pressed)
-    is State.Answered -> answered(notice, state.pressed, state.reply)
+    State.Empty -> Look(notice, Line.NOTHING_TYPED, buttons = offered(notice))
+    is State.Locked ->
+      if (typed == null) Look(notice, Line.UNLOCK_FIRST, buttons = offered(notice))
+      else retrying(notice, Line.UNLOCK_FIRST, state.pressed).copy(typed = typed)
+    is State.TooLate -> retrying(notice, Line.TOO_LATE, state.pressed).copy(typed = typed)
+    is State.Answered -> {
+      val look = answered(notice, state.pressed, state.reply)
+      // A text nobody took stays on the screen until it is read.
+      if (typed == null || !keepsText(state.reply)) look
+      else look.copy(typed = typed, goesAfterMillis = null)
+    }
   }
 
   private fun offered(notice: Notice): List<Button> =
@@ -148,6 +193,9 @@ object PushLook {
       Button.DONE -> Line.DONE
       Button.START -> Line.STARTED
       Button.SKIP -> Line.SKIPPED
+      Button.APPROVE -> Line.APPROVED
+      Button.REQUEST_CHANGES -> Line.CHANGES_REQUESTED
+      Button.REPLY -> Line.REPLIED
       Button.UNLOCK -> Line.UNLOCKED
     }
     return Look(notice, line, goesAfterMillis = DONE_STAYS_MILLIS)

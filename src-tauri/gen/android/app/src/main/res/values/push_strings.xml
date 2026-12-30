@@ -41,4 +41,16 @@
     <string name="push_app_too_old">"Update Arlesh to use this button"</string>
     <string name="push_too_late">"Not sent: Android ran it too late"</string>
     <string name="push_unlock_first">"Unlock the phone, then press again"</string>
+    <string name="push_button_approve">"Approve"</string>
+    <string name="push_button_approve_merge">"Approve and merge"</string>
+    <string name="push_button_request_changes">"Request changes"</string>
+    <string name="push_button_reply">"Reply"</string>
+    <string name="push_hint_reply">"Your answer"</string>
+    <string name="push_hint_changes">"What should change?"</string>
+    <string name="push_approved">"Approved"</string>
+    <string name="push_changes_requested">"Changes requested"</string>
+    <string name="push_replied">"Replied"</string>
+    <string name="push_nothing_typed">"Nothing was typed"</string>
+    <string name="push_typed">"You wrote: %1$s"</string>
+    <string name="push_cut">"Cut short. Open Arlesh to read all of it."</string>
 </resources>
