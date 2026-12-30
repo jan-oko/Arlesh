@@ -49,6 +49,7 @@ pub fn task_subject(news: TaskNews, state: TaskState) -> Subject {
     match news {
         TaskNews::Overdue => Subject::Overdue(state),
         TaskNews::Generated => Subject::Generated(state),
+        TaskNews::Progress => Subject::Progress(state),
     }
 }
 

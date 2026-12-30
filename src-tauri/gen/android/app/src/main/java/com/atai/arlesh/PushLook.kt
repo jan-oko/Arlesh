@@ -10,6 +10,7 @@ package com.atai.arlesh
 enum class Button(val id: String, val needsUnlock: Boolean, val needsText: Boolean = false) {
   DONE("done", false),
   START("start", false),
+  PAUSE("pause", false),
   SKIP("skip", false),
   KEPT("kept", false),
   BROKEN("broken", false),
@@ -108,7 +109,7 @@ sealed class State {
 
 /** What happened, for `PushNotifications` to word. */
 enum class Line {
-  SENDING, DONE, STARTED, SKIPPED, KEPT, BROKEN, ASK_AGAIN_AT, APPROVED, CHANGES_REQUESTED, REPLIED, NOTHING_TYPED,
+  SENDING, DONE, STARTED, PAUSED, SKIPPED, KEPT, BROKEN, ASK_AGAIN_AT, APPROVED, CHANGES_REQUESTED, REPLIED, NOTHING_TYPED,
   UNLOCKED, UNLOCKED_BUT_LIMITED, CHANGED,
   GONE_NOT_THERE, GONE_ANSWERED, GONE_JUDGED_KEPT, GONE_JUDGED_BROKEN,
   REFUSED_BLOCKED, REFUSED_COMPOUND, REFUSED_OPEN_SUB_ITEMS, REFUSED_HELD_BY_AGENT,
@@ -130,12 +131,17 @@ data class Look(
   val silent: Boolean = true,
   val goesAfterMillis: Long? = null,
   val typed: String? = null,
+  /** Whether this is a press on its way, or a result that goes by itself. */
+  val passing: Boolean = false,
 ) {
+  /** Whether it stands for a Task still in progress: ongoing, silent and grouped with the rest. */
+  val mirrors: Boolean get() = notice.channel == PushLook.PROGRESS_CHANNEL && !passing
   /** Whether the text shown under the line is only part of it. */
   val cut: Boolean get() = notice.cut
 }
 
 object PushLook {
+  const val PROGRESS_CHANNEL = "task_progress"
   private const val MAX_BUTTONS = 3
   private const val STALE_AFTER_MILLIS = 120_000L
   private const val DONE_STAYS_MILLIS = 5_000L
@@ -145,10 +151,36 @@ object PushLook {
   fun tooLate(pressedAt: Long, now: Long): Boolean =
     now < pressedAt || now - pressedAt > STALE_AFTER_MILLIS
 
+  /**
+   * Whether a message sent at `sentAt` is older than the last withdrawal of its tag: FCM does not
+   * promise order, and a late one would put up a notification nothing takes down.
+   */
+  fun outdated(sentAt: Long, withdrawnAt: Long): Boolean = sentAt < withdrawnAt
+
+  /**
+   * Whether the summary that groups the Tasks in progress is wanted: while any of them is shown.
+   * `shown` are the tags shown now; `posted` is being put up in the group and `left` taken from it.
+   */
+  fun summaryWanted(shown: Set<String>, posted: String?, left: String?): Boolean =
+    (shown - setOfNotNull(left) + setOfNotNull(posted)).isNotEmpty()
+
   /** Whether a typed text is still the phone's to keep after `reply`: the server took none. */
   fun keepsText(reply: Reply): Boolean = reply.outcome != "done" && reply.outcome != "already"
 
-  fun of(notice: Notice, state: State, typed: String? = null): Look = when (state) {
+  fun of(notice: Notice, state: State, typed: String? = null): Look {
+    val drawn = drawn(notice, state, typed)
+    // A Task that left progress under the press has nothing left to stand for.
+    val left = notice.channel == PROGRESS_CHANNEL && drawn.line == Line.CHANGED &&
+      drawn.buttons.isEmpty()
+    val look = if (left) drawn.copy(goesAfterMillis = GONE_STAYS_MILLIS) else drawn
+    val passing = state == State.Sending || look.goesAfterMillis != null
+    return look.copy(
+      passing = passing,
+      silent = look.silent || notice.channel == PROGRESS_CHANNEL,
+    )
+  }
+
+  private fun drawn(notice: Notice, state: State, typed: String?): Look = when (state) {
     State.Fresh -> Look(notice, buttons = offered(notice), silent = false)
     State.Sending -> Look(notice, Line.SENDING)
     State.Empty -> Look(notice, Line.NOTHING_TYPED, buttons = offered(notice))
@@ -201,6 +233,7 @@ object PushLook {
     val line = when (pressed) {
       Button.DONE -> Line.DONE
       Button.START -> Line.STARTED
+      Button.PAUSE -> Line.PAUSED
       Button.SKIP -> Line.SKIPPED
       Button.KEPT -> Line.KEPT
       Button.BROKEN -> Line.BROKEN

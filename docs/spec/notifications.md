@@ -357,6 +357,7 @@ mirrored, not news.
   record once FCM has taken it. A failed send is tried at the next look. The phone leaves a
   notification that is showing the result of a press to go by itself, so **Pause** reads "Paused"
   for five seconds and then goes, with no Resume (the user's ruling).
+  A press that finds the Task no longer in progress says so and goes too.
 - **Delivery.** These messages are sent with **normal** priority: nothing about them is urgent, and
   FCM lowers the priority of an app whose high-priority messages show nothing. A dozing phone takes
   them when it wakes. The phone ignores a notification sent before the last withdrawal it saw, since

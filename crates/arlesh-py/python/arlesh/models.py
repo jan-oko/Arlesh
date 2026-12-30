@@ -95,6 +95,10 @@ class Action(StrEnum):
     """
     Archive this one Habit occurrence.
     """
+    pause = "pause"
+    """
+    Set the Task in progress aside as Started.
+    """
     kept = "kept"
     """
     Record that a Commitment was held to.

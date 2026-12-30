@@ -24,6 +24,8 @@ pub enum TaskNews {
     Overdue,
     /// It was generated.
     Generated,
+    /// It is in progress.
+    Progress,
 }
 
 impl FactKey {
@@ -38,6 +40,7 @@ impl FactKey {
             "question" => Some(Self::Question(id)),
             "overdue" => Some(Self::Task(id, TaskNews::Overdue)),
             "generated" => Some(Self::Task(id, TaskNews::Generated)),
+            "progress" => Some(Self::Task(id, TaskNews::Progress)),
             "commitment" => Some(Self::Commitment(id)),
             _ => None,
         }

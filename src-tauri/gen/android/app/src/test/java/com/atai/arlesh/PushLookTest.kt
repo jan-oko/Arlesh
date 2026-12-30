@@ -114,6 +114,60 @@ class PushLookTest {
     assertTrue(look.buttons.isEmpty())
   }
 
+  private val working = Notice(
+    "task_progress", "progress:4", "task-4", "Ship", listOf("done", "pause"), "abc",
+  )
+
+  @Test
+  fun aTaskInProgressIsSilentAndNeedsNoUnlock() {
+    val look = PushLook.of(working, State.Fresh)
+
+    assertEquals(listOf(Button.DONE, Button.PAUSE), look.buttons)
+    assertTrue(look.buttons.none { it.needsUnlock })
+    assertTrue(look.silent)
+    assertTrue(look.mirrors)
+  }
+
+  @Test
+  fun pauseSaysSoAndGoesByItself() {
+    val look = PushLook.of(working, State.Answered(Button.PAUSE, Reply("done")))
+
+    assertEquals(Line.PAUSED, look.line)
+    assertEquals(5_000L, look.goesAfterMillis)
+    assertTrue(look.passing)
+    assertEquals(false, look.mirrors)
+  }
+
+  @Test
+  fun aPressThatFailedLeavesItStandingForTheTask() {
+    val look = PushLook.of(working, State.Answered(Button.PAUSE, Reply("not_reached")))
+
+    assertTrue(look.mirrors)
+    assertEquals(Button.PAUSE, look.retry)
+  }
+
+  @Test
+  fun aTaskFoundNoLongerInProgressGoesByItself() {
+    val reply = Reply("changed", actions = emptyList())
+    val look = PushLook.of(working, State.Answered(Button.PAUSE, reply))
+
+    assertEquals(10_000L, look.goesAfterMillis)
+    assertEquals(false, look.mirrors)
+  }
+
+  @Test
+  fun aMessageOlderThanItsWithdrawalIsDropped() {
+    assertTrue(PushLook.outdated(sentAt = 10, withdrawnAt = 20))
+    assertEquals(false, PushLook.outdated(sentAt = 30, withdrawnAt = 20))
+  }
+
+  @Test
+  fun theSummaryStaysWhileAnyTaskIsShown() {
+    assertTrue(PushLook.summaryWanted(emptySet(), posted = "progress:4", left = null))
+    assertTrue(PushLook.summaryWanted(setOf("progress:4", "progress:5"), null, "progress:4"))
+    assertEquals(false, PushLook.summaryWanted(setOf("progress:4"), null, "progress:4"))
+  }
+
   @Test
   fun anEmptyTextIsNotSent() {
     val look = PushLook.of(question, State.Empty)

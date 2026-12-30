@@ -162,6 +162,7 @@ async fn on_task(
     match request.action {
         Action::Done => update.status = Some(actions::finished(status)),
         Action::Start => update.status = actions::started(status).ok(),
+        Action::Pause => update.status = actions::paused(status).ok(),
         // Skipping is deleting the occurrence, which archives it.
         Action::Skip => {
             let result = write::delete(db, "task", id, now).await;
@@ -184,6 +185,7 @@ fn holds_already(action: Action, task: &Task, archived: bool) -> bool {
     match action {
         Action::Done => task.status.is_done(),
         Action::Start => actions::started(task.status) == Err(ActionRefusal::AlreadyBegun),
+        Action::Pause => actions::paused(task.status) == Err(ActionRefusal::AlreadyBegun),
         Action::Skip => archived,
         _ => false,
     }

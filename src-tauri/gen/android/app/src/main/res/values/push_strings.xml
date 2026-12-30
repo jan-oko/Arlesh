@@ -61,4 +61,8 @@
     <string name="push_kept">"Kept"</string>
     <string name="push_broken">"Broken"</string>
     <string name="push_ask_again_at">"I'll ask again at %1$s"</string>
+    <string name="channel_task_progress">"Tasks in progress"</string>
+    <string name="push_task_progress">"In progress: %1$s"</string>
+    <string name="push_button_pause">"Pause"</string>
+    <string name="push_paused">"Paused"</string>
 </resources>

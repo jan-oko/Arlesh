@@ -19,10 +19,10 @@ use crate::{
 };
 
 use model::{
-    ActNote, ActOutcome, DevicePlan, Gone, PushDevice, SentEntry, SUPPORTS_ACTIONS,
-    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY,
+    ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry, SUPPORTS_ACTIONS,
+    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
 };
-use rules::{commitments, key::FactKey};
+use rules::{commitments, key::FactKey, progress};
 
 #[derive(sqlx::FromRow)]
 struct DeviceRow {
@@ -267,6 +267,7 @@ pub async fn plan_all(
         Vec::new()
     };
     let waiting = commitments::waiting(&load, now);
+    let working = progress::in_progress(&load);
     let mut plans = Vec::new();
     for device in devices {
         let sent = db.push().sent(&device.client).await?;
@@ -276,30 +277,61 @@ pub async fn plan_all(
                 .facts
                 .extend(waiting.iter().map(|one| one.event.clone()));
         }
+        let mirrors = rules::message::supports(&sent, SUPPORTS_TASK_PROGRESS);
+        if mirrors {
+            facts.facts.extend(working.iter().cloned());
+        }
         let plan = rules::plan(&facts, &commitments::still_told(&sent, now));
-        db.push().forget(&device.client, &plan.forget).await?;
+        // A notification to take down keeps its record until the push service has the message.
+        let (withdraw, forget): (Vec<_>, Vec<_>) = plan
+            .forget
+            .into_iter()
+            .partition(|key| mirrors && progress::is_progress(key));
+        db.push().forget(&device.client, &forget).await?;
         let mut events = plan.send;
         if !origin.notifies() {
-            let (by_time, own): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
-                looked_at
-                    .is_some_and(|since| commitments::made_by_time(event, &waiting, &sent, since))
+            // A Task in progress is a state the phone mirrors, whoever set it.
+            let (still_owed, own): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
+                event.channel == Channel::TaskProgress
+                    || looked_at.is_some_and(|since| {
+                        commitments::made_by_time(event, &waiting, &sent, since)
+                    })
             });
             db.push()
                 .record(&device.client, &rules::told(&own), &now.to_string())
                 .await?;
-            events = by_time;
+            events = still_owed;
         }
+        events.extend(withdraw.iter().map(|key| progress::withdrawal(key)));
         if events.is_empty() {
             continue;
         }
         if rules::message::supports(&sent, SUPPORTS_ACTIONS) {
-            for event in &mut events {
+            for event in events.iter_mut().filter(|event| event.value != WITHDRAWN) {
                 rules::message::dress(event, &load, &locks);
             }
         }
         plans.push(DevicePlan { device, events });
     }
     Ok(plans)
+}
+
+/// Records that `client` was told `entries`, the push service having accepted them. A withdrawal
+/// leaves no record: the next time its fact holds is news.
+#[tracing::instrument(skip(db, entries))]
+pub async fn record(
+    db: &mut Db<Transactional>,
+    client: &str,
+    entries: &[SentEntry],
+    sent_at: &str,
+) -> Result<(), sqlx::Error> {
+    let (withdrawn, told): (Vec<_>, Vec<_>) = entries
+        .iter()
+        .cloned()
+        .partition(|entry| entry.value == WITHDRAWN);
+    let keys: Vec<String> = withdrawn.into_iter().map(|entry| entry.key).collect();
+    db.push().forget(client, &keys).await?;
+    db.push().record(client, &told, sent_at).await
 }
 
 /// **Ask later**: puts the Commitment `key` names off for `client`, an hour from `now`. It writes

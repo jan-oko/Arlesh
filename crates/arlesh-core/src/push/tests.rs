@@ -451,3 +451,130 @@ async fn ask_later_asks_this_device_again_an_hour_on() {
     let again = owed(&factory, due, ChangeOrigin::User, Some(soon)).await;
     assert_eq!(again.len(), 1);
 }
+
+/// A device that mirrors Tasks in progress, and one Task it has, which `status` then sets.
+async fn mirrored() -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+) {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    let supports = vec!["actions".to_owned(), "task_progress".to_owned()];
+    register_device(&mut db, "phone", "token", &supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let task = crate::tasks::create_task(
+        &mut db,
+        crate::tasks::model::CreateTaskRequest {
+            title: "Ship".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    (factory, task.id)
+}
+
+async fn set_status(
+    factory: &crate::database::session::SessionFactory,
+    task: &crate::nodes::id::NodeId,
+    status: crate::tasks::model::TaskStatus,
+) {
+    let mut db = factory.begin().await.unwrap();
+    let update = crate::tasks::model::UpdateTaskRequest {
+        status: Some(crate::tasks::model::Status::Ordinary(status)),
+        ..Default::default()
+    };
+    crate::nodes::composite::update_task_confirmed(&mut db, task, update, false, None, noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+}
+
+/// Looks, and records what was owed as sent.
+async fn sent_after(
+    factory: &crate::database::session::SessionFactory,
+    origin: ChangeOrigin,
+) -> Vec<crate::push::model::PushEvent> {
+    let events = owed(factory, noon(), origin, Some(noon())).await;
+    let mut db = factory.begin().await.unwrap();
+    record(&mut db, "phone", &rules::told(&events), "now")
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+    events
+}
+
+#[tokio::test]
+async fn a_task_the_user_starts_is_mirrored_once_with_done_and_pause() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].content.actions, [Action::Done, Action::Pause]);
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}
+
+#[tokio::test]
+async fn leaving_progress_withdraws_it_and_starting_again_shows_it_again() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    set_status(&factory, &task, TaskStatus::Started).await;
+    let withdrawn = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(withdrawn.len(), 1);
+    assert_eq!(withdrawn[0].value, crate::push::model::WITHDRAWN);
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    assert_eq!(sent_after(&factory, ChangeOrigin::User).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_withdrawal_the_push_service_did_not_take_is_tried_again() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+    set_status(&factory, &task, TaskStatus::Done).await;
+
+    let unsent = owed(&factory, noon(), ChangeOrigin::Agent, None).await;
+    let again = owed(&factory, noon(), ChangeOrigin::Agent, None).await;
+
+    assert_eq!(unsent, again);
+    assert_eq!(again.len(), 1);
+}
+
+#[tokio::test]
+async fn pause_sets_it_started_and_sent_twice_writes_once() {
+    use crate::push::model::{ActOutcome, ActRequest};
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let offered = sent_after(&factory, ChangeOrigin::Agent).await;
+    let press = ActRequest {
+        key: offered[0].key.clone(),
+        action: Action::Pause,
+        basis: offered[0].content.basis.clone(),
+        text: None,
+    };
+
+    let first = act::press(&factory, &press, noon()).await.unwrap();
+    let second = act::press(&factory, &press, noon()).await.unwrap();
+
+    assert_eq!(first, ActOutcome::Done { note: None });
+    assert_eq!(second, ActOutcome::Already { note: None });
+}

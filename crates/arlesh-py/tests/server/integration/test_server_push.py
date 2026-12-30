@@ -684,3 +684,34 @@ def test_a_reminder_needs_a_token(server: TestClient) -> None:
     )
 
     assert unsigned.status_code == 401
+
+
+# ----- Tasks in progress -----
+
+
+def test_a_task_the_phone_starts_is_mirrored_and_withdrawn_when_it_is_paused(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, domain: str
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "task_progress"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    made = server.post(
+        "/tasks", json={"title": "Ship", "parent_type": "domain", "parent_id": domain}
+    )
+    seen = revision(server)
+
+    started = server.post(f"/tasks/{made.json()['id']}/status?step=advance", headers=phone)
+    look_since(server, seen)
+
+    assert started.status_code == 200, started.text
+    (shown,) = [event.data() for _, event in sender.sent]
+    assert shown["channel"] == "task_progress"
+    assert shown["actions"] == "done,pause"
+
+    paused = press(server, phone, key=shown["tag"], action="pause", basis=shown["basis"])
+    look(server)
+    look(server)
+
+    assert paused["outcome"] == "done", paused
+    assert [event.data() for _, event in sender.sent][1:] == [
+        {"channel": "task_progress", "tag": shown["tag"], "withdraw": "1"}
+    ]

@@ -93,6 +93,7 @@ pub fn notice_for(event: &PushEvent) -> Notice {
         Channel::CapacityCleared => "Agent capacity lock cleared".to_owned(),
         // The phone's only: the desktop's facts never hold one.
         Channel::CommitmentDue => format!("Kept or broken? {title}"),
+        Channel::TaskProgress => format!("In progress: {title}"),
     };
     Notice {
         channel: event.channel,

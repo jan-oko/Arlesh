@@ -126,8 +126,7 @@ async fn dispatch(
             at,
         } => {
             let stamp = at.unwrap_or_else(now).to_string();
-            db.push()
-                .record(&client, &entries, &stamp)
+            push::record(db, &client, &entries, &stamp)
                 .await
                 .map_err(WireError::from_error)?;
             json!(true)

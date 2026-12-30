@@ -49,6 +49,8 @@ pub enum Subject {
     Overdue(TaskState),
     /// A generated Task: a Habit occurrence, or a wait's check.
     Generated(TaskState),
+    /// A Task in progress.
+    Progress(TaskState),
     /// A Commitment waiting for its verdict.
     Commitment(Verdict),
     /// An agent's open review.
@@ -65,6 +67,7 @@ impl Subject {
         match self {
             Self::Overdue(_) => &[Action::Done, Action::Start],
             Self::Generated(_) => &[Action::Done, Action::Start, Action::Skip],
+            Self::Progress(_) => &[Action::Done, Action::Pause],
             Self::Commitment(_) => &[Action::Kept, Action::Broken, Action::AskLater],
             Self::Review => &[Action::Approve, Action::RequestChanges],
             Self::Question => &[Action::Reply],
@@ -74,7 +77,7 @@ impl Subject {
 
     fn task(&self) -> Option<&TaskState> {
         match self {
-            Self::Overdue(task) | Self::Generated(task) => Some(task),
+            Self::Overdue(task) | Self::Generated(task) | Self::Progress(task) => Some(task),
             _ => None,
         }
     }
@@ -106,6 +109,17 @@ pub fn finished(current: Status) -> Status {
     }
 }
 
+/// The status **Pause** writes on a Task reading `current`, or why it writes none. An Agentic
+/// Task has no Started: pausing one would hand it back to the agent, which no button does.
+pub fn paused(current: Status) -> Result<Status, ActionRefusal> {
+    match current {
+        Status::Ordinary(TaskStatus::InProgress) => Ok(Status::Ordinary(TaskStatus::Started)),
+        Status::Ordinary(TaskStatus::Started) => Err(ActionRefusal::AlreadyBegun),
+        Status::Ordinary(TaskStatus::Done) => Err(ActionRefusal::AlreadyDone),
+        Status::Ordinary(TaskStatus::Todo) | Status::Agentic(_) => Err(ActionRefusal::NotOffered),
+    }
+}
+
 /// Why `action` is refused on `subject`, or `None` when it is offered.
 pub fn refusal(subject: &Subject, action: Action) -> Option<ActionRefusal> {
     if !subject.candidates().contains(&action) {
@@ -114,6 +128,7 @@ pub fn refusal(subject: &Subject, action: Action) -> Option<ActionRefusal> {
     match (subject, action) {
         (_, Action::Done) => done_refusal(subject.task()?),
         (_, Action::Start) => start_refusal(subject.task()?),
+        (_, Action::Pause) => pause_refusal(subject.task()?),
         (_, Action::Skip) => subject
             .task()
             .filter(|task| !task.occurrence)
@@ -142,7 +157,9 @@ pub fn offer(subject: &Subject) -> Offer {
 /// A digest of what `subject`'s buttons write: a Task's status, or the hand locks.
 pub fn basis(subject: &Subject) -> Option<String> {
     let parts: Vec<String> = match subject {
-        Subject::Overdue(task) | Subject::Generated(task) => vec![format!("{:?}", task.status)],
+        Subject::Overdue(task) | Subject::Generated(task) | Subject::Progress(task) => {
+            vec![format!("{:?}", task.status)]
+        }
         Subject::Capacity(locks) => {
             let mut locks = locks.clone();
             locks.sort();
@@ -192,6 +209,17 @@ fn start_refusal(task: &TaskState) -> Option<ActionRefusal> {
         return Some(ActionRefusal::Blocked);
     }
     (next.is_agentic() && !task.has_spec).then_some(ActionRefusal::NoSpec)
+}
+
+fn pause_refusal(task: &TaskState) -> Option<ActionRefusal> {
+    let next = match paused(task.status) {
+        Ok(next) => next,
+        Err(refusal) => return Some(refusal),
+    };
+    if let Some(block) = gestures::status_block(next, task.compound, task.sub_items) {
+        return Some(refused_by_block(block));
+    }
+    task.blocked.then_some(ActionRefusal::Blocked)
 }
 
 #[cfg(test)]

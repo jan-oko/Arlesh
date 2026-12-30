@@ -1,12 +1,14 @@
 package com.atai.arlesh
 
 import android.Manifest
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
@@ -17,6 +19,10 @@ import androidx.core.content.ContextCompat
  * all under the fact's tag, so each replaces the last.
  */
 object PushNotifications {
+  private const val PROGRESS_GROUP = "arlesh_progress"
+  private const val SUMMARY_TAG = "progress-summary"
+  private const val PASSING_EXTRA = "arlesh_passing"
+
   /** `request` names the press whose typed text `look` shows, if it shows one. */
   fun post(context: Context, look: Look, request: String? = null) {
     val notice = look.notice
@@ -34,8 +40,12 @@ object PushNotifications {
       .setContentText(line ?: subject)
       .setStyle(NotificationCompat.BigTextStyle().bigText(long))
       .setContentIntent(open(context, notice))
-      .setAutoCancel(true)
+      // A Task in progress stays put when tapped, and cannot be cleared with the rest.
+      .setAutoCancel(!look.mirrors)
+      .setOngoing(look.mirrors)
       .setSilent(look.silent)
+      .addExtras(Bundle().apply { putBoolean(PASSING_EXTRA, look.passing) })
+    if (look.mirrors) builder.setGroup(PROGRESS_GROUP)
     look.goesAfterMillis?.let { builder.setTimeoutAfter(it) }
     for (button in look.buttons) {
       val retry = button == look.retry
@@ -47,6 +57,54 @@ object PushNotifications {
       builder.setDeleteIntent(discard(context, request))
     }
     NotificationManagerCompat.from(context).notify(notice.tag, 0, builder.build())
+    if (notice.channel == PushLook.PROGRESS_CHANNEL) {
+      val tag = notice.tag
+      group(context, posted = tag.takeIf { look.mirrors }, left = tag.takeUnless { look.mirrors })
+    }
+  }
+
+  /**
+   * The Task left progress elsewhere at `sentAt`: its notification goes, unless it is showing a
+   * press or its result, which goes by itself.
+   */
+  fun withdraw(context: Context, tag: String, sentAt: Long) {
+    withdrawals(context).edit().putLong(tag, sentAt).apply()
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val showing = manager.activeNotifications.firstOrNull { it.tag == tag }
+    if (showing?.notification?.extras?.getBoolean(PASSING_EXTRA) == true) return
+    NotificationManagerCompat.from(context).cancel(tag, 0)
+    group(context, posted = null, left = tag)
+  }
+
+  /** Whether a message of `tag` sent at `sentAt` was overtaken by its withdrawal. */
+  fun outdated(context: Context, tag: String, sentAt: Long): Boolean =
+    PushLook.outdated(sentAt, withdrawals(context).getLong(tag, 0))
+
+  private fun withdrawals(context: Context) =
+    context.getSharedPreferences("arlesh_push_withdrawn", Context.MODE_PRIVATE)
+
+  /** Keeps the summary that groups the Tasks in progress while any of them is shown. */
+  private fun group(context: Context, posted: String?, left: String?) {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val shown = manager.activeNotifications
+      .filter { it.notification.group == PROGRESS_GROUP && it.tag != SUMMARY_TAG }
+      .mapNotNull { it.tag }
+      .toSet()
+    val compat = NotificationManagerCompat.from(context)
+    if (!PushLook.summaryWanted(shown, posted, left)) {
+      compat.cancel(SUMMARY_TAG, 0)
+      return
+    }
+    if (!canPost(context)) return
+    val summary = NotificationCompat.Builder(context, PushLook.PROGRESS_CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_arlesh)
+      .setContentTitle(context.getString(R.string.channel_task_progress))
+      .setGroup(PROGRESS_GROUP)
+      .setGroupSummary(true)
+      .setOngoing(true)
+      .setSilent(true)
+      .build()
+    compat.notify(SUMMARY_TAG, 0, summary)
   }
 
   private fun canPost(context: Context): Boolean =
@@ -127,6 +185,7 @@ object PushNotifications {
   private fun label(button: Button, notice: Notice): Int = when (button) {
     Button.DONE -> R.string.push_button_done
     Button.START -> R.string.push_button_start
+    Button.PAUSE -> R.string.push_button_pause
     Button.SKIP -> R.string.push_button_skip
     Button.KEPT -> R.string.push_button_kept
     Button.BROKEN -> R.string.push_button_broken
@@ -143,6 +202,7 @@ object PushNotifications {
       Line.SENDING -> R.string.push_sending
       Line.DONE -> R.string.push_done
       Line.STARTED -> R.string.push_started
+      Line.PAUSED -> R.string.push_paused
       Line.SKIPPED -> R.string.push_skipped
       Line.KEPT -> R.string.push_kept
       Line.BROKEN -> R.string.push_broken

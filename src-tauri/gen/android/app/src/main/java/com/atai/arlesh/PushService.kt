@@ -13,6 +13,11 @@ import com.google.firebase.messaging.RemoteMessage
 class PushService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
     val notice = Notice.of(message.data) ?: return
+    if (message.data["withdraw"] == "1") {
+      PushNotifications.withdraw(this, notice.tag, message.sentTime)
+      return
+    }
+    if (PushNotifications.outdated(this, notice.tag, message.sentTime)) return
     PushNotifications.post(this, PushLook.of(notice, State.Fresh))
   }
 

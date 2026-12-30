@@ -15,6 +15,12 @@ pub const SUPPORTS_ACTIONS: &str = "actions";
 /// What an app says it supports when it has the Commitments channel.
 pub const SUPPORTS_COMMITMENT_DUE: &str = "commitment_due";
 
+/// What an app says it supports when it can mirror the Tasks in progress.
+pub const SUPPORTS_TASK_PROGRESS: &str = "task_progress";
+
+/// The value of an event that takes a notification down: once sent, its record is forgotten.
+pub const WITHDRAWN: &str = "withdraw";
+
 /// The kind of event a notification tells of. Each is one Android notification channel, named by
 /// [`Channel::as_str`], so the user can switch each off in the system settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
@@ -32,6 +38,8 @@ pub enum Channel {
     CapacityCleared,
     /// A Commitment's window ended with no verdict. The phone's only.
     CommitmentDue,
+    /// A Task is in progress. The phone's only, silent, and taken down when it stops being.
+    TaskProgress,
 }
 
 impl Channel {
@@ -53,6 +61,7 @@ impl Channel {
             Self::CapacityLocked => "capacity_locked",
             Self::CapacityCleared => "capacity_cleared",
             Self::CommitmentDue => "commitment_due",
+            Self::TaskProgress => "task_progress",
         }
     }
 }
@@ -164,6 +173,8 @@ pub enum Action {
     Start,
     /// Archive this one Habit occurrence.
     Skip,
+    /// Set the Task in progress aside as Started.
+    Pause,
     /// Record that a Commitment was held to.
     Kept,
     /// Record that a Commitment was not held to.
@@ -187,6 +198,7 @@ impl Action {
             Self::Done => "done",
             Self::Start => "start",
             Self::Skip => "skip",
+            Self::Pause => "pause",
             Self::Kept => "kept",
             Self::Broken => "broken",
             Self::AskLater => "ask_later",

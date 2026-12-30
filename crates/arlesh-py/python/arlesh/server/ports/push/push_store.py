@@ -10,6 +10,9 @@ from pydantic import BaseModel
 
 from arlesh.models import ActOutcome
 
+WITHDRAWN = "withdraw"
+"""The value of an event that takes a notification down, as the core marks it."""
+
 
 class Channel(StrEnum):
     """The kind of event a notification tells of. Each is one Android notification channel of the
@@ -21,6 +24,7 @@ class Channel(StrEnum):
     capacity_locked = "capacity_locked"
     capacity_cleared = "capacity_cleared"
     commitment_due = "commitment_due"
+    task_progress = "task_progress"
 
 
 class ChangeOrigin(StrEnum):
@@ -69,6 +73,8 @@ class PushEvent(BaseModel):
     def data(self) -> dict[str, str]:
         """The event as an FCM data message's fields, which are all strings."""
         data = {"channel": self.channel.value, "tag": self.key}
+        if self.value == WITHDRAWN:
+            return {**data, "withdraw": "1"}
         if self.task is not None:
             data["task"] = self.task
         if self.title is not None:
