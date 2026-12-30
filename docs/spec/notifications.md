@@ -18,7 +18,7 @@ Six events, each its own Android notification channel:
 | `agent_question` | An agent asked a question: a Task went to Review (see [Resources](resources.md), *Expectations*) |
 | `task_overdue` | A Task became Overdue |
 | `task_generated` | A task was generated: a Habit occurrence, a wait's check task |
-| `commitment_due` | A Commitment's window is closing and it has no verdict ([Commitments](#commitments)); the phone only |
+| `commitment_due` | A Commitment's window is closing and it has no verdict ([Commitments](#commitments)) |
 | `capacity_locked` | The agent capacity lock was set |
 | `capacity_cleared` | The agent capacity lock was cleared |
 
@@ -143,7 +143,9 @@ buttons add is in [The message](#the-message).
 Task `6d62`. The user approved the list of buttons on 2026-12-30, and ruled the same day on which
 need the unlock, that Overdue has no Tomorrow button, and that a question's text may pass through
 FCM. Everything marked **(D)** is the designer's default, not the user's ruling. The mechanism and the rejected options are in
-[ADR 0022](../adr/0022-notification-action-buttons.md). Buttons are on the phone only (D).
+[ADR 0022](../adr/0022-notification-action-buttons.md). The desktop has them too
+([Buttons on the desktop](#buttons-on-the-desktop)); what this section and the next few say of the
+phone, a lock in particular, is the phone's.
 
 | Notification | Buttons, in order | Unlock needed |
 | --- | --- | --- |
@@ -223,7 +225,8 @@ after a week (D).
 ### How long a result stays
 
 The user's ruling, 2026-12-30: a setting, **3 seconds** by default, in whole seconds from 1 to 30 (D).
-Settings → Notifications holds it on the phone in Client mode, and nowhere else. It is kept on the
+Settings → Notifications holds it on the phone in Client mode, and on the desktop
+([below](#how-long-a-result-stays-on-the-desktop)). It is kept on the
 device and never synced, and the Android side reads it as it draws each result, so it works with the
 app closed and applies to the next result. A missing or unreadable value means 3.
 
@@ -337,8 +340,8 @@ silent message when a fact stops holding) was designed as a separable step and i
 ## Commitments
 
 Task `6d62`. A Commitment that has no verdict asks for it **once, when its window ends**. The user
-approved the notification and ruled on when it comes (2026-12-30); that the phone alone gets it is
-(D).
+approved the notification and ruled on when it comes (2026-12-30). The desktop asks too
+([Commitments on the desktop](#commitments-on-the-desktop)).
 
 - **Which.** Every Commitment on the board, stored or a Habit's occurrence, each on its own, that is
   Unresolved, reads Live, and has a window: its own Time Scope or else the nearest one above it. So
@@ -374,15 +377,10 @@ approved the notification and ruled on when it comes (2026-12-30); that the phon
   Ask later included.
 - Pressed when the Commitment is no longer waiting, it answers `gone`.
 
-### Open
-
-Whether the desktop shows Commitments too. The ruling of 2026-11-13 was "same as the phone"; the
-default built is the phone only (D).
-
 ## Tasks in progress
 
 Task `6d62`. The user asked for this on 2026-12-30 and ruled on the points marked so; the rest is
-(D). Phone only: the laptop shows nothing.
+(D). Phone only: the laptop shows nothing (the user's ruling, 2026-12-30).
 
 A Task being worked on has **one notification, for as long as it is**. It is a state being
 mirrored, not news.
@@ -434,12 +432,14 @@ notification whose buttons answer `already`, `gone` or `changed`.
 
 ## On the desktop
 
-The desktop app shows a native notification for the same events, except `commitment_due` and
-[tasks in progress](#tasks-in-progress), while it is running, tray
+The desktop app shows a native notification for the same events while it is running, tray
 included, in both modes. There is no FCM: the app is the device. Task `2df`; the user's ruling
 (2026-11-13) is "same as the phone": whatever the phone's rules notify for, the desktop does too,
-with the same defaults, generated Tasks included. Commitments and [buttons](#buttons) are the phone's
-only, a default that is not the user's ruling (*Open*, below).
+with the same defaults, generated Tasks included. Task `c13` added the phone's
+[buttons](#buttons), [Undo](#undo-on-a-result) and [Commitments](#commitments) (the user's word,
+2026-12-30). The one exception is [tasks in progress](#tasks-in-progress): the desktop shows
+nothing for them (the user's ruling). Everything below marked **(D)** is the designer's default,
+not the user's ruling.
 
 - **Where it runs.** One service for the whole process (`src-tauri/src/notifications.rs`), fed from
   the one place every window is told of a change event (`commands::board::emit_board_change`). A
@@ -469,20 +469,82 @@ only, a default that is not the user's ruling (*Open*, below).
   per event, defaulting to on, in `notifications.json` in the app's data directory (the phone's are
   Android's system channels; the server stores none). They are per device and never travel with the
   board.
-- **Words.** The phone's (`push_strings.xml`), in English, titled *Arlesh*. Delivery is Tauri's
-  notification plugin, desktop builds only.
-- **Showing.** Notifications are shown on a thread of their own, one at a time and in the order
-  they were raised, never on the async runtime that follows the changes (on Linux, showing one
-  there panics the task that asked). One that cannot be shown is logged and changes nothing else.
-- **Click.** Only a notification of an agent's question reacts to a click, and only on Linux: the
-  plugin reports no click on the desktop (its action callbacks are mobile only), so there the app
-  speaks to the freedesktop notification service directly (`notify-rust`, which the plugin wraps).
-  The notification carries the service's `default` action, which a daemon runs when the
-  notification itself is clicked, and a thread waits for it. What a click does is in
-  [Opening the Review list](#opening-the-review-list). A daemon that does not offer actions shows
-  the notification and never reports a click. On macOS and Windows the plugin still shows the
-  notification and a click does nothing (no path reports it); the other four events do nothing on
-  a click anywhere.
+- **Words.** The phone's (`push_strings.xml`), in English, titled *Arlesh*. An agent's question or
+  review shows its text too, cut as the phone's is (D). Where the service reads markup, the text is
+  escaped, so a title is never read as markup or a link.
+- **Delivery.** On Linux the app speaks to the freedesktop notification service itself (`zbus`,
+  which the app already links through its tray). On macOS and Windows Tauri's notification plugin
+  shows the notification, with no buttons and no click, as before; Commitments are notified there
+  too.
+- **Showing.** Everything said to or heard from the notification service happens on one thread of
+  its own, over one connection, never on the async runtime that follows the changes. Any number of
+  notifications can wait for a press at once, and one that is never pressed costs an entry in a
+  table, not a thread or a connection. A press is sent on a task of its own, so one that is slow
+  holds up no other. One that cannot be shown is logged and changes nothing else.
+
+### Commitments on the desktop
+
+The [same rule](#commitments) for which and when, midnight to 06:00 included. There is no look
+from a server, so the app looks once a minute. **Kept**, **Broken** and **Ask later**.
+
+- A Commitment already waiting when the app starts counts as told (D), as every other event does.
+- **Ask later** writes nothing and asks no server (D): the server's reminder is for a registered
+  phone. The desktop keeps the time itself, in `notifications.json`, so it survives a restart. It
+  asks an hour later, on this device only.
+
+### Buttons on the desktop
+
+The [phone's buttons](#buttons), decided by the same rules (`push::rules::actions`), except those
+of a Task in progress. A desktop has no lock, so none asks for an unlock. Pressing one never opens
+or focuses the app, the fallback below aside.
+
+The app asks the service what it can do and offers only what will work:
+
+| The service | What is offered |
+| --- | --- |
+| No `actions` | No buttons: the notification as it was before |
+| `actions`, inline replies | All of them; **Reply** and **Request changes** open a text field in the notification |
+| `actions`, no inline replies | **Reply…** and **Request changes…** open the app at that wait's box (D) |
+
+The service's `inline-reply` (a KDE extension) is taken at its word, with one exception (D): a
+service that calls itself `quickshell` is treated as having none. Quickshell advertises it and
+takes the action out of the button row, but the shell built on it has to draw the field, and the
+user's does not, which would leave no way to reply at all.
+
+A notification can have one inline reply: a question's **Reply**, a review's **Request changes**.
+
+**Open** (D). A notification with buttons also carries the service's `default` action, run when the
+notification itself is clicked. It is what keeps a click on the body from pressing the first
+button, which some services do when there is no default. Some draw it as a button, so it is
+labelled **Open** and does what a tap does on the phone: a question or review opens the Review
+list, a Task or Commitment is selected in the active tab, the capacity lock raises the window.
+
+### A press on the desktop
+
+The [same checked write](#a-press) with the same outcomes. In Client mode it goes to the server's
+`/push/actions` under this device's token; in Standalone it goes straight to the core, as one
+Gesture, one step of this app's undo history. Either way it is the user's own write and notifies
+nobody. Ctrl+Z in the app takes it back.
+
+The notification reads *Sending…*, then the result, in the same place where the service keeps it
+there. A service that closes a notification when a button is pressed shows the next one anew.
+
+- A result that goes by itself does so after [the set time](#how-long-a-result-stays-on-the-desktop),
+  and its **Undo** with it. A notice saying why nothing was written goes after 10 seconds.
+  "Not sent" stays, with **Try again**. The app closes what goes by itself; the service's own
+  timeout is not relied on.
+- **Undo** reaches what the [phone's](#undo-on-a-result) does, **Ask later** included (it cancels
+  the reminder). No **Undo** on **Unlock**.
+- **Typed text** the server has not accepted is shown in the notification, and **Try again** sends
+  it unchanged. It is held in memory only (D): quitting the app loses it.
+- A notification the user dismisses is forgotten. Quitting the app closes the ones with buttons,
+  so none is left that does nothing (D). A crash can leave one.
+
+### How long a result stays on the desktop
+
+The [phone's setting](#how-long-a-result-stays), on this device too: Settings → Notifications, whole
+seconds from 1 to 30, **3** by default, in `notifications.json`, never synced. Linux only, since
+only there does a result exist.
 
 ## Opening the Review list
 
