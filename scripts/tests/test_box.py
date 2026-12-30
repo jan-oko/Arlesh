@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import fcntl
 import http.server
 import importlib.util
 import io
@@ -3852,6 +3853,185 @@ class Scrub(SeedCase):
 
         self.assertEqual(titles(self.snap), ["from the server"])
         self.assertEqual(count(self.snap, "server_tokens"), 1)
+
+
+def add_push_registration(path: Path, client: str) -> None:
+    con = sqlite3.connect(path)
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS push_devices "
+        "(client TEXT PRIMARY KEY, fcm_token TEXT, registered_at TEXT)"
+    )
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS push_sent "
+        "(client TEXT, key TEXT, value TEXT, sent_at TEXT)"
+    )
+    con.execute(
+        "INSERT INTO push_devices VALUES (?, ?, 'now')", (client, f"fcm-of-{client}")
+    )
+    con.execute("INSERT INTO push_sent VALUES (?, 'k', '', 'now')", (client,))
+    con.commit()
+    con.close()
+
+
+def registered(path: Path) -> list[str]:
+    con = sqlite3.connect(path)
+    try:
+        query = "SELECT client FROM push_devices ORDER BY client"
+        return [client for (client,) in con.execute(query)]
+    finally:
+        con.close()
+
+
+class SeededPushRegistrations(SeedCase):
+    def setUp(self) -> None:
+        super().setUp()
+        add_push_registration(self.snap, "Phone")
+        add_push_registration(self.local, "Phone")
+
+    def test_a_server_seed_has_no_push_registrations(self) -> None:
+        with FakeServer(self.snap.read_bytes()) as server:
+            self.configure(server)
+
+            dest = self.seed()
+
+        self.assertEqual(registered(dest), [])
+        self.assertEqual(count(dest, "push_sent"), 0)
+        self.assertNotIn(b"fcm-of-Phone", dest.read_bytes())
+
+    def test_a_local_seed_has_none_and_the_source_keeps_them(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()):
+            dest = self.seed()
+
+        self.assertEqual(registered(dest), [])
+        self.assertEqual(count(dest, "push_sent"), 0)
+        self.assertEqual(registered(self.local), ["Phone"])
+
+
+class CopiedPushRegistrations(SeedCase):
+    """A box database seeded before the scrub covered push: cleaned before its server starts."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        os.environ.pop("ARLESH_INSTANCES", None)
+        self.db = box.server_db("b")
+        self.db.parent.mkdir(parents=True)
+        (box.server_dir("b") / "port").write_text("14700")
+        make_db(self.db, ["branch data"])
+        self.seen_at_spawn: list[str] = []
+
+    def start(self) -> str:
+        def spawn(*_args: Any, **_kwargs: Any) -> int:
+            self.seen_at_spawn = registered(self.db) if self.has_tables() else []
+            return 555
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(box, "server_running", return_value=False),
+            mock.patch.object(box, "build_server"),
+            mock.patch.object(box, "worktree_path", return_value=self.wt),
+            mock.patch.object(box, "py_dir", return_value=self.tmp),
+            mock.patch.object(box, "spawn_detached", spawn),
+            mock.patch.object(box, "http_up", return_value=True),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
+            box.server_start("b")
+        return out.getvalue()
+
+    def has_tables(self) -> bool:
+        con = sqlite3.connect(self.db)
+        try:
+            query = "SELECT 1 FROM sqlite_master WHERE name = 'push_devices'"
+            return con.execute(query).fetchone() is not None
+        finally:
+            con.close()
+
+    def test_they_are_gone_before_the_server_is_spawned(self) -> None:
+        add_push_registration(self.db, "Phone")
+        add_push_registration(self.db, "phone")
+
+        said = self.start()
+
+        self.assertEqual(self.seen_at_spawn, [])
+        self.assertEqual(count(self.db, "push_sent"), 0)
+        self.assertEqual(titles(self.db), ["branch data"])
+        self.assertIn("push registration", said)
+        self.assertNotIn("fcm-of", said)
+
+    def test_the_box_apps_own_registration_survives_later_starts(self) -> None:
+        add_push_registration(self.db, "Phone")
+        self.start()
+        add_push_registration(self.db, "phone")
+
+        self.start()
+
+        self.assertEqual(self.seen_at_spawn, ["phone"])
+
+    def test_a_fresh_seed_is_already_clean_so_its_first_start_drops_nothing(
+        self,
+    ) -> None:
+        self.db.unlink()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.start()  # seeds from the local copy
+        add_push_registration(self.db, "phone")
+
+        self.start()
+
+        self.assertEqual(registered(self.db), ["phone"])
+
+    def test_a_database_replaced_by_an_unscrubbed_one_is_cleaned_again(self) -> None:
+        self.start()
+        self.db.unlink()
+        make_db(self.db, ["copied by an older box"])
+        add_push_registration(self.db, "Phone")
+
+        self.start()
+
+        self.assertEqual(self.seen_at_spawn, [])
+
+    def test_a_database_without_the_tables_starts(self) -> None:
+        self.start()
+        self.start()
+
+        self.assertEqual(titles(self.db), ["branch data"])
+
+    def test_a_database_someone_holds_is_not_touched_and_no_server_starts(
+        self,
+    ) -> None:
+        add_push_registration(self.db, "Phone")
+        with self.db.with_name("arlesh.db.lock").open("w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+
+            with self.assertRaises(box.BoxError) as caught:
+                self.start()
+
+        self.assertIn("server stop b", str(caught.exception))
+        self.assertEqual(registered(self.db), ["Phone"])
+        self.assertEqual(self.seen_at_spawn, [])
+
+    def test_a_database_that_cannot_be_cleaned_starts_no_server(self) -> None:
+        self.db.write_bytes(b"not a database, but long enough to be read as one" * 40)
+
+        with self.assertRaises(box.BoxError):
+            self.start()
+
+    def test_reseeding_leaves_no_registrations(self) -> None:
+        add_push_registration(self.snap, "Phone")
+        with (
+            FakeServer(self.snap.read_bytes()) as server,
+            mock.patch.object(box, "worktree_path", return_value=self.wt),
+            mock.patch.object(box, "server_running", return_value=False),
+            mock.patch.object(box, "stop_server"),
+            mock.patch.object(box, "instance_db", return_value=self.tmp / "none.db"),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.configure(server)
+
+            box.cmd_reseed(box.parse_args(["reseed", "b", "-y"]))
+
+        self.assertEqual(registered(self.db), [])
+        self.assertEqual(count(self.db, "push_sent"), 0)
 
 
 class SchemaCheck(SeedCase):
