@@ -58,6 +58,7 @@ struct TaskRow {
     title: String,
     generated: bool,
     done: bool,
+    underway: bool,
 }
 
 impl From<&Task> for TaskRow {
@@ -65,6 +66,10 @@ impl From<&Task> for TaskRow {
         Self {
             title: task.title.clone(),
             generated: matches!(task.origin, Origin::Habit(_) | Origin::Check(_)),
+            underway: matches!(
+                task.status,
+                Status::Ordinary(TaskStatus::InProgress) | Status::Agentic(AgenticStatus::Doing)
+            ),
             done: matches!(
                 task.status,
                 Status::Ordinary(TaskStatus::Done) | Status::Agentic(AgenticStatus::Done)
@@ -78,6 +83,17 @@ struct LifecycleRow {
     overdue: bool,
     live: bool,
     archived: bool,
+}
+
+/// How far a Task has got: news of it being Overdue or new is dealt with once it moves up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Progressed {
+    /// Nothing done about it yet, Started included.
+    Waiting,
+    /// In Progress, or an agentic Task Doing.
+    Underway,
+    /// Done, archived (skipped included), or gone from the board.
+    Over,
 }
 
 /// The slice of a board the push rules read. See the module's documentation.
@@ -248,6 +264,24 @@ impl BoardView {
             None => self.inherited.remove(key),
         };
         self.ask(key, facts);
+    }
+
+    /// How far each Task on the board has got, as a notification of it cares.
+    pub fn task_progress(&self) -> HashMap<String, Progressed> {
+        self.tasks
+            .iter()
+            .map(|(key, task)| {
+                let archived = self.lifecycles.get(key).is_some_and(|row| row.archived);
+                let progressed = if task.done || archived {
+                    Progressed::Over
+                } else if task.underway {
+                    Progressed::Underway
+                } else {
+                    Progressed::Waiting
+                };
+                (key.clone(), progressed)
+            })
+            .collect()
     }
 
     /// Takes what `board` says of its Commitments in place of what is held: their rows, their

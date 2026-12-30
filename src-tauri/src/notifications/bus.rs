@@ -31,6 +31,7 @@ enum Command {
     Post(Box<PushEvent>),
     Answered(u64, Answer),
     Report(Box<PushEvent>, Action, Answer),
+    Withdraw(String),
     Quit(oneshot::Sender<()>),
 }
 
@@ -91,6 +92,11 @@ impl Bus {
     /// The text the reply window sent for `event` came to `answer`: shown as a press's result.
     pub fn report(&self, event: PushEvent, action: Action, answer: Answer) {
         self.send(Command::Report(Box::new(event), action, answer));
+    }
+
+    /// Takes down the notification of `key`, overtaken by something done elsewhere.
+    pub fn withdraw(&self, key: String) {
+        self.send(Command::Withdraw(key));
     }
 
     /// Takes down the notifications with buttons, waiting up to `within` for it to be done.
@@ -252,8 +258,13 @@ fn heard(signal: &Message, desk: &mut Desk) -> Vec<Effect> {
             .map(|(id, text)| desk.replied(id, &text, Instant::now()))
             .unwrap_or_default(),
         Some("NotificationClosed") => {
-            if let Ok((id, _reason)) = body.deserialize::<(u32, u32)>() {
-                desk.closed(id);
+            // One that only expired may be kept in the service's history, where it can still be
+            // pressed, and taken down.
+            const EXPIRED: u32 = 1;
+            if let Ok((id, reason)) = body.deserialize::<(u32, u32)>() {
+                if reason != EXPIRED {
+                    desk.closed(id);
+                }
             }
             Vec::new()
         }
@@ -322,6 +333,7 @@ async fn run<H: Host>(
                     Instant::now(),
                 )
             }
+            Woke::Told(Some(Command::Withdraw(key))) => desk.withdraw(&key),
             Woke::Told(Some(Command::Quit(done))) => {
                 if let Some(link) = held.as_ref() {
                     carry(desk.quit(), &link.connection, &mut desk, &host).await;

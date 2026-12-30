@@ -8,6 +8,7 @@ use crate::nodes::id::tkey;
 use crate::push::rules::commitments::tests::{board, commitment, day, live};
 use crate::push::rules::tests::{asking, lifecycle, todo};
 use crate::tasks::lifecycle::Archival;
+use crate::tasks::model::{Status, TaskStatus};
 
 const EPOCH: &str = "run-1";
 
@@ -360,7 +361,9 @@ fn ask_later_asks_again_an_hour_on_unless_it_is_undone() {
     let switches = Switches::default();
     let key = asked_about();
 
-    let again_at = notifier.put_off(&key, at("2026-12-30T12:00:00")).unwrap();
+    let again_at = notifier
+        .put_off(&key, at("2026-12-30T12:00:00"), None)
+        .unwrap();
     assert_eq!(again_at, at("2026-12-30T13:00:00"));
     assert!(notifier
         .tick(&switches, at("2026-12-30T12:59:00"))
@@ -374,7 +377,9 @@ fn ask_later_asks_again_an_hour_on_unless_it_is_undone() {
         "told, so nothing is owed"
     );
 
-    notifier.put_off(&key, at("2026-12-30T13:00:00")).unwrap();
+    notifier
+        .put_off(&key, at("2026-12-30T13:00:00"), None)
+        .unwrap();
     assert_eq!(notifier.cancel_put_off(&key), UndoOutcome::Undone);
     assert_eq!(notifier.cancel_put_off(&key), UndoOutcome::Already);
     assert!(notifier
@@ -390,13 +395,13 @@ fn ask_later_on_a_commitment_that_is_not_waiting_says_what_it_is() {
     let mut notifier = started_at(&judged, "2026-12-30T12:00:00");
 
     assert_eq!(
-        notifier.put_off(&asked_about(), at("2026-12-30T12:00:00")),
+        notifier.put_off(&asked_about(), at("2026-12-30T12:00:00"), None),
         Err(Gone::Judged {
             verdict: Verdict::Broken
         })
     );
     assert_eq!(
-        notifier.put_off("commitment:999", at("2026-12-30T12:00:00")),
+        notifier.put_off("commitment:999", at("2026-12-30T12:00:00"), None),
         Err(Gone::NotThere)
     );
 }
@@ -497,7 +502,7 @@ fn what_is_kept_changes_only_when_what_waits_does() {
 fn an_ask_later_that_came_due_while_closed_is_asked_at_the_start_and_one_to_come_waits() {
     let mut first = started_at(&committed(), "2026-12-30T12:00:00");
     first
-        .put_off(&asked_about(), at("2026-12-30T12:00:00"))
+        .put_off(&asked_about(), at("2026-12-30T12:00:00"), None)
         .unwrap();
 
     let (mut early, not_yet) = restarted(first.memory(), &committed(), "2026-12-30T12:30:00");
@@ -560,4 +565,81 @@ fn many_missed_are_asked_about_latest_first_and_the_rest_counted() {
         [key(6), key(5), key(4), commitments::MISSED_KEY.to_owned()]
     );
     assert_eq!(notifier.memory().asked.len(), 6);
+}
+
+#[test]
+fn ask_later_waits_the_devices_snooze_time() {
+    let mut notifier = started_at(&committed(), "2026-12-30T12:00:00");
+
+    let again_at = notifier.put_off(&asked_about(), at("2026-12-30T12:00:00"), Some(5));
+
+    assert_eq!(again_at, Ok(at("2026-12-30T12:05:00")));
+}
+
+#[test]
+fn a_wait_that_closes_is_named_once_whoever_closed_it() {
+    let before = quiet();
+    let open = asked(quiet());
+    let mut notifier = started(&before);
+    let switches = Switches::default();
+    let raised = changes(&before, &open);
+    notifier.follow(&event(2, &raised), &switches);
+    assert!(notifier.take_withdrawn().is_empty());
+
+    let closed = changes(&open, &before);
+    notifier.follow(&by(ChangeOrigin::User, event(3, &closed)), &switches);
+
+    assert_eq!(notifier.take_withdrawn(), [format!("question:{}", tid(7))]);
+    assert!(notifier.take_withdrawn().is_empty());
+}
+
+/// The quiet board with Task 2 generated and Overdue, at `status`.
+fn overdue_at(status: TaskStatus) -> MindmapLoad {
+    let mut load = overdue(quiet());
+    load.tasks[1].status = Status::Ordinary(status);
+    load
+}
+
+fn news_of_task_two() -> [String; 2] {
+    [
+        format!("overdue:{}", tid(2)),
+        format!("generated:{}", tid(2)),
+    ]
+}
+
+#[test]
+fn a_task_set_in_progress_or_done_or_deleted_takes_its_news_down_and_is_not_told_again() {
+    let mut deleted = overdue_at(TaskStatus::Todo);
+    deleted.tasks.pop();
+    deleted.lifecycles.pop();
+    let moved = [
+        overdue_at(TaskStatus::InProgress),
+        overdue_at(TaskStatus::Done),
+        deleted,
+    ];
+    for after in moved {
+        let before = overdue_at(TaskStatus::Todo);
+        let mut notifier = started(&before);
+        let switches = Switches::default();
+
+        let forth = changes(&before, &after);
+        notifier.follow(&event(2, &forth), &switches);
+        assert_eq!(notifier.take_withdrawn(), news_of_task_two());
+
+        let back = changes(&after, &before);
+        let intake = notifier.follow(&event(3, &back), &switches);
+        assert!(shown(intake).is_empty(), "undoing announces nothing");
+        assert!(notifier.take_withdrawn().is_empty());
+    }
+}
+
+#[test]
+fn starting_a_task_leaves_its_news_up() {
+    let before = overdue_at(TaskStatus::Todo);
+    let mut notifier = started(&before);
+    let started_task = changes(&before, &overdue_at(TaskStatus::Started));
+
+    notifier.follow(&event(2, &started_task), &Switches::default());
+
+    assert!(notifier.take_withdrawn().is_empty());
 }

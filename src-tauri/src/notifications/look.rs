@@ -95,8 +95,8 @@ pub fn answered(card: &mut Card, pressed: Button, answer: &Answer, setting: Sett
     match answer {
         Answer::Answered(outcome) => outcome_of(card, pressed, outcome, setting),
         Answer::Failed(failure) => failed(card, pressed, *failure, setting),
-        // An Undo's answer to a button that is none.
-        Answer::Took(_) => failed(card, pressed, Failure::Failed, setting),
+        // An Undo's or a phone's answer to a button that is neither.
+        Answer::Took(_) | Answer::Restoring(_) => failed(card, pressed, Failure::Failed, setting),
     }
 }
 
@@ -293,6 +293,8 @@ fn undone(card: &mut Card, answer: &Answer, setting: Setting) -> Look {
             passing("Not undone: it has changed since", GONE_STAYS)
         }
         Answer::Failed(failure) => failed(card, Button::Undo, *failure, setting),
-        Answer::Answered(_) => failed(card, Button::Undo, Failure::Failed, setting),
+        Answer::Answered(_) | Answer::Restoring(_) => {
+            failed(card, Button::Undo, Failure::Failed, setting)
+        }
     }
 }

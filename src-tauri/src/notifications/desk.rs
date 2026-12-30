@@ -144,6 +144,8 @@ struct Entry {
     /// The button a press is under way for.
     pressed: Option<Button>,
     goes_at: Option<Instant>,
+    /// Whether what is up is the outcome of a press, which stays its own time.
+    holds: bool,
     /// The id a press was made on, whose close is the service's doing and not the user's.
     closing: Option<u32>,
 }
@@ -268,6 +270,7 @@ impl Entry {
     fn draw(&mut self, look: &Look, now: Instant) -> Effect {
         self.drawn.clone_from(&look.buttons);
         self.retry = look.retry;
+        self.holds = look.goes_after.is_some() || look.buttons.contains(&Button::Undo);
         self.goes_at = look.goes_after.map(|after| now + after);
         Effect::Notify {
             entry: self.number,
@@ -377,6 +380,7 @@ impl Desk {
             typed: None,
             pressed: None,
             goes_at: None,
+            holds: false,
             closing: None,
         });
         let last = self.entries.len() - 1;
@@ -454,6 +458,20 @@ impl Desk {
             return;
         }
         self.entries.retain(|each| each.id != Some(id));
+    }
+
+    /// What `key` tells of is closed or dealt with: its notification goes, unless it is showing what a press on it
+    /// came to, or is waiting for that.
+    pub fn withdraw(&mut self, key: &str) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        self.entries.retain(|entry| {
+            let goes = entry.card.event.key == key && entry.pressed.is_none() && !entry.holds;
+            if goes {
+                effects.extend(entry.id.map(Effect::Close));
+            }
+            !goes
+        });
+        effects
     }
 
     /// The press on `entry` was answered. One dismissed meanwhile shows nothing.

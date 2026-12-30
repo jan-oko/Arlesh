@@ -7,7 +7,7 @@
 //! several windows produce one notification: the windows never see the events as a trigger, the
 //! shell does, once.
 //!
-//! The switches, how long a result stays and what is remembered of Commitments (those asked about,
+//! The switches, how long a result stays, the snooze time and what is remembered of Commitments (those asked about,
 //! the reminders **Ask later** owes) are this device's own,
 //! in `notifications.json` beside the mode setting: the server stores none for the phone either
 //! (Android keeps them), and a switch for the desktop must not follow the board to another machine.
@@ -24,7 +24,7 @@ use std::{
     },
 };
 
-use arlesh_core::push::rules::commitments::MISSED_KEY;
+use arlesh_core::push::rules::{commitments::MISSED_KEY, snooze};
 use arlesh_core::push::{
     model::{Channel, Gone, PushEvent, UndoOutcome},
     rules::desktop::{Change, DesktopNotifier, Intake, Memory, Switches},
@@ -132,6 +132,10 @@ pub fn notice_for(event: &PushEvent) -> Notice {
 pub trait Deliver: Send + Sync {
     /// Shows `notice`. A failure is the deliverer's to log: it is never the board's.
     fn show(&self, notice: &Notice);
+
+    /// Takes down the notification of the fact `key` names, if one is up and it can be. Only where
+    /// the app speaks to the notification service itself.
+    fn withdraw(&self, _key: &str) {}
 }
 
 /// A deliverer whose notices are shown on a thread of their own, one at a time and in order.
@@ -189,6 +193,8 @@ struct SettingsFile {
     off: Vec<Channel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     result_seconds: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    snooze_minutes: Option<i64>,
     /// What is remembered of Commitments over a restart.
     #[serde(flatten)]
     memory: Memory,
@@ -354,7 +360,8 @@ impl Notifications {
 
     /// **Ask later** on the Commitment `key` names: when it is asked about again.
     pub fn put_off(&self, key: &str) -> Result<NaiveDateTime, Gone> {
-        self.with_notifier(|notifier, _| notifier.put_off(key, now()))
+        let minutes = self.snooze_minutes();
+        self.with_notifier(|notifier, _| notifier.put_off(key, now(), Some(minutes)))
     }
 
     /// **Undo** of **Ask later**.
@@ -409,11 +416,26 @@ impl Notifications {
             .change(|file| file.result_seconds = Some(seconds))
     }
 
+    /// How long **Ask later** waits on this device.
+    pub fn snooze_minutes(&self) -> i64 {
+        snooze::minutes(self.store.current().snooze_minutes)
+    }
+
+    /// Keeps the snooze time, within what it may be.
+    pub fn set_snooze_minutes(&self, minutes: i64) -> std::io::Result<()> {
+        let minutes = minutes.clamp(snooze::MIN_MINUTES, snooze::MAX_MINUTES);
+        self.store
+            .change(|file| file.snooze_minutes = Some(minutes))
+    }
+
     /// Runs `work` on the notifier with the switches, and keeps what it then remembers.
     fn with_notifier<T>(&self, work: impl FnOnce(&mut DesktopNotifier, &Switches) -> T) -> T {
         let switches = self.store.switches();
         let mut notifier = lock(&self.notifier);
         let done = work(&mut notifier, &switches);
+        for key in notifier.take_withdrawn() {
+            self.deliver.withdraw(&key);
+        }
         let memory = notifier.memory();
         if memory != self.store.current().memory {
             let kept = self.store.change(|file| file.memory = memory);

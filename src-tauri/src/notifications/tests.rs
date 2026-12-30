@@ -9,9 +9,14 @@ use std::sync::atomic::AtomicUsize;
 struct Recorder {
     shown: Mutex<Vec<Notice>>,
     calls: AtomicUsize,
+    withdrawn: Mutex<Vec<String>>,
 }
 
 impl Deliver for Recorder {
+    fn withdraw(&self, key: &str) {
+        lock(&self.withdrawn).push(key.to_owned());
+    }
+
     fn show(&self, notice: &Notice) {
         self.calls.fetch_add(1, Ordering::Relaxed);
         lock(&self.shown).push(notice.clone());
@@ -400,4 +405,19 @@ fn a_reminder_put_off_is_written_down_and_undone_again() {
     // written down for the next one.
     assert_eq!(recorder.shown.lock().unwrap().len(), 1);
     assert!(written().contains(&key), "{}", written());
+}
+
+#[test]
+fn the_snooze_time_is_an_hour_until_the_device_says_and_is_kept_within_its_bounds() {
+    let dir = app_dir("snooze");
+    let _ = std::fs::remove_file(dir.join(SETTINGS_FILE));
+    let service = Notifications::new(&dir, Arc::new(Recorder::default()));
+    assert_eq!(service.snooze_minutes(), 60);
+
+    service.set_snooze_minutes(1).unwrap();
+    assert_eq!(service.snooze_minutes(), 5);
+    service.set_snooze_minutes(90).unwrap();
+
+    let restarted = Notifications::new(&dir, Arc::new(Recorder::default()));
+    assert_eq!(restarted.snooze_minutes(), 90);
 }

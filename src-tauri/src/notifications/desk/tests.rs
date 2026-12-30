@@ -426,3 +426,24 @@ fn the_count_of_missed_commitments_has_no_buttons_and_opens_the_window() {
     assert_eq!(keys(content), ["default"]);
     assert!(content.body.starts_with("3 more commitments"));
 }
+
+#[test]
+fn a_closed_wait_takes_its_notification_down() {
+    let mut desk = showing(review(), PLASMA);
+
+    assert!(desk.withdraw("question:other").is_empty());
+    assert_eq!(desk.withdraw("question:w"), [Effect::Close(7)]);
+    assert!(desk.withdraw("question:w").is_empty());
+}
+
+#[test]
+fn a_result_on_show_and_a_press_under_way_are_not_taken_down_with_the_wait() {
+    let mut desk = showing(review(), PLASMA);
+    let now = Instant::now();
+    let (entry, _) = work(&desk.invoked(7, "arlesh-approve", now));
+    assert!(desk.withdraw("question:w").is_empty(), "sending");
+
+    desk.answered(entry, &written("g1"), SETTING, now);
+
+    assert!(desk.withdraw("question:w").is_empty(), "the result");
+}

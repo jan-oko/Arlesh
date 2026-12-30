@@ -120,7 +120,7 @@ fn a_judged_or_archived_one_is_not_asked_about() {
 
 #[test]
 fn a_fact_put_off_counts_as_told_until_its_time() {
-    let again = asks_again(at(30, 22, 5));
+    let again = asks_again(at(30, 22, 5), None);
     let sent = vec![SentEntry {
         key: "commitment:3".into(),
         value: put_off(again),

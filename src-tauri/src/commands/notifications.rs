@@ -158,13 +158,27 @@ pub(crate) mod linux {
         task: String,
     }
 
-    /// Hands notices to the dressing task, in order. Never blocks.
-    struct Notices(mpsc::UnboundedSender<PushEvent>);
+    /// What the dressing task is told.
+    enum Told {
+        Show(Box<PushEvent>),
+        Withdraw(String),
+    }
+
+    /// Hands notices to the dressing task, in order, so that a withdrawal never overtakes the
+    /// notification it takes down. Never blocks.
+    struct Notices(mpsc::UnboundedSender<Told>);
 
     impl Deliver for Notices {
         fn show(&self, notice: &Notice) {
-            if self.0.send(notice.event.clone()).is_err() {
+            let event = Box::new(notice.event.clone());
+            if self.0.send(Told::Show(event)).is_err() {
                 tracing::warn!("nothing to show a notification with");
+            }
+        }
+
+        fn withdraw(&self, key: &str) {
+            if self.0.send(Told::Withdraw(key.to_owned())).is_err() {
+                tracing::warn!("nothing to take a notification down with");
             }
         }
     }
@@ -287,12 +301,17 @@ pub(crate) mod linux {
     ) -> std::io::Result<(Arc<dyn Deliver>, Bus)> {
         let handle = app.clone();
         let bus = Bus::spawn(move |bus| Shell { app: handle, bus })?;
-        let (notices, mut queue) = mpsc::unbounded_channel::<PushEvent>();
+        let (notices, mut queue) = mpsc::unbounded_channel::<Told>();
         let (app, shown) = (app.clone(), bus.clone());
         tauri::async_runtime::spawn(async move {
-            while let Some(mut event) = queue.recv().await {
-                dress(&app, &mut event).await;
-                shown.post(event);
+            while let Some(told) = queue.recv().await {
+                match told {
+                    Told::Show(mut event) => {
+                        dress(&app, &mut event).await;
+                        shown.post(*event);
+                    }
+                    Told::Withdraw(key) => shown.withdraw(key),
+                }
             }
         });
         Ok((Arc::new(Notices(notices)), bus))
@@ -470,5 +489,26 @@ pub fn set_notification_result_seconds(
 ) -> Result<(), WireError> {
     service
         .set_result_seconds(seconds)
+        .map_err(|error| WireError::internal(format!("could not save the setting: {error}")))
+}
+
+/// How many minutes **Ask later** waits; `None` where notifications have no buttons.
+#[tauri::command]
+pub fn notification_snooze_minutes<R: Runtime>(app: tauri::AppHandle<R>) -> Option<i64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    app.try_state::<Arc<Notifications>>()
+        .map(|service| service.snooze_minutes())
+}
+
+/// Keeps this device's snooze time.
+#[tauri::command]
+pub fn set_notification_snooze_minutes(
+    service: State<'_, Arc<Notifications>>,
+    minutes: i64,
+) -> Result<(), WireError> {
+    service
+        .set_snooze_minutes(minutes)
         .map_err(|error| WireError::internal(format!("could not save the setting: {error}")))
 }

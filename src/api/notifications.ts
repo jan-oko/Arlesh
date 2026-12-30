@@ -77,6 +77,19 @@ export async function setNotificationResultSeconds(seconds: number): Promise<voi
   await invokeOutsideGesture<null>("set_notification_result_seconds", { seconds });
 }
 
+/**
+ * How many minutes **Ask later** waits on this device; `null` where notifications have no buttons
+ * (anywhere but Linux).
+ */
+export async function notificationSnoozeMinutes(): Promise<number | null> {
+  const minutes = await invokeOutsideGesture<unknown>("notification_snooze_minutes");
+  return typeof minutes === "number" ? minutes : null;
+}
+
+export async function setNotificationSnoozeMinutes(minutes: number): Promise<void> {
+  await invokeOutsideGesture<null>("set_notification_snooze_minutes", { minutes });
+}
+
 /** The event the shell raises when the user opens a notification of a Task or a Commitment. */
 const OPEN_ITEM = "arlesh-open-item";
 

@@ -35,6 +35,8 @@ const bridge = {
   openSettings: vi.fn(),
   resultSeconds: () => 3,
   setResultSeconds: vi.fn(),
+  snoozeMinutes: () => 60,
+  setSnoozeMinutes: vi.fn(),
   takeOpenedNotification: () => opened.shift() ?? "",
 };
 

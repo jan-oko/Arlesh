@@ -30,6 +30,9 @@ class MainActivity : TauriActivity() {
     leaveBoxProvision(intent)
     PushBridge.remember(intent)
     PushChannels.ensure(this)
+    // After a force stop Android says nothing: opening the app is when lost notifications are asked
+    // for. With none lost, the server has nothing to send.
+    PushRestoreWorker.ask(this)
     super.onCreate(savedInstanceState)
 
     // The window always extends under the bars (that is what lets the setting switch at runtime

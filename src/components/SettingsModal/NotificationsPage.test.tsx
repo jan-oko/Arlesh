@@ -20,11 +20,20 @@ const desktopStays: { seconds: number | null; error: string | null; change: (nex
   error: null,
   change: vi.fn(),
 };
+const desktopSnooze: { minutes: number | null; error: string | null; change: (next: number) => void } = {
+  minutes: null,
+  error: null,
+  change: vi.fn(),
+};
+vi.mock("@/hooks/use-desktop-snooze-minutes", () => ({
+  useDesktopSnoozeMinutes: () => desktopSnooze,
+}));
 vi.mock("@/hooks/use-desktop-result-stays", () => ({
   useDesktopResultStays: () => desktopStays,
 }));
 
 let stored = 3;
+let snooze = 60;
 const bridge = {
   available: () => true,
   allowed: () => true,
@@ -33,6 +42,8 @@ const bridge = {
   openSettings: vi.fn(),
   resultSeconds: () => stored,
   setResultSeconds: vi.fn((seconds: number) => { stored = seconds; }),
+  snoozeMinutes: () => snooze,
+  setSnoozeMinutes: vi.fn((minutes: number) => { snooze = minutes; }),
   takeOpenedNotification: () => "",
 };
 
@@ -42,6 +53,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   stored = 3;
   desktopStays.seconds = null;
+  desktopSnooze.minutes = null;
+  snooze = 60;
   vi.mocked(isAndroid).mockReturnValue(true);
   Reflect.set(window, "ArleshPush", bridge);
   useClientModeStore.setState({
@@ -93,5 +106,46 @@ describe("how long a notification's result stays", () => {
     render(<NotificationsPage />);
 
     expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+});
+
+describe("the snooze time", () => {
+  const snoozeField = () => screen.findByRole("spinbutton", { name: /before coming back/ });
+
+  it("shows an hour and stores a new number of minutes", async () => {
+    render(<NotificationsPage />);
+    const input = await snoozeField();
+    expect(input).toHaveValue(60);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "5{Enter}");
+
+    expect(bridge.setSnoozeMinutes).toHaveBeenLastCalledWith(5);
+    expect(input).toHaveValue(5);
+  });
+
+  it("keeps the number between 5 and 1440", async () => {
+    render(<NotificationsPage />);
+    const input = await snoozeField();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "9999{Enter}");
+
+    expect(bridge.setSnoozeMinutes).toHaveBeenLastCalledWith(1440);
+  });
+});
+
+describe("the desktop's Ask later wait", () => {
+  it("shows and stores this desktop's own number, within 5 and 1440", async () => {
+    vi.mocked(isAndroid).mockReturnValue(false);
+    desktopSnooze.minutes = 90;
+    render(<NotificationsPage />);
+    const input = screen.getByRole("spinbutton", { name: /Ask later/ });
+    expect(input).toHaveValue(90);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "2{Enter}");
+
+    expect(desktopSnooze.change).toHaveBeenLastCalledWith(5);
   });
 });

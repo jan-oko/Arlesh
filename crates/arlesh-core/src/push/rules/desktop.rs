@@ -13,7 +13,7 @@
 //! Pure, and told everything: the event, the switches, the time of nothing. Delivery is the
 //! shell's.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ use super::{
     baseline,
     commitments::{self, Waiting},
     plan, told as told_entries,
-    view::{BoardView, ViewError},
+    view::{BoardView, Progressed, ViewError},
 };
 
 /// Which events this device shows: one switch per [`Channel`], all on until the user switches one
@@ -113,6 +113,10 @@ pub struct DesktopNotifier {
     memory: Memory,
     /// Whether Commitments are being told: not before [`Self::catch_up`].
     caught_up: bool,
+    /// The keys whose notifications are to be taken down, until taken.
+    withdrawn: Vec<String>,
+    /// How far each Task had got at the last look.
+    progressed: HashMap<String, Progressed>,
     /// When the board was last looked at: a Commitment that came due since is told even of the
     /// user's own change.
     looked_at: Option<NaiveDateTime>,
@@ -179,6 +183,40 @@ impl DesktopNotifier {
         Intake::Show(self.tell(change.origin, switches, change.now))
     }
 
+    /// The keys of the notifications overtaken since this was last asked, whoever did it: a
+    /// question or review no longer open (answered, released, archived or deleted), and a Task's
+    /// *Overdue* or *new* once it was set In Progress or Done, skipped, archived or deleted.
+    pub fn take_withdrawn(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.withdrawn)
+    }
+
+    /// Notes what the Tasks have moved on to, and withdraws the news of those that moved up.
+    fn withdraw_overtaken(&mut self) {
+        let Some(followed) = self.followed.as_ref() else {
+            return;
+        };
+        let now = followed.view.task_progress();
+        for (key, before) in &self.progressed {
+            if now.get(key).copied().unwrap_or(Progressed::Over) > *before {
+                let id = key.strip_prefix("task-").unwrap_or(key);
+                self.withdrawn
+                    .extend([format!("overdue:{id}"), format!("generated:{id}")]);
+            }
+        }
+        self.progressed = now;
+    }
+
+    /// Whether `key` records the news of a Task that has moved on: the record is kept, so undoing
+    /// the change tells nothing again.
+    fn moved_on(&self, key: &str) -> bool {
+        let id = key
+            .strip_prefix("overdue:")
+            .or_else(|| key.strip_prefix("generated:"));
+        id.is_some_and(|id| {
+            self.progressed.get(&format!("task-{id}")) != Some(&Progressed::Waiting)
+        })
+    }
+
     /// Looks again with nothing written: a Commitment's window ends, and a reminder comes due, by
     /// time alone.
     pub fn tick(&mut self, switches: &Switches, now: NaiveDateTime) -> Vec<PushEvent> {
@@ -190,7 +228,12 @@ impl DesktopNotifier {
 
     /// **Ask later**: the Commitment `key` names (`commitment:3`) is asked about again. Answers
     /// when, or what it now is if it no longer waits.
-    pub fn put_off(&mut self, key: &str, now: NaiveDateTime) -> Result<NaiveDateTime, Gone> {
+    pub fn put_off(
+        &mut self,
+        key: &str,
+        now: NaiveDateTime,
+        minutes: Option<i64>,
+    ) -> Result<NaiveDateTime, Gone> {
         let Some(followed) = self.followed.as_ref() else {
             return Err(Gone::NotThere);
         };
@@ -206,7 +249,7 @@ impl DesktopNotifier {
                 .filter(|verdict| *verdict != Verdict::Unresolved);
             return Err(judged.map_or(Gone::NotThere, |verdict| Gone::Judged { verdict }));
         }
-        let at = commitments::asks_again(now);
+        let at = commitments::asks_again(now, minutes);
         self.record(SentEntry {
             key: key.to_owned(),
             value: commitments::put_off(at),
@@ -343,6 +386,7 @@ impl DesktopNotifier {
     fn start(&mut self, now: NaiveDateTime) {
         let (observed, _) = self.observed(now);
         self.told = Some(baseline(&observed));
+        self.withdraw_overtaken();
         self.looked_at = Some(now);
     }
 
@@ -376,13 +420,23 @@ impl DesktopNotifier {
         now: NaiveDateTime,
     ) -> Vec<PushEvent> {
         let silent = origin.is_some_and(|origin| !origin.notifies());
+        self.withdraw_overtaken();
         let (observed, waiting) = self.observed(now);
         let looked_at = self.looked_at.replace(now);
         let waited = self.told_commitments();
         let told = self.told.get_or_insert_with(Vec::new);
         let before = told.clone();
         let plan = plan(&observed, &commitments::still_told(told, now));
-        told.retain(|entry| !plan.forget.contains(&entry.key));
+        let forget: Vec<String> = plan
+            .forget
+            .iter()
+            .filter(|key| !self.moved_on(key))
+            .cloned()
+            .collect();
+        let waits = forget.iter().filter(|key| key.starts_with("question:"));
+        self.withdrawn.extend(waits.cloned());
+        let told = self.told.get_or_insert_with(Vec::new);
+        told.retain(|entry| !forget.contains(&entry.key));
         for entry in told_entries(&plan.send) {
             told.retain(|each| each.key != entry.key);
             told.push(entry);

@@ -154,7 +154,10 @@ data class Look(
   /** A staged answer the press did not send, shown so it is not lost without a word. */
   val unsent: String? = null,
 ) {
-  /** Whether it stands for a Task still in progress: ongoing, silent and grouped with the rest. */
+  /**
+   * Whether it stands for a Task still in progress: ongoing, silent and grouped with the rest. Only
+   * a swipe of such a one snoozes it: nothing else that takes a notification away does.
+   */
   val mirrors: Boolean
     get() = notice.channel == PushLook.PROGRESS_CHANNEL && !passing && buttons.none { it.undoes }
   /** Whether the text shown under the line is only part of it. */
@@ -163,6 +166,11 @@ data class Look(
 
 object PushLook {
   const val PROGRESS_CHANNEL = "task_progress"
+  /** How the tag of a Task in progress starts. */
+  private const val PROGRESS_TAG = "progress:"
+  /** The snooze time in minutes unless the device says otherwise, and what it may say. */
+  private const val DEFAULT_SNOOZE_MINUTES = 60
+  private val SNOOZE_MINUTES = 5..1440
   private const val MAX_BUTTONS = 3
   private const val STALE_AFTER_MILLIS = 120_000L
   /** How long a result stays, in seconds, unless the device says otherwise, and what it may say. */
@@ -202,6 +210,31 @@ object PushLook {
   fun summaryWanted(shown: Set<String>, posted: String?, left: String?): Boolean =
     (shown - setOfNotNull(left) + setOfNotNull(posted)).isNotEmpty()
 
+  /** The snooze time from the minutes the device holds: missing or out of range, an hour. */
+  fun snoozeMinutes(stored: Int?): Int =
+    stored?.takeIf { it in SNOOZE_MINUTES } ?: DEFAULT_SNOOZE_MINUTES
+
+  /**
+   * Whether a snooze ending at `until` still hides its Task at `now`, both by the wall clock, which
+   * outlives a restart. One further off than the longest snooze means the clock was set back; one
+   * running keeps its end when the setting changes.
+   */
+  fun snoozing(until: Long, now: Long): Boolean =
+    until - now in 1..SNOOZE_MINUTES.last * 60_000L
+
+  /**
+   * What a phone that may be missing notifications tells the server it has: the Tasks in progress
+   * among the tags `shown`, and those still snoozed at `now`, by when each snooze ends. The rest
+   * are sent again.
+   */
+  fun kept(shown: List<String>, ends: Map<String, Long>, now: Long): List<String> {
+    val snoozed = ends.filterValues { snoozing(it, now) }.keys.sorted()
+    return (shown.filter { it.startsWith(PROGRESS_TAG) } + snoozed).distinct()
+  }
+
+  /** Whether asking for lost notifications is tried again after `outcome`. */
+  fun asksAgain(outcome: String): Boolean = outcome == "not_reached" || outcome == "failed"
+
   /** Whether a typed text is still the phone's to keep after `reply`: the server took none. */
   fun keepsText(reply: Reply): Boolean = reply.outcome != "done" && reply.outcome != "already"
 
@@ -211,8 +244,9 @@ object PushLook {
     state: State,
     typed: String? = null,
     stays: Long = staysMillis(null),
+    today: String = "",
   ): Look {
-    val drawn = drawn(notice, state, typed, stays)
+    val drawn = drawn(notice, state, typed, stays, today)
     // A Task in progress is never shown with nothing to press.
     val left = notice.channel == PROGRESS_CHANNEL && drawn.buttons.isEmpty() &&
       drawn.goesAfterMillis == null && drawn.line != null && drawn.line != Line.SENDING
@@ -224,7 +258,13 @@ object PushLook {
     )
   }
 
-  private fun drawn(notice: Notice, state: State, typed: String?, stays: Long): Look = when (state) {
+  private fun drawn(
+    notice: Notice,
+    state: State,
+    typed: String?,
+    stays: Long,
+    today: String,
+  ): Look = when (state) {
     State.Fresh -> Look(notice, buttons = offered(notice), silent = false)
     State.Sending -> Look(notice, Line.SENDING)
     State.Empty -> Look(notice, Line.NOTHING_TYPED, buttons = offered(notice))
@@ -237,7 +277,7 @@ object PushLook {
     is State.Answered -> if (state.pressed.undoes) {
       undone(notice, state.pressed, state.reply)
     } else {
-      val look = answered(notice, state.pressed, state.reply, stays)
+      val look = answered(notice, state.pressed, state.reply, stays, today)
       // A text nobody took stays on the screen until it is read.
       if (typed == null || !keepsText(state.reply)) look
       else look.copy(typed = typed, goesAfterMillis = null)
@@ -286,9 +326,15 @@ object PushLook {
     )
   }
 
-  private fun answered(notice: Notice, pressed: Button, reply: Reply, stays: Long): Look =
+  private fun answered(
+    notice: Notice,
+    pressed: Button,
+    reply: Reply,
+    stays: Long,
+    today: String,
+  ): Look =
     when (reply.outcome) {
-      "done", "already" -> succeeded(notice, pressed, reply, stays)
+      "done", "already" -> succeeded(notice, pressed, reply, stays, today)
       "gone" -> Look(notice, gone(reply), goesAfterMillis = GONE_STAYS_MILLIS)
       "changed" -> redrawn(notice.copy(title = reply.title ?: notice.title), reply, Line.CHANGED)
       "refused" -> redrawn(notice, reply, refusal(reply.reason))
@@ -301,14 +347,22 @@ object PushLook {
       else -> retrying(notice, Line.SERVER_FAILED, pressed)
     }
 
-  private fun succeeded(notice: Notice, pressed: Button, reply: Reply, stays: Long): Look {
+  private fun succeeded(
+    notice: Notice,
+    pressed: Button,
+    reply: Reply,
+    stays: Long,
+    today: String,
+  ): Look {
     // The lock is not lifted while a usage window holds it, so that stays on the screen.
     reply.resetsAt?.let {
       return Look(notice, Line.UNLOCKED_BUT_LIMITED, argument = clock(it))
     }
     // Ask later wrote nothing on the board: its undo cancels the reminder, and needs no step.
     reply.asksAt?.let {
-      return undoable(notice.copy(step = null), pressed, stays, Line.ASK_AGAIN_AT, clock(it).takeLast(5))
+      // With the day too when it is another one: a snooze may be a whole day long.
+      val at = if (today.isNotEmpty() && it.startsWith(today)) clock(it).takeLast(5) else clock(it)
+      return undoable(notice.copy(step = null), pressed, stays, Line.ASK_AGAIN_AT, at)
     }
     val line = when (pressed) {
       Button.DONE -> Line.DONE

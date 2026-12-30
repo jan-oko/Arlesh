@@ -56,6 +56,8 @@ pub async fn perform(work: Work, writer: &Writer, service: &Notifications) -> An
             let press = Press {
                 request,
                 request_id: new_row_id().to_string(),
+                // The desktop's Ask later never reaches the server.
+                snooze_minutes: None,
             };
             push_action::send(app_dir, &press, Limits::default()).await
         }
@@ -64,6 +66,8 @@ pub async fn perform(work: Work, writer: &Writer, service: &Notifications) -> An
             (Request::Act(act), _) => answer(backend.press_notification(act).await),
             (Request::Undo(_), Some(step)) => undone(backend.undo_notification_press(step).await),
             (Request::Undo(_), None) => Answer::Took(UndoOutcome::Stale),
+            // Only a phone loses notifications and asks for them again.
+            (Request::Restore(_), _) => Answer::Failed(Failure::Rejected),
         },
     }
 }

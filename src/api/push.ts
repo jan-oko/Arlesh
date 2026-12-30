@@ -19,6 +19,9 @@ export interface PushBridge {
   /** How many seconds a result of a notification's button stays, and its Undo with it. */
   resultSeconds: () => number;
   setResultSeconds: (seconds: number) => void;
+  /** The minutes a swiped Task in progress, or Ask later, waits before coming back. */
+  snoozeMinutes: () => number;
+  setSnoozeMinutes: (minutes: number) => void;
   /**
    * What a tapped notification asked to open, once, as JSON `{"task": "task-12", "wait": "<id>",
    * "channel": "agent_question"}` (`wait` only for a question); empty when none. See {@link readOpenedNotification}.
@@ -35,7 +38,8 @@ function isBridge(value: unknown): value is PushBridge {
   if (typeof value !== "object" || value === null) return false;
   return [
     "available", "allowed", "requestPermission", "fetchToken", "openSettings",
-    "resultSeconds", "setResultSeconds", "takeOpenedNotification",
+    "resultSeconds", "setResultSeconds", "snoozeMinutes", "setSnoozeMinutes",
+    "takeOpenedNotification",
   ].every((name) => typeof Reflect.get(value, name) === "function");
 }
 

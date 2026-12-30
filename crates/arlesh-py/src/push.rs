@@ -37,6 +37,12 @@ enum Request {
     },
     /// Removes a device's registration; answers whether it had one.
     Unregister { client: String },
+    /// Forgets what a device's phone lost, so it is sent again.
+    Restore {
+        client: String,
+        kept: Vec<String>,
+        now: Option<NaiveDateTime>,
+    },
     /// Every registered device.
     Devices,
     /// What each device is to be sent now, after changes made by `origin`.
@@ -50,6 +56,8 @@ enum Request {
     Remind {
         client: String,
         key: String,
+        #[serde(default)]
+        minutes: Option<i64>,
         now: Option<NaiveDateTime>,
     },
     /// **Undo** of **Ask later**.
@@ -107,6 +115,16 @@ async fn dispatch(
             .unregister(&client)
             .await
             .map_err(WireError::from_error)?),
+        Request::Restore {
+            client,
+            kept,
+            now: at,
+        } => {
+            push::restore(db, &client, &kept, at.unwrap_or_else(now))
+                .await
+                .map_err(WireError::from_error)?;
+            json!(true)
+        }
         Request::Devices => json!(db.push().devices().await.map_err(WireError::from_error)?),
         Request::Plan {
             now: at,
@@ -122,9 +140,10 @@ async fn dispatch(
         Request::Remind {
             client,
             key,
+            minutes,
             now: at,
         } => {
-            json!(push::remind(db, &client, &key, at.unwrap_or_else(now)).await?)
+            json!(push::remind(db, &client, &key, at.unwrap_or_else(now), minutes).await?)
         }
         Request::CancelReminder {
             client,

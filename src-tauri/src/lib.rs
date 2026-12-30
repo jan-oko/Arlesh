@@ -105,6 +105,8 @@ pub fn run() {
             commands::notifications::set_notification_enabled,
             commands::notifications::notification_result_seconds,
             commands::notifications::set_notification_result_seconds,
+            commands::notifications::notification_snooze_minutes,
+            commands::notifications::set_notification_snooze_minutes,
             commands::undo::open_gesture,
             commands::undo::close_gesture,
             commands::undo::abort_gesture,
