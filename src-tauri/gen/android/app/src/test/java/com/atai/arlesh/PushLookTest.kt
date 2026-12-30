@@ -42,8 +42,7 @@ class PushLookTest {
   @Test
   fun theButtonsThatSpeakToAnAgentNeedTheUnlock() {
     assertEquals(
-      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.CHANGES_NO_NOTE, Button.REPLY,
-        Button.UNLOCK),
+      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.REPLY, Button.UNLOCK),
       Button.entries.filter { it.needsUnlock },
     )
     assertEquals(listOf(Button.REQUEST_CHANGES, Button.REPLY), Button.entries.filter { it.needsText })
@@ -209,21 +208,6 @@ class PushLookTest {
 
     assertEquals(listOf(Button.UNDO), look.buttons)
     assertEquals(null, look.notice.step)
-  }
-
-  @Test
-  fun changesCanBeSentWithNoNote() {
-    val review = working.copy(
-      channel = "agent_question", actions = listOf("approve", "request_changes"),
-    )
-    val look = PushLook.of(review, State.Fresh)
-
-    assertEquals(
-      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.CHANGES_NO_NOTE), look.buttons,
-    )
-    assertEquals("request_changes", Button.CHANGES_NO_NOTE.action)
-    assertTrue(Button.CHANGES_NO_NOTE.needsUnlock)
-    assertEquals(false, Button.CHANGES_NO_NOTE.needsText)
   }
 
   @Test

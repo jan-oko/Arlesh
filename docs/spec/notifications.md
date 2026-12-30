@@ -150,7 +150,7 @@ FCM. Everything marked **(D)** is the designer's default, not the user's ruling.
 | Overdue Task | **Done**, **Start** | no |
 | New Task (Habit occurrence, wait's check) | **Done**, **Start**, **Skip** | no |
 | Commitment without a verdict | **Kept**, **Broken**, **Ask later** | no |
-| Agent's review | **Approve**, **Request changes**, **Send back** | yes, all three |
+| Agent's review | **Approve**, **Request changes** | yes, both |
 | Agent's question | **Reply** | yes |
 | Capacity lock set | **Unlock** | yes |
 
@@ -174,12 +174,8 @@ Each is one Gesture of the phone's client, through the writer the app's own gest
 - **Ask later** writes nothing on the board ([Ask later](#ask-later)).
 - **Approve** releases the review with the verdict `approved` and no note. Its label is **Approve and
   merge** when a link of the review is a pull request, by the app's rule.
-- **Request changes** opens a text field and releases the review with `changes_requested` and the
-  typed note. **Send back** releases it with `changes_requested` and no note, at once: Android's
-  field will not send while empty, so no note is a button of its own (D, the label). A field sent
-  with only spaces does the same. The server offers one action, `request_changes`; the phone draws
-  both buttons.
-- **Reply** releases the question with the typed answer. An empty reply is refused.
+- **Request changes** releases it with `changes_requested` and the typed note. **Reply** releases the
+  question with the typed answer. An empty text is refused on the phone.
 - **Unlock** clears every hand lock, on agents and on accounts, that holds the capacity lock set.
   Offered only when there is one: a full usage window cannot be cleared by hand. If a usage window
   still holds the lock, the result says so, with the time it resets.
@@ -228,7 +224,7 @@ after a week (D).
 
 The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept** and
 **Broken** has **Undo** for as long as it shows, which is 10 seconds (D). None while it says
-*Sending…*. None on Approve, Request changes, Send back, Reply or Unlock: the agent has been told.
+*Sending…*. None on Approve, Request changes, Reply or Unlock: the agent has been told.
 Like the press it undoes, it needs no unlock.
 
 - **Exactly that press.** A written press answers with its `step`, the undo step it made, and

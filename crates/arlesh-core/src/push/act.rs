@@ -316,8 +316,8 @@ async fn on_wait(
     if let Some(outcome) = check(request, &subject, task.map(|task| task.title.as_str())) {
         return kept(outcome);
     }
-    // A reply is its text; changes can be asked for with no note.
-    if request.action == Action::Reply && text.is_none() {
+    let needs_text = matches!(request.action, Action::Reply | Action::RequestChanges);
+    if needs_text && text.is_none() {
         return kept(ActOutcome::Refused {
             reason: ActionRefusal::EmptyText,
             message: None,

@@ -199,7 +199,6 @@ object PushNotifications {
     Button.APPROVE ->
       if (notice.merges) R.string.push_button_approve_merge else R.string.push_button_approve
     Button.REQUEST_CHANGES -> R.string.push_button_request_changes
-    Button.CHANGES_NO_NOTE -> R.string.push_button_send_back
     Button.UNDO -> R.string.push_button_undo
     Button.REPLY -> R.string.push_button_reply
     Button.UNLOCK -> R.string.push_button_unlock

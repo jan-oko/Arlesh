@@ -34,7 +34,7 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
   private fun send(notice: Notice, button: Button, request: String, typed: String?): Reply {
     val press = JSONObject()
       .put("key", notice.tag)
-      .put("action", button.action)
+      .put("action", button.id)
       .put("request_id", request)
     if (button == Button.UNDO) notice.step?.let { press.put("step", it) }
     else notice.basis?.let { press.put("basis", it) }

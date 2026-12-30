@@ -482,18 +482,30 @@ async fn approve_releases_its_own_review_once_and_leaves_other_drafts() {
 }
 
 #[tokio::test]
-async fn request_changes_is_sent_once_with_a_note_or_with_none() {
+async fn request_changes_needs_a_note_and_is_sent_once() {
     let board = board().await;
     let task = board.agentic_task().await;
     let review = board.wait(&task, true).await;
     let key = format!("question:{review}");
 
-    let first = board
+    let empty = board
         .send(&key, Action::RequestChanges, None, Some("  "))
         .await;
-    let again = board.send(&key, Action::RequestChanges, None, None).await;
+    let first = board
+        .send(&key, Action::RequestChanges, None, Some("Rename it"))
+        .await;
+    let again = board
+        .send(&key, Action::RequestChanges, None, Some("Rename it"))
+        .await;
     let approve = board.send(&key, Action::Approve, None, None).await;
 
+    assert!(matches!(
+        empty,
+        ActOutcome::Refused {
+            reason: ActionRefusal::EmptyText,
+            ..
+        }
+    ));
     assert_eq!((first, again), (WRITTEN, HELD));
     assert_eq!(
         approve,

@@ -1,6 +1,6 @@
 - **Buttons on the phone's notifications.** Act without opening the app: **Done**, **Start** and
   **Skip** on a Task; **Approve**, **Request changes** and **Reply** on an agent's review or
-  question, or **Send back** a review with no note; **Unlock** on the capacity lock. What you
+  question; **Unlock** on the capacity lock. What you
   press on a Task or a Commitment can be undone from the notification for ten seconds. Buttons that speak to an agent ask you to unlock the
   phone first. A press that could not be sent says so and offers to try again.
 

@@ -7,13 +7,7 @@ package com.atai.arlesh
  */
 
 /** A button this app can draw. An id it does not know is left out. */
-enum class Button(
-  val id: String,
-  val needsUnlock: Boolean,
-  val needsText: Boolean = false,
-  /** What the server is asked for, where two buttons ask it for one thing. */
-  val action: String = id,
-) {
+enum class Button(val id: String, val needsUnlock: Boolean, val needsText: Boolean = false) {
   DONE("done", false),
   START("start", false),
   PAUSE("pause", false),
@@ -23,8 +17,6 @@ enum class Button(
   ASK_LATER("ask_later", false),
   APPROVE("approve", true),
   REQUEST_CHANGES("request_changes", true, needsText = true),
-  // Android's text field will not send while empty, so asking with no note is its own button.
-  CHANGES_NO_NOTE("request_changes_bare", true, action = "request_changes"),
   REPLY("reply", true, needsText = true),
   UNLOCK("unlock", true),
   /** On a result: takes the press back. The server never offers it. */
@@ -216,12 +208,7 @@ object PushLook {
   }
 
   private fun offered(notice: Notice): List<Button> =
-    notice.actions.mapNotNull { Button.of(it) }
-      // Changes can be asked for with a note or without.
-      .flatMap {
-        if (it == Button.REQUEST_CHANGES) listOf(it, Button.CHANGES_NO_NOTE) else listOf(it)
-      }
-      .take(MAX_BUTTONS)
+    notice.actions.mapNotNull { Button.of(it) }.take(MAX_BUTTONS)
 
   /** The same buttons, the one that failed first and labelled *Try again*. */
   private fun retrying(notice: Notice, line: Line, pressed: Button): Look {
@@ -287,7 +274,7 @@ object PushLook {
       // Always answered with the time, above.
       Button.ASK_LATER -> Line.ASK_AGAIN_AT
       Button.APPROVE -> Line.APPROVED
-      Button.REQUEST_CHANGES, Button.CHANGES_NO_NOTE -> Line.CHANGES_REQUESTED
+      Button.REQUEST_CHANGES -> Line.CHANGES_REQUESTED
       Button.REPLY -> Line.REPLIED
       Button.UNLOCK -> Line.UNLOCKED
       // Answered by `undone`.
