@@ -1026,7 +1026,10 @@ More of the tool, for trying pairing and the phone build:
   `arlesh-server pin approve|list` against that server's database. They are for pairing real
   (non-box) devices, such as the release APK; box builds are pre-bound.
 - An Android `run` builds a debug-signed APK that installs beside the real app as
-  `com.atai.arlesh.box.<branch>`, labelled "Arlesh (<branch>)" (the two files that carry the name
+  `com.atai.arlesh.box.<branch>`, labelled "<slug> (Arlesh)" (user, 2026-12-30: an app drawer cuts
+  a long label short, so what tells the box apart comes first; a leading short id of 8 or more hex
+  characters is dropped, a branch with none keeps its whole name, and a change of label rebuilds and
+  reinstalls) (the two files that carry the name
   are patched for the build and restored; the backups live under `$XDG_STATE_HOME/arlesh/box/backups/`,
   never beside the files, because the resource merger rejects a stray `strings.xml.box-orig`). Firebase, per branch, when
   `ARLESH_BOX_FIREBASE_PROJECT` is set (`--no-firebase` skips it).

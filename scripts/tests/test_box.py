@@ -67,8 +67,18 @@ class PackageNames(unittest.TestCase):
     def test_empty_gets_a_prefix(self) -> None:
         self.assertEqual(box.box_segment(""), "b")
 
-    def test_label(self) -> None:
-        self.assertEqual(box.box_label("x"), "Arlesh (x)")
+    def test_the_label_leads_with_what_tells_the_box_apart(self) -> None:
+        # An app drawer cuts a long label short, so "Arlesh (..." reads as the real app.
+        cases = {
+            "01a2c270-flick-after-hold": "flick-after-hold (Arlesh)",
+            "01a2be1b5a-notification-actions": "notification-actions (Arlesh)",
+            "ccc-replica": "ccc-replica (Arlesh)",
+            "142-notification-opens-review": "142-notification-opens-review (Arlesh)",
+            "01a2c270": "01a2c270 (Arlesh)",
+            "01a2c270-": "01a2c270- (Arlesh)",
+        }
+        for branch, label in cases.items():
+            self.assertEqual(box.box_label(branch), label, branch)
 
 
 class CiPatch(unittest.TestCase):
@@ -93,7 +103,7 @@ class CiPatch(unittest.TestCase):
             self.assertEqual(box.main(args), 0)
             first = (gradle.read_text(), strings.read_text())
             self.assertIn(f'applicationId = "{box.box_package(branch)}"', first[0])
-            self.assertIn("Arlesh (289-pairing)", first[1])
+            self.assertIn("289-pairing (Arlesh)", first[1])
             self.assertEqual(
                 box.box_package(branch), "com.atai.arlesh.box.b289_pairing"
             )
@@ -148,6 +158,18 @@ class Stamp(unittest.TestCase):
         self.assertEqual(before, box.worktree_stamp(self.wt))
         (self.wt / "new.txt").write_text("x")
         self.assertNotEqual(before, box.worktree_stamp(self.wt))
+
+    def test_an_apk_built_under_another_label_is_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            os.environ["XDG_STATE_HOME"] = t
+            apk = Path(t) / "app.apk"
+            apk.write_text("x")
+            box.record_built("android", "b", box.worktree_stamp(self.wt))  # before labels counted
+            self.assertTrue(box.is_stale("android", "b", box.android_stamp(self.wt, "b"), apk))
+            box.record_built("android", "b", box.android_stamp(self.wt, "b"))
+            self.assertFalse(box.is_stale("android", "b", box.android_stamp(self.wt, "b"), apk))
+            with mock.patch.object(box, "box_label", return_value="other"):
+                self.assertTrue(box.is_stale("android", "b", box.android_stamp(self.wt, "b"), apk))
 
     def test_is_stale_follows_recorded_stamp(self) -> None:
         with tempfile.TemporaryDirectory() as t:

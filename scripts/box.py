@@ -165,7 +165,8 @@ instead (`pm grant`), so that launch registers the push token. Box packages only
 app. The app itself asks only from Settings -> Notifications, so a box app never nags. A device or
 package without that permission (Android before 13 has none) gets a note and the run goes on.
 
-Android: the package is com.atai.arlesh.box.<branch> and the label "Arlesh (<branch>)", so it
+Android: the package is com.atai.arlesh.box.<branch> and the label "<slug> (Arlesh)" (the branch
+without its leading short id), so it
 installs beside the real app; build.gradle.kts and strings.xml are patched for the build and
 restored. Needs ANDROID_HOME, ANDROID_NDK_HOME and a JDK
 (ARLESH_BOX_JAVA_HOME wins over JAVA_HOME). Never pairs: pair once by hand with `adb pair`. A phone
@@ -728,8 +729,15 @@ def box_package(branch: str) -> str:
     return f"{BOX_PACKAGE_PREFIX}.{box_segment(branch)}"
 
 
+# The short id a branch is named after (`<short id>-<slug>`): 8 or more hex characters. Older
+# three-character ids are short enough to stay in a label.
+LEADING_SHORT_ID = re.compile(r"^[0-9a-f]{8,}-(?=.)")
+
+
 def box_label(branch: str) -> str:
-    return f"Arlesh ({branch})"
+    """The box app's name, what tells it apart first: an app drawer cuts a long label short, and
+    "Arlesh (<branch>)" then reads as the real app. A branch that is only an id keeps it."""
+    return f"{LEADING_SHORT_ID.sub('', branch)} (Arlesh)"
 
 
 def box_owners(package: str) -> list[str]:
@@ -1009,6 +1017,12 @@ def worktree_stamp(wt: Path) -> str:
     digest.update(head.stdout.strip().encode() + b"\0")
     hash_uncommitted(wt, digest)
     return digest.hexdigest()
+
+
+def android_stamp(wt: Path, name: str) -> str:
+    """The stamp of `name`'s APK: its worktree, and the label it is installed under. This script, not
+    the worktree, decides the label, so a change to it must rebuild and reinstall."""
+    return f"{worktree_stamp(wt)}:{box_label(name)}"
 
 
 def is_stale(
@@ -3928,7 +3942,7 @@ def ci_mode(args: argparse.Namespace) -> str:
 
 def prepare_apk(name: str, wt: Path, args: argparse.Namespace) -> str:
     """The branch's APK at `android_apk(name)`, from CI or built locally; its build stamp."""
-    stamp = worktree_stamp(wt)
+    stamp = android_stamp(wt, name)
     ci_apk = pick_ci_build(wt, ci_mode(args))
     if ci_apk:
         stamp = f"ci:{stamp}"  # a CI build and a local one of the same commit are different APKs
@@ -4182,8 +4196,9 @@ def branch_row(name: str, branch: str, state: dict[str, Any]) -> dict[str, Any]:
     """What box knows about one worktree: sync, builds, installs, server and app."""
     wt = worktrees_dir() / name
     stamp = worktree_stamp(wt)
+    apk_stamp = android_stamp(wt, name)
     installed = {
-        dev: ("fresh" if per.get(name) == stamp else "stale")
+        dev: ("fresh" if per.get(name) == apk_stamp else "stale")
         for dev, per in sorted(state["installed"].items())
         if name in per
     }
@@ -4193,7 +4208,7 @@ def branch_row(name: str, branch: str, state: dict[str, Any]) -> dict[str, Any]:
         "worktree": name,
         "sync": sync_label(wt, branch),
         "desktop": build_label(state, DESKTOP, name, stamp, desktop_binary(name)),
-        "android": build_label(state, ANDROID, name, stamp, android_apk(name)),
+        "android": build_label(state, ANDROID, name, apk_stamp, android_apk(name)),
         "installed": installed,
         "server": {
             "running": server_running(name),
