@@ -261,3 +261,19 @@ fn undo_goes_to_its_own_route_with_the_step_and_reads_the_answer() {
         "{request}"
     );
 }
+
+#[test]
+fn restore_says_what_the_phone_still_has() {
+    let (url, presses) = serve(
+        arlesh_backend::http::API_VERSION,
+        vec![Reply::With(204, "")],
+    );
+    let press = r#"{"action":"restore","kept":["progress:4"],"request_id":"r"}"#;
+
+    let answer = send_blocking(&connected(&url, Some(TOKEN)), press, quick());
+
+    assert_eq!(answer, r#"{"outcome":"restoring"}"#);
+    let request = presses.lock().expect("the lock")[0].clone();
+    assert!(request.starts_with("POST /push/restore"), "{request}");
+    assert!(request.ends_with(r#"{"kept":["progress:4"]}"#), "{request}");
+}

@@ -61,6 +61,8 @@ class Notifier:
         self._tick = tick
         self._quiet = quiet
         self._lock = asyncio.Lock()
+        self._asked = asyncio.Event()
+        """Set when a device is owed a look that no write and no boundary asks for."""
         self._looked_at = clock()
         """When the last look that succeeded was, from the server's start on."""
         self._task: asyncio.Task[None] | None = None
@@ -110,6 +112,13 @@ class Notifier:
         """Drops a device's registration, and answers whether it had one."""
         async with self._lock:
             return await asyncio.to_thread(self._store.unregister, client)
+
+    async def restore(self, client: str, kept: list[str]) -> None:
+        """One device lost notifications: forgets what it no longer has and asks for a look,
+        which sends it again. The look is the loop's own, so it still knows who wrote what."""
+        async with self._lock:
+            await asyncio.to_thread(self._store.restore, client, kept, now=self._clock())
+        self._asked.set()
 
     async def remind(self, client: str, key: str) -> ActOutcome:
         """**Ask later** for one device. Serialised with the looks, so a look never overwrites
@@ -183,14 +192,20 @@ class Notifier:
                 await asyncio.sleep(0.1)
 
     async def _wait(self, seen: int) -> int:
-        """Waits for a write or for time, and answers the revision to look at."""
+        """Waits for a write, for time or for a device's asking, and answers the revision to look
+        at."""
         timeout = seconds_until_next_look(self._clock(), self._tick)
         change = asyncio.ensure_future(self._board.reader.next_change(seen))
+        asked = asyncio.ensure_future(self._asked.wait())
         try:
-            done, _ = await asyncio.wait({change}, timeout=timeout)
+            done, _ = await asyncio.wait(
+                {change, asked}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+            )
         finally:
-            if not change.done():
-                change.cancel()
+            for waiting in (change, asked):
+                if not waiting.done():
+                    waiting.cancel()
+        self._asked.clear()
         if not done:
             return seen
         # Let a burst of writes settle: the look is of the board as it stands after them.

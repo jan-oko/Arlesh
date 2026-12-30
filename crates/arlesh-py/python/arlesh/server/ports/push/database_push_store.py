@@ -60,6 +60,9 @@ class DatabasePushStore(PushStore):
     def unregister(self, client: str) -> bool:
         return bool(self._call("unregister", client=client))
 
+    def restore(self, client: str, kept: list[str], *, now: datetime | None = None) -> None:
+        self._call("restore", client=client, kept=kept, now=_at(now))
+
     def devices(self) -> list[PushDevice]:
         return _DEVICES.validate_python(self._call("devices"))
 

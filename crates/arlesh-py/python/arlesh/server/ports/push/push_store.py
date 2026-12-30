@@ -130,6 +130,11 @@ class PushStore(ABC):
         """Removes ``client``'s registration and record. Answers whether it had one."""
 
     @abstractmethod
+    def restore(self, client: str, kept: list[str], *, now: datetime | None = None) -> None:
+        """``client``'s phone lost notifications: it shows, or had swiped away, only the Tasks in
+        progress ``kept`` names. The others still in progress are owed to it again."""
+
+    @abstractmethod
     def devices(self) -> list[PushDevice]:
         """Every registered device."""
 

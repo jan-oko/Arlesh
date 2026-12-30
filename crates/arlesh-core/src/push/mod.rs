@@ -20,7 +20,8 @@ use crate::{
 
 use model::{
     ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry, UndoOutcome,
-    SUPPORTS_ACTIONS, SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
+    SUPPORTS_ACTIONS, SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS,
+    SUPPORTS_TASK_RESTORE, WITHDRAWN,
 };
 use rules::{commitments, key::FactKey, progress};
 
@@ -213,14 +214,21 @@ pub async fn register_device(
     now: NaiveDateTime,
 ) -> Result<bool, AppError> {
     let stamp = now.to_string();
-    let had_commitments =
-        rules::message::supports(&db.push().sent(client).await?, SUPPORTS_COMMITMENT_DUE);
+    let sent = db.push().sent(client).await?;
+    let had_commitments = rules::message::supports(&sent, SUPPORTS_COMMITMENT_DUE);
+    let had_restore = rules::message::supports(&sent, SUPPORTS_TASK_RESTORE);
     let new = db.push().register(client, fcm_token, &stamp).await?;
     db.push()
         .record(client, &[supports_entry(supports)], &stamp)
         .await?;
-    let gains_commitments =
-        !had_commitments && supports.iter().any(|one| one == SUPPORTS_COMMITMENT_DUE);
+    let says = |what: &str| supports.iter().any(|one| one == what);
+    // What it was sent before it recorded swipes may have been swiped away.
+    if !had_restore && says(SUPPORTS_TASK_RESTORE) {
+        db.push()
+            .record(client, &progress::unheard(&sent), &stamp)
+            .await?;
+    }
+    let gains_commitments = !had_commitments && says(SUPPORTS_COMMITMENT_DUE);
     if new || gains_commitments {
         let (load, at_capacity) = board_at_capacity(db, now).await?;
         if new {
@@ -332,6 +340,26 @@ pub async fn record(
     let keys: Vec<String> = withdrawn.into_iter().map(|entry| entry.key).collect();
     db.push().forget(client, &keys).await?;
     db.push().record(client, &told, sent_at).await
+}
+
+/// `client`'s phone lost notifications: it shows, or had swiped away, only the Tasks in progress
+/// `kept` names. The record of every other one still in progress is forgotten, so the next look
+/// sends it again as the board is then. Nothing for an app that did not say it records swipes.
+#[tracing::instrument(skip(db, kept))]
+pub async fn restore(
+    db: &mut Db<Transactional>,
+    client: &str,
+    kept: &[String],
+    now: NaiveDateTime,
+) -> Result<(), AppError> {
+    let sent = db.push().sent(client).await?;
+    if !rules::message::supports(&sent, SUPPORTS_TASK_RESTORE) {
+        return Ok(());
+    }
+    let (load, _) = board_at_capacity(db, now).await?;
+    let lost = progress::lost(&sent, &progress::in_progress(&load), kept);
+    db.push().forget(client, &lost).await?;
+    Ok(())
 }
 
 impl From<crate::undo::Reversal> for UndoOutcome {

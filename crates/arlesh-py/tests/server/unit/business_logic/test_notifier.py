@@ -59,6 +59,9 @@ class FakeStore(PushStore):
     def devices(self) -> list[PushDevice]:
         return [PushDevice(client="phone", fcm_token="t")] if self.registered else []
 
+    def restore(self, client: str, kept: list[str], *, now: datetime | None = None) -> None:
+        self.told.intersection_update(kept)
+
     def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:
         raise NotImplementedError
 
@@ -267,3 +270,21 @@ async def test_a_look_that_failed_still_knows_who_wrote_what_it_missed() -> None
         await pushes.stop()
 
     assert store.origins == [ChangeOrigin.time, ChangeOrigin.user, ChangeOrigin.user]
+
+
+async def test_a_phone_that_lost_a_notification_is_looked_at_without_waiting() -> None:
+    store = FakeStore(due=datetime(2026, 1, 1))
+    store.told.add("overdue:1")
+    sender = FakeSender()
+    pushes = notifier(FakeReader(), store, sender, Clock("2026-11-04T08:00:00"), tick=300.0)
+    pushes.start()
+    try:
+        await until(lambda: store.looks == 1)
+
+        await pushes.restore("phone", [])
+        await until(lambda: len(sender.sent) == 1)
+    finally:
+        await pushes.stop()
+
+    assert store.looks == 2
+    assert store.origins == [ChangeOrigin.time, ChangeOrigin.time]

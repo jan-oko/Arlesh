@@ -664,3 +664,78 @@ async fn cancelling_ask_later_leaves_no_reminder() {
     assert_eq!(first, UndoOutcome::Undone);
     assert_eq!(second, UndoOutcome::Already);
 }
+
+/// Registers the phone of [`mirrored`] as an app that asks for what it lost.
+async fn register_restoring(factory: &crate::database::session::SessionFactory) {
+    let supports = ["actions", "task_progress", "task_restore"].map(str::to_owned);
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", &supports, noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+}
+
+async fn restore_all_but(factory: &crate::database::session::SessionFactory, kept: &[String]) {
+    let mut db = factory.begin().await.unwrap();
+    restore(&mut db, "phone", kept, noon()).await.unwrap();
+    db.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_notification_the_phone_lost_is_sent_again() {
+    let (factory, task) = mirrored().await;
+    register_restoring(&factory).await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+    // The phone restarted: the server, by itself, has nothing to say.
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    restore_all_but(&factory, &[]).await;
+
+    assert_eq!(sent_after(&factory, ChangeOrigin::User).await, first);
+}
+
+#[tokio::test]
+async fn one_the_phone_keeps_shown_or_swiped_away_is_not_sent_again() {
+    let (factory, task) = mirrored().await;
+    register_restoring(&factory).await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let kept: Vec<String> = sent_after(&factory, ChangeOrigin::User)
+        .await
+        .into_iter()
+        .map(|event| event.key)
+        .collect();
+
+    restore_all_but(&factory, &kept).await;
+
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_task_that_left_progress_is_withdrawn_not_restored() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    register_restoring(&factory).await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::User).await;
+    set_status(&factory, &task, TaskStatus::Done).await;
+
+    restore_all_but(&factory, &[]).await;
+    let after = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].value, crate::push::model::WITHDRAWN);
+}
+
+#[tokio::test]
+async fn what_was_sent_before_the_app_heard_swipes_is_never_restored() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::User).await;
+
+    restore_all_but(&factory, &[]).await;
+    register_restoring(&factory).await;
+    restore_all_but(&factory, &[]).await;
+
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}

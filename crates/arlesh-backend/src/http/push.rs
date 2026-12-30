@@ -75,6 +75,16 @@ impl HttpBackend {
         .await
     }
 
+    /// This phone lost notifications and has only `kept`, the tags of the Tasks in progress it
+    /// shows or the user swiped away: the server sends it the rest again. Sent as
+    /// [`Self::act_push`] is.
+    pub async fn restore_push(&self, kept: &[String]) -> Result<(), WireError> {
+        self.send(
+            Call::new(Method::POST, "/push/restore".to_owned()).json(&json!({ "kept": kept })),
+        )
+        .await
+    }
+
     /// Drops this device's registration.
     pub async fn unregister_push(&self) -> Result<(), WireError> {
         self.write(Call::new(

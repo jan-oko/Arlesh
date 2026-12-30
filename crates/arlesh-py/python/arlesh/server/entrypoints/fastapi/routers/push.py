@@ -53,6 +53,13 @@ class PressUndo(BaseModel):
     nothing on the board."""
 
 
+class Restore(BaseModel):
+    """What a phone that lost notifications still has."""
+
+    kept: list[str] = Field(max_length=2000)
+    """The tags of the Tasks in progress it shows, or that the user swiped away."""
+
+
 class Registered(BaseModel):
     """What registering answers."""
 
@@ -75,6 +82,7 @@ class PushRouter(APIRouter):
         self.post("/push/actions")(self._act)
         self.post("/push/reminders")(self._remind)
         self.post("/push/undo")(self._undo)
+        self.post("/push/restore", status_code=204)(self._restore)
 
     async def _state(self) -> PushState:
         """Whether this server can push, and from which Firebase project."""
@@ -88,6 +96,11 @@ class PushRouter(APIRouter):
     async def _unregister(self) -> None:
         """Drops the asking device's registration; it is sent nothing more."""
         await self._notifier.unregister(self._client.get())
+
+    async def _restore(self, body: Restore) -> None:
+        """The asking phone lost notifications, to a restart, an update or a force stop: every
+        Task still in progress that it does not list is sent to it again."""
+        await self._notifier.restore(self._client.get(), body.kept)
 
     async def _act(self, body: ActRequest) -> ActOutcome:
         """Presses a notification's button: one checked write, one step of the asking device's

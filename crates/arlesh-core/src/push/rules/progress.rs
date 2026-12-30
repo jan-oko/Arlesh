@@ -10,7 +10,7 @@ use crate::{
 };
 
 use super::{
-    super::model::{Channel, Content, PushEvent, WITHDRAWN},
+    super::model::{Channel, Content, PushEvent, SentEntry, UNHEARD, WITHDRAWN},
     actions::{self, Subject},
     subject,
 };
@@ -73,6 +73,32 @@ fn worked_on(task: &Task) -> bool {
         task.status,
         Status::Ordinary(TaskStatus::InProgress) | Status::Agentic(AgenticStatus::Doing)
     )
+}
+
+/// The records to forget for a phone that lost its notifications, so the next look sends them
+/// again: of the Tasks `working` now, those in `sent` that are not in `kept`, the ones it still
+/// shows or the user swiped away. A record left [`UNHEARD`] stays, as does one of a Task no longer
+/// in progress, which the look withdraws.
+pub fn lost(sent: &[SentEntry], working: &[PushEvent], kept: &[String]) -> Vec<String> {
+    let working: HashSet<&str> = working.iter().map(|event| event.key.as_str()).collect();
+    let kept: HashSet<&str> = kept.iter().map(String::as_str).collect();
+    sent.iter()
+        .filter(|entry| entry.value != UNHEARD)
+        .map(|entry| &entry.key)
+        .filter(|key| working.contains(key.as_str()) && !kept.contains(key.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// The records of `sent` marked [`UNHEARD`]: those of Tasks in progress.
+pub fn unheard(sent: &[SentEntry]) -> Vec<SentEntry> {
+    sent.iter()
+        .filter(|entry| is_progress(&entry.key))
+        .map(|entry| SentEntry {
+            key: entry.key.clone(),
+            value: UNHEARD.to_owned(),
+        })
+        .collect()
 }
 
 /// The message that takes down the notification `key` names.

@@ -42,6 +42,25 @@ pub enum Request {
     Act(ActRequest),
     /// **Undo** on the result of one.
     Undo(Undo),
+    /// The phone lost notifications and asks for them again.
+    Restore(Restore),
+}
+
+/// What a phone that lost notifications still has.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Restore {
+    /// The tags of the Tasks in progress it shows, or that the user swiped away.
+    pub kept: Vec<String>,
+    /// Always `restore`.
+    pub action: RestoreWord,
+}
+
+/// The one word a restore is sent as.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreWord {
+    /// Asks for what was lost.
+    Restore,
 }
 
 /// What **Undo** takes back.
@@ -68,6 +87,8 @@ impl Request {
         match self {
             Self::Act(act) => &act.key,
             Self::Undo(undo) => &undo.key,
+            // Of no one notification.
+            Self::Restore(_) => "",
         }
     }
 
@@ -75,6 +96,7 @@ impl Request {
         match self {
             Self::Act(act) => act.action.as_str(),
             Self::Undo(_) => "undo",
+            Self::Restore(_) => "restore",
         }
     }
 }
@@ -88,8 +110,18 @@ pub enum Answer {
     Answered(ActOutcome),
     /// The server answered an **Undo**.
     Took(UndoOutcome),
+    /// The server took what the phone still has.
+    Restoring(Restoring),
     /// It did not.
     Failed(Failure),
+}
+
+/// The server will send what was lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum Restoring {
+    /// `{"outcome":"restoring"}`.
+    Restoring,
 }
 
 /// Why a press got no answer about the board.
@@ -182,6 +214,10 @@ async fn attempt(connection: &Connection, press: &Press) -> Result<Answer, WireE
         Request::Undo(undo) => {
             let outcome = backend.undo_push(&undo.key, undo.step.as_deref()).await?;
             return Ok(Answer::Took(outcome));
+        }
+        Request::Restore(restore) => {
+            backend.restore_push(&restore.kept).await?;
+            return Ok(Answer::Restoring(Restoring::Restoring));
         }
     };
     // Ask later writes nothing on the board, so it is no act but a reminder.
