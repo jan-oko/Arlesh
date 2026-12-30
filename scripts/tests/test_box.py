@@ -1357,7 +1357,7 @@ class ContentKeys(unittest.TestCase):
             self.assertEqual(box.workspace_crates(self.wt), self.crates)
 
 
-class NotificationGrant(unittest.TestCase):
+class NotificationPermission(unittest.TestCase):
     def run_grant(self, out: str, code: int = 0, package: str = "com.atai.arlesh.box.b") -> list[list[str]]:
         calls: list[list[str]] = []
 
@@ -1391,7 +1391,7 @@ class NotificationGrant(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.run_grant("", code=255)
 
-    def test_launch_grants_before_it_starts_the_app(self) -> None:
+    def test_revokes_post_notifications_from_the_box_package(self) -> None:
         calls: list[list[str]] = []
 
         def fake_capture(cmd, cwd=None):  # type: ignore[no-untyped-def]
@@ -1399,9 +1399,54 @@ class NotificationGrant(unittest.TestCase):
             return FakeProc()
 
         with mock.patch.object(box, "capture", fake_capture):
-            box.launch_android("b", "s:1")
+            box.revoke_notifications("s:1", "com.atai.arlesh.box.b")
+        self.assertEqual(
+            calls,
+            [["adb", "-s", "s:1", "shell", "pm", "revoke", "com.atai.arlesh.box.b",
+              "android.permission.POST_NOTIFICATIONS"]],
+        )
+
+    def test_revoke_never_touches_the_release_app_or_a_lookalike(self) -> None:
+        for package in ("com.atai.arlesh", "com.atai.arlesh.boxed", "com.atai.arlesh.box"):
+            with mock.patch.object(box, "capture") as capture:
+                with self.assertRaises(box.BoxError):
+                    box.revoke_notifications("s:1", package)
+            capture.assert_not_called()
+
+    def test_a_failed_revoke_is_a_note_not_a_failure(self) -> None:
+        err = io.StringIO()
+        with (
+            mock.patch.object(box, "capture", return_value=FakeProc("Unknown permission: x\n")),
+            contextlib.redirect_stderr(err),
+        ):
+            box.revoke_notifications("s:1", "com.atai.arlesh.box.b")
+        self.assertIn("not revoked", err.getvalue())
+
+    def launch_calls(self, **options: bool) -> list[list[str]]:
+        calls: list[list[str]] = []
+
+        def fake_capture(cmd, cwd=None):  # type: ignore[no-untyped-def]
+            calls.append(list(cmd))
+            return FakeProc()
+
+        with mock.patch.object(box, "capture", fake_capture):
+            box.launch_android("b", "s:1", **options)
+        return calls
+
+    def test_launch_takes_the_permission_back_by_default(self) -> None:
+        calls = self.launch_calls()
+        self.assertIn("revoke", calls[0])
+        self.assertNotIn("grant", [word for call in calls for word in call])
+        self.assertIn("monkey", calls[1])
+
+    def test_launch_grants_before_it_starts_the_app_when_asked(self) -> None:
+        calls = self.launch_calls(notifications=True)
         self.assertIn("grant", calls[0])
         self.assertIn("monkey", calls[1])
+
+    def test_run_has_notifications_off_unless_asked(self) -> None:
+        self.assertFalse(box.parse_args(["run", "b", "pixel"]).notifications)
+        self.assertTrue(box.parse_args(["run", "b", "pixel", "--notifications"]).notifications)
 
 
 FAKE_GH = """#!__PY__

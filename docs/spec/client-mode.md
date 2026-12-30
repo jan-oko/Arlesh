@@ -819,6 +819,14 @@ android|desktop [--host host[:port]] [--serial S] [--ssh [user@]host[:port]]`; t
 `$XDG_CONFIG_HOME/arlesh/box-devices.json`, never in the repo. Without a target, `run` reuses the last
 one.
 
+**A box app gets no notifications unless asked** (user, 2026-12-30). Before every Android launch
+`run` takes `POST_NOTIFICATIONS` back from the box package (`pm revoke`, which also undoes a grant an
+earlier run left), so it posts none; the app asks for the permission only from Settings →
+Notifications, never at launch, so it does not nag either. `run --notifications` grants it instead,
+and that launch registers the push token. Both act on `com.atai.arlesh.box.*` only, never the release
+app. A run without the flag also takes back a permission allowed by hand. Android before 13 has no
+such permission: the revoke is a note there, and the box app is not silenced by box.
+
 **Settings file.** `box` reads `$XDG_CONFIG_HOME/arlesh/box.env` (beside `box-devices.json`, never in
 the repo) before any subcommand, so the Firebase step and every `box server` it starts inherit it. A
 missing file does nothing. The format is `KEY=value` per line; blank lines and `#` comments are
