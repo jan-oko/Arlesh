@@ -157,12 +157,17 @@ data class Look(
   /** Whether it stands for a Task still in progress: ongoing, silent and grouped with the rest. */
   val mirrors: Boolean
     get() = notice.channel == PushLook.PROGRESS_CHANNEL && !passing && buttons.none { it.undoes }
+  /** Whether a swipe of it is to be remembered, so the Task's notification is not put back. */
+  val hearsSwipe: Boolean
+    get() = notice.channel == PushLook.PROGRESS_CHANNEL && goesAfterMillis == null
   /** Whether the text shown under the line is only part of it. */
   val cut: Boolean get() = notice.cut
 }
 
 object PushLook {
   const val PROGRESS_CHANNEL = "task_progress"
+  /** How the tag of a Task in progress starts. */
+  private const val PROGRESS_TAG = "progress:"
   private const val MAX_BUTTONS = 3
   private const val STALE_AFTER_MILLIS = 120_000L
   /** How long a result stays, in seconds, unless the device says otherwise, and what it may say. */
@@ -201,6 +206,16 @@ object PushLook {
    */
   fun summaryWanted(shown: Set<String>, posted: String?, left: String?): Boolean =
     (shown - setOfNotNull(left) + setOfNotNull(posted)).isNotEmpty()
+
+  /**
+   * What a phone that may have lost notifications tells the server it still has: the Tasks in
+   * progress among the tags `shown`, and those the user swiped away. The rest are sent again.
+   */
+  fun kept(shown: List<String>, swiped: Set<String>): List<String> =
+    (shown.filter { it.startsWith(PROGRESS_TAG) } + swiped.sorted()).distinct()
+
+  /** Whether asking for lost notifications is tried again after `outcome`. */
+  fun asksAgain(outcome: String): Boolean = outcome == "not_reached" || outcome == "failed"
 
   /** Whether a typed text is still the phone's to keep after `reply`: the server took none. */
   fun keepsText(reply: Reply): Boolean = reply.outcome != "done" && reply.outcome != "already"

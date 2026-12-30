@@ -394,4 +394,33 @@ class PushLookTest {
     assertNull(PushLook.timeout(goesAfter = null, shownTimeout = 0L))
     assertEquals(PushLook.OUTLIVES_MILLIS, PushLook.timeout(goesAfter = null, shownTimeout = 3_000L))
   }
+
+  @Test
+  fun aSwipeIsHeardOnANotificationOfATaskInProgressThatStays() {
+    val shown = PushLook.of(working, State.Fresh)
+    val result = PushLook.of(working, State.Answered(Button.PAUSE, Reply("done", step = "a")))
+
+    assertTrue(shown.hearsSwipe)
+    assertTrue(PushLook.of(working, State.Sending).hearsSwipe)
+    assertEquals(false, result.hearsSwipe)
+    assertEquals(false, PushLook.of(task, State.Fresh).hearsSwipe)
+  }
+
+  @Test
+  fun whatIsKeptIsTheTasksInProgressShownOrSwipedAway() {
+    val shown = listOf("progress:4", "overdue:5", "progress-summary")
+
+    val kept = PushLook.kept(shown, swiped = setOf("progress:6", "progress:4"))
+
+    assertEquals(listOf("progress:4", "progress:6"), kept)
+  }
+
+  @Test
+  fun onlyAServerNotReachedOrFailingIsAskedAgain() {
+    assertTrue(PushLook.asksAgain("not_reached"))
+    assertTrue(PushLook.asksAgain("failed"))
+    for (outcome in listOf("restoring", "rejected", "signed_out", "server_too_old", "app_too_old")) {
+      assertEquals(outcome, false, PushLook.asksAgain(outcome))
+    }
+  }
 }

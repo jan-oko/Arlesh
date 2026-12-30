@@ -59,7 +59,11 @@ object PushNotifications {
     }
     if (look.typed != null && request != null) {
       builder.setDeleteIntent(discard(context, request))
+    } else if (look.hearsSwipe) {
+      builder.setDeleteIntent(swiped(context, notice.tag))
     }
+    // Shown again, so no longer swiped away.
+    if (notice.channel == PushLook.PROGRESS_CHANNEL) PushSwiped.remove(context, notice.tag)
     // A withdrawal of the state the undo took back may still be on its way.
     if (look.line == Line.UNDONE) {
       withdrawals(context).edit().putLong(RESTORED + notice.tag, System.currentTimeMillis()).apply()
@@ -103,6 +107,7 @@ object PushNotifications {
   fun withdraw(context: Context, tag: String, sentAt: Long) {
     if (PushLook.outdated(sentAt, withdrawals(context).getLong(RESTORED + tag, 0))) return
     withdrawals(context).edit().putLong(tag, sentAt).apply()
+    PushSwiped.remove(context, tag)
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val showing = manager.activeNotifications.firstOrNull { it.tag == tag }
     if (showing?.notification?.extras?.getBoolean(PASSING_EXTRA) == true) return
@@ -209,6 +214,18 @@ object PushNotifications {
     val intent = Intent(context, PushActionReceiver::class.java).apply {
       data = Uri.parse("arlesh-discard:$request")
       putExtra(PushActionWorker.REQUEST_ID, request)
+    }
+    return PendingIntent.getBroadcast(
+      context, intent.data.toString().hashCode(), intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+  }
+
+  /** Swiping away a Task in progress is remembered, so it is not put back. */
+  private fun swiped(context: Context, tag: String): PendingIntent {
+    val intent = Intent(context, PushActionReceiver::class.java).apply {
+      data = Uri.parse("arlesh-swiped:${Uri.encode(tag)}")
+      putExtra(PushActionReceiver.SWIPED_EXTRA, tag)
     }
     return PendingIntent.getBroadcast(
       context, intent.data.toString().hashCode(), intent,
