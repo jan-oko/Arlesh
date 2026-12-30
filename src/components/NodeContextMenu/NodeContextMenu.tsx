@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { NodeKind } from "@/utils/tree-layout";
 import type { ArchiveOffer } from "@/utils/hand-archive";
 import { canConvertNodeToFlow } from "@/utils/mindmap-tree";
 import type { ContextMenuAction } from "./context-action";
+import ContextMenuShell from "@/components/ContextMenuShell/ContextMenuShell";
 import styles from "./NodeContextMenu.module.css";
 
 interface Props {
@@ -22,16 +22,6 @@ interface Props {
 
 export default function NodeContextMenu({ x, y, nodeKind, parentKind = null, isCollapsed, hasClipboard, archive = null, onAction, onClose }: Props) {
   const { t } = useTranslation("contextMenu");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handler = (event: MouseEvent) => {
-      if (ref.current !== null && !ref.current.contains(event.target as Node)) onClose();
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [onClose]);
-
   const canEnter = nodeKind !== "task" && nodeKind !== "goal" && nodeKind !== "tag";
   // A Flow templates a Goal/Task subtree, so it may be created under any node that can hold one.
   const canCreateFlow = nodeKind === "aspect" || nodeKind === "domain" || nodeKind === "project" || nodeKind === "goal";
@@ -47,7 +37,7 @@ export default function NodeContextMenu({ x, y, nodeKind, parentKind = null, isC
   }
 
   return (
-    <div ref={ref} className={styles.menu} style={{ left: x, top: y }}>
+    <ContextMenuShell x={x} y={y} onClose={onClose}>
       {canEnter && item(t("enterSubtree"), "enter")}
       {item(t("edit"), "edit")}
       {item(t("rename"), "rename")}
@@ -64,6 +54,6 @@ export default function NodeContextMenu({ x, y, nodeKind, parentKind = null, isC
       <div className={styles.separator} />
       {archive !== null && item(t(archive), "archive")}
       {item(t("delete"), "delete")}
-    </div>
+    </ContextMenuShell>
   );
 }

@@ -22,6 +22,8 @@ interface Props {
   /** Releases the wait, or takes a release back. */
   onToggleRelease: (nodeId: string) => void;
   onOpenEditor: (nodeId: string) => void;
+  /** The row's context menu, on a right-click or a long-press. */
+  onContextMenu?: (nodeId: string, x: number, y: number) => void;
 }
 
 /**
@@ -31,7 +33,7 @@ interface Props {
  * being done releases it.
  */
 export default function ExpectationRow({
-  row, visibleDepth = 0, isSelected, isFocusExempt = false, onSelect, onToggleRelease, onOpenEditor,
+  row, visibleDepth = 0, isSelected, isFocusExempt = false, onSelect, onToggleRelease, onOpenEditor, onContextMenu,
 }: Props) {
   const { t } = useTranslation("listView");
   const node = useDrawnNode(row.node);
@@ -49,6 +51,7 @@ export default function ExpectationRow({
       style={cardStyle}
       onClick={() => onSelect(node.id)}
       onDoubleClick={() => onOpenEditor(node.id)}
+      onContextMenu={onContextMenu === undefined ? undefined : (e) => { e.preventDefault(); onContextMenu(node.id, e.clientX, e.clientY); }}
     >
       <button
         type="button"

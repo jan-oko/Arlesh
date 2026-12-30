@@ -443,6 +443,16 @@ Whenever a touchscreen is present, at any width.
   round 5): full screen hides the action bar's Edit, and one consistent menu is simpler than one
   that changes with the mode. Edit selects the node and runs the editor binding. The List's row menu
   now opens on every row (it used to open only where the archive applied).
+- **Delete** closes both menus, set apart at the end (user, 2026-12-30). In the List View it runs the
+  `Delete` key's own binding, so it has the key's confirmation, undo and refusals; a wait's row has
+  the menu too (Edit, Delete).
+- **Ways out of the menu** (user, 2026-12-30: "I have no way to exit the long-press menu"). In the
+  phone layout the sheet lies over a dimmed backdrop, the other sheets' own: **a tap anywhere outside
+  the sheet closes it and does nothing else**, and **Android's back** closes it. Escape closes it in
+  any layout. The view's keys are off while the sheet is up, as under any sheet. A press outside is
+  not enough there: a tap on a node is a gesture, whose emulated mouse events are cancelled. In the
+  Mindmap, **dragging the node** out of its hold closes the menu, which would cover the drop targets.
+  (`ContextMenuShell`; the tab menu is its own.)
 - A move **up or down** on a node is the list's scroll, at any speed. There is no flick to the editor
   (user, 2026-12-30, who had found the flick disrupted scrolling); the quick action menu has **Edit**.
 - **Tap a node's status icon** to step its status, exactly as the status-cycle key does (a
