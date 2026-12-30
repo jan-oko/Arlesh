@@ -29,6 +29,156 @@ class Model(RootModel[Any]):
     """
 
 
+class ActNoteUsageLimit(BaseModel):
+    """
+    A full usage window still holds the capacity lock.
+    """
+
+    kind: Literal["usage_limit"]
+    resets_at: str
+    """
+    When the window resets, as the agent reported it.
+    """
+
+
+class ActNote(RootModel[ActNoteUsageLimit]):
+    root: ActNoteUsageLimit
+    """
+    Something worth saying about a successful press.
+    """
+
+
+class ActOutcomeDone(BaseModel):
+    """
+    Written.
+    """
+
+    note: ActNote | None = None
+    """
+    Something worth saying about it.
+    """
+    outcome: Literal["done"]
+
+
+class ActOutcomeAlready(BaseModel):
+    """
+    What the button asks for already holds; nothing was written.
+    """
+
+    note: ActNote | None = None
+    """
+    Something worth saying about it.
+    """
+    outcome: Literal["already"]
+
+
+class Action(StrEnum):
+    """
+    A button a notification can carry. Its wire name is what the message lists and a press sends
+    back.
+    """
+
+    done = "done"
+    """
+    Set the Task Done.
+    """
+    start = "start"
+    """
+    Begin the Task.
+    """
+    skip = "skip"
+    """
+    Archive this one Habit occurrence.
+    """
+    kept = "kept"
+    """
+    Record that a Commitment was held to.
+    """
+    broken = "broken"
+    """
+    Record that a Commitment was not held to.
+    """
+    ask_later = "ask_later"
+    """
+    Be asked about a Commitment again later. Writes nothing on the board.
+    """
+    approve = "approve"
+    """
+    Release a review as approved.
+    """
+    request_changes = "request_changes"
+    """
+    Release a review as needing changes, with a note.
+    """
+    reply = "reply"
+    """
+    Release a question with a typed answer.
+    """
+    unlock = "unlock"
+    """
+    Clear the hand locks that hold the capacity lock set.
+    """
+
+
+class ActionRefusal(StrEnum):
+    """
+    Why the rules refuse a button now.
+    """
+
+    not_offered = "not_offered"
+    """
+    The notification never offers this button for what it tells of.
+    """
+    blocked = "blocked"
+    """
+    The Task is blocked.
+    """
+    compound = "compound"
+    """
+    The Task consists of its sub-items: it has no status of its own.
+    """
+    open_sub_items = "open_sub_items"
+    """
+    A counted sub-item is not Done.
+    """
+    already_done = "already_done"
+    """
+    The Task is already Done.
+    """
+    already_begun = "already_begun"
+    """
+    The Task is already begun this way.
+    """
+    held_by_agent = "held_by_agent"
+    """
+    An agent holds the Task.
+    """
+    no_spec = "no_spec"
+    """
+    The Agentic Task has no Spec.
+    """
+    not_an_occurrence = "not_an_occurrence"
+    """
+    The item is not a Habit occurrence, so there is nothing to skip.
+    """
+    judged = "judged"
+    """
+    The Commitment has a verdict.
+    """
+    no_hand_lock = "no_hand_lock"
+    """
+    No hand lock holds the capacity lock set.
+    """
+    empty_text = "empty_text"
+    """
+    A reply or a note was sent empty.
+    """
+    writer = "writer"
+    """
+    The writer refused the write; the outcome's message says why.
+    """
+
+
 class AgentActionPause(BaseModel):
     """
     Pauses its Claim.
@@ -952,6 +1102,22 @@ class GoalStatus(StrEnum):
     """
 
 
+class GoneNotThere(BaseModel):
+    """
+    Deleted or archived.
+    """
+
+    what: Literal["not_there"]
+
+
+class GoneAnswered(BaseModel):
+    """
+    The question or review was released some other way.
+    """
+
+    what: Literal["answered"]
+
+
 class InstanceTiming(StrEnum):
     """
     Where one occurrence sits relative to **its own** window at the reference instant.
@@ -1242,6 +1408,22 @@ class NodeTable(StrEnum):
     flow_expectation = "flow_expectation"
     """
     A row of `flow_expectations` — a wait item of a Flow template.
+    """
+
+
+class Offer(BaseModel):
+    """
+    The buttons a notification is to carry, and the state they were drawn for.
+    """
+
+    actions: list[Action]
+    """
+    The offered buttons, in the order they are drawn.
+    """
+    basis: str | None = None
+    """
+    Opaque to the phone, which sends it back with a press: a digest of what the buttons write.
+    Absent where the board itself cannot be written twice (a wait, a Commitment).
     """
 
 
@@ -2577,6 +2759,65 @@ class Account(BaseModel):
     """
 
 
+class ActOutcomeChanged(BaseModel):
+    """
+    The state differs from what the buttons were drawn for; nothing was written.
+    """
+
+    offer: Offer
+    """
+    The buttons it should carry now.
+    """
+    outcome: Literal["changed"]
+    title: str | None = None
+    """
+    The notification's current title.
+    """
+
+
+class ActOutcomeRefused(BaseModel):
+    """
+    The rules refuse the press now; nothing was written.
+    """
+
+    message: str | None = None
+    """
+    The writer's own words, for [`ActionRefusal::Writer`].
+    """
+    offer: Offer
+    """
+    The buttons still offered.
+    """
+    outcome: Literal["refused"]
+    reason: ActionRefusal
+    """
+    Why.
+    """
+
+
+class ActRequest(BaseModel):
+    """
+    One press of a button, as the phone sends it.
+    """
+
+    action: Action
+    """
+    The button pressed.
+    """
+    basis: str | None = None
+    """
+    The basis the notification carried.
+    """
+    key: str
+    """
+    The notification's tag: the fact's key.
+    """
+    text: str | None = None
+    """
+    What was typed, for a reply or a request for changes.
+    """
+
+
 class AgenticBrief(BaseModel):
     """
     A Task's **agentic brief**: what an agent reads about the work in place of an issue tracker's
@@ -3721,6 +3962,18 @@ class GestureNode(BaseModel):
     `task`, `goal`, `commitment`, `expectation`, `info`, `flow`, a flow item kind
     (`flow_task`…), or `domain`, `project` or `tag`.
     """
+
+
+class GoneJudged(BaseModel):
+    """
+    The Commitment was judged the other way.
+    """
+
+    verdict: Verdict
+    """
+    The verdict it has.
+    """
+    what: Literal["judged"]
 
 
 class HabitInstance(BaseModel):
@@ -5199,6 +5452,39 @@ class UpdateTaskRequest(BaseModel):
     """
 
 
+class ActOutcomeGone(BaseModel):
+    """
+    What the notification told of is no longer there to act on; nothing was written.
+    """
+
+    now: GoneNotThere | GoneAnswered | GoneJudged
+    """
+    What it now is.
+    """
+    outcome: Literal["gone"]
+
+
+class ActOutcome(
+    RootModel[
+        ActOutcomeDone
+        | ActOutcomeAlready
+        | ActOutcomeGone
+        | ActOutcomeChanged
+        | ActOutcomeRefused
+    ]
+):
+    root: (
+        ActOutcomeDone
+        | ActOutcomeAlready
+        | ActOutcomeGone
+        | ActOutcomeChanged
+        | ActOutcomeRefused
+    )
+    """
+    What a press did.
+    """
+
+
 class Claim(BaseModel):
     """
     A subtree an Agent holds: its whole view of the board.
@@ -6184,6 +6470,7 @@ class MindmapLoad(BaseModel):
 CapacityCause: TypeAlias = CapacityCauseAgentLocked | CapacityCauseAccountLocked | CapacityCauseUsageLimit
 Dependency: TypeAlias = DependencyTask | DependencyGoal | DependencyExpectation
 FlowHabitResult: TypeAlias = FlowHabitResultLoaded | FlowHabitResultFailed
+Gone: TypeAlias = GoneNotThere | GoneAnswered | GoneJudged
 Origin: TypeAlias = OriginManual | OriginHabit | OriginCheck | OriginSpawnedWait | OriginDelegationWait
 ScopeKey: TypeAlias = ScopeKeySeason | ScopeKeyMonth | ScopeKeyWeek | ScopeKeyDay | ScopeKeyPartOfDay | ScopeKeyExact
 Status: TypeAlias = StatusOrdinary | StatusAgentic

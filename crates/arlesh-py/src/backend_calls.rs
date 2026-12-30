@@ -406,6 +406,11 @@ async fn dispatch(backend: &dyn Backend, request: Request) -> Result<Value, Wire
         Request::SetAgentAccountLocked { label, locked } => {
             json(backend.set_agent_account_locked(label, locked).await?)
         }
+        // A notification's button is the phone's own call (`HttpBackend::act_push`), not the
+        // board's, so it is not an operation of the port.
+        Request::ActPush { .. } => Err(arlesh_backend::http::not_in_client_mode(
+            "a notification's button",
+        )),
         Request::DeleteNodes { nodes } => json(backend.delete_nodes(nodes).await?),
         Request::RunGesture { name, steps } => json(backend.run_gesture(name, steps).await?),
         Request::Undo => json(backend.undo().await?),

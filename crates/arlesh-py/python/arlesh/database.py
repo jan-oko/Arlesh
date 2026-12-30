@@ -36,6 +36,8 @@ from arlesh.backends import (
 )
 from arlesh.errors import InvalidRequest, NotPermitted, from_native
 from arlesh.models import (
+    ActOutcome,
+    ActRequest,
     AgentAction,
     AgentsOverview,
     AnswerDraft,
@@ -835,6 +837,12 @@ class Database(ABC):
         """Locks or unlocks a whole account by hand."""
 
     @abstractmethod
+    async def act_push(self, request: ActRequest) -> ActOutcome:
+        """Presses a button of a phone notification: one checked write, or why nothing was
+        written. A database behind an ``arlesh-server`` refuses it: the press is the phone's own
+        call."""
+
+    @abstractmethod
     async def delete_nodes(self, nodes: list[GestureNode]) -> None:
         """Deletes every node in ``nodes``, all or nothing: the app's multi-node delete, as one
         Gesture."""
@@ -1623,6 +1631,9 @@ class Arlesh(Database):
     async def set_agent_account_locked(self, label: str, locked: bool) -> None:
         await self._call(_NOTHING, "set_agent_account_locked", label=label, locked=locked)
 
+    async def act_push(self, request: ActRequest) -> ActOutcome:
+        return await self._call(_ACT_OUTCOME, "act_push", request=request)
+
     async def delete_nodes(self, nodes: list[GestureNode]) -> None:
         await self._call(_NOTHING, "delete_nodes", nodes=nodes)
 
@@ -1750,6 +1761,7 @@ _RECURRENCE = TypeAdapter(FlowRecurrence)
 _MATERIALIZED = TypeAdapter(MaterializedFlow)
 _FORK: TypeAdapter[ForkedTemplate | None] = TypeAdapter(ForkedTemplate | None)
 _DEPENDENCIES = TypeAdapter(list[Dependency])
+_ACT_OUTCOME: TypeAdapter[ActOutcome] = TypeAdapter(ActOutcome)
 _STATUS_STEP = TypeAdapter(StatusStepOutcome)
 _INSTANT: TypeAdapter[datetime | None] = TypeAdapter(datetime | None)
 _COUNT = TypeAdapter(int)

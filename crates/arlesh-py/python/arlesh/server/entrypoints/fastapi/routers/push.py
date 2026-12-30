@@ -8,6 +8,8 @@ from contextvars import ContextVar
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from arlesh.models import ActOutcome, ActRequest
+from arlesh.server.business_logic.board import Board
 from arlesh.server.business_logic.notifier import Notifier
 from arlesh.server.entrypoints.fastapi.exception_handling.exception_handlers import (
     ERROR_RESPONSES,
@@ -39,15 +41,18 @@ class Registered(BaseModel):
 
 
 class PushRouter(APIRouter):
-    """The push routes, behind the bearer token: a device registers under its own client."""
+    """The push routes, behind the bearer token: a device registers under its own client, and
+    presses a notification's button as that client."""
 
-    def __init__(self, notifier: Notifier, client_context: ContextVar[str]) -> None:
+    def __init__(self, notifier: Notifier, board: Board, client_context: ContextVar[str]) -> None:
         super().__init__(tags=["push"], responses=ERROR_RESPONSES, route_class=WireRoute)
         self._notifier = notifier
+        self._board = board
         self._client = client_context
         self.get("/push")(self._state)
         self.put("/devices/current/push")(self._register)
         self.delete("/devices/current/push", status_code=204)(self._unregister)
+        self.post("/push/actions")(self._act)
 
     async def _state(self) -> PushState:
         """Whether this server can push, and from which Firebase project."""
@@ -60,3 +65,9 @@ class PushRouter(APIRouter):
     async def _unregister(self) -> None:
         """Drops the asking device's registration; it is sent nothing more."""
         await self._notifier.unregister(self._client.get())
+
+    async def _act(self, body: ActRequest) -> ActOutcome:
+        """Presses a notification's button: one checked write, one step of the asking device's
+        undo history. Every outcome, a refusal included, is a ``200`` naming itself."""
+        writer = await self._board.writer(self._client.get())
+        return await writer.act_push(body)

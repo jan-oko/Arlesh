@@ -39,6 +39,7 @@ use arlesh_core::{
         id::NodeId,
         write,
     },
+    push::{self, model::ActRequest},
     tasks::{
         self,
         answer_drafts::{DraftRequest, SendRequest},
@@ -809,6 +810,14 @@ pub(crate) enum Request {
         label: String,
         /// Whether the lock is on.
         locked: bool,
+    },
+    /// Presses a button of a phone notification: one checked write (`docs/spec/notifications.md`,
+    /// *Buttons*).
+    ActPush {
+        /// The press.
+        request: ActRequest,
+        /// The instant it is checked at; the server's clock when absent.
+        now: Option<NaiveDateTime>,
     },
     /// Deletes every node in `nodes`, all or nothing: the multi-node delete gesture.
     DeleteNodes {
@@ -1905,6 +1914,9 @@ async fn dispatch(
                     .wired()
             })
             .await
+        }
+        Request::ActPush { request, now: at } => {
+            json(push::act::press(factory, &request, at.unwrap_or_else(now)).await?)
         }
         Request::DeleteNodes { nodes } => {
             transaction(factory, async |db| {

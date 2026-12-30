@@ -482,3 +482,66 @@ def test_a_question_an_agent_asks_is_still_pushed(
 
     assert locked["result"].get("isError") is not True, locked
     assert sender.channels(PHONE_TOKEN) == ["capacity_locked"]
+
+
+# ----- A notification's buttons -----
+
+
+def press(client: TestClient, headers: dict[str, str], **body: Any) -> dict[str, Any]:
+    answered = client.post("/push/actions", json=body, headers=headers)
+    assert answered.status_code == 200, answered.text
+    outcome: dict[str, Any] = answered.json()
+    return outcome
+
+
+def test_a_press_needs_a_device_token(server: TestClient) -> None:
+    refused = server.post(
+        "/push/actions", json={"key": "capacity", "action": "unlock"}, headers={"Authorization": ""}
+    )
+
+    assert refused.status_code == 401
+
+
+def test_a_press_writes_once(
+    server: TestClient, phone: dict[str, str], domain: str, new_task: NewTask
+) -> None:
+    task = new_task(domain, title="Call")
+    key = f"overdue:{task}"
+    stale = press(server, phone, key=key, action="done", basis="stale")
+    assert stale["outcome"] == "changed"
+
+    basis = stale["offer"]["basis"]
+    first = press(server, phone, key=key, action="done", basis=basis)
+    again = press(server, phone, key=key, action="done", basis=basis)
+
+    assert (first["outcome"], again["outcome"]) == ("done", "already")
+    assert server.get(f"/tasks/{task}").json()["task"]["status"]["status"] == "done"
+
+
+def test_a_press_is_the_users_own_write_and_notifies_nobody(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, server_db: Any
+) -> None:
+    set_capacity(server, server_db, True)
+    register(server, phone)
+    basis = press(server, phone, key="capacity", action="unlock", basis="stale")["offer"]["basis"]
+    seen = revision(server)
+
+    outcome = press(server, phone, key="capacity", action="unlock", basis=basis)
+
+    assert outcome["outcome"] == "done"
+    assert look_since(server, seen) == 0
+    assert sender.sent == []
+
+
+def test_a_press_is_one_step_of_the_pressing_devices_undo(
+    server: TestClient, phone: dict[str, str], domain: str, new_task: NewTask
+) -> None:
+    task = new_task(domain, title="Call")
+    key = f"overdue:{task}"
+    basis = press(server, phone, key=key, action="done", basis="stale")["offer"]["basis"]
+    press(server, phone, key=key, action="done", basis=basis)
+
+    undone = server.post("/undo", headers=phone)
+
+    assert undone.status_code == 200, undone.text
+    assert server.get(f"/tasks/{task}").json()["task"]["status"]["status"] == "todo"
