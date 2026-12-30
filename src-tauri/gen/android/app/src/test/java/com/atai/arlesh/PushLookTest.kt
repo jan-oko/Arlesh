@@ -1,0 +1,147 @@
+package com.atai.arlesh
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What a notification shows before, during and after a press. */
+class PushLookTest {
+  private val task = Notice(
+    channel = "task_overdue",
+    tag = "overdue:4",
+    task = "task-4",
+    title = "Ship",
+    actions = listOf("done", "start"),
+    basis = "abc",
+  )
+
+  private fun after(reply: Reply, pressed: Button = Button.DONE) =
+    PushLook.of(task, State.Answered(pressed, reply))
+
+  @Test
+  fun aMessageDrawsTheButtonsThisAppKnows() {
+    val look = PushLook.of(task.copy(actions = listOf("done", "a_later_one", "skip")), State.Fresh)
+
+    assertEquals(listOf(Button.DONE, Button.SKIP), look.buttons)
+    assertNull(look.line)
+    assertEquals(false, look.silent)
+  }
+
+  @Test
+  fun onlyTheCapacityLocksButtonNeedsTheUnlock() {
+    assertEquals(listOf(Button.UNLOCK), Button.entries.filter { it.needsUnlock })
+  }
+
+  @Test
+  fun sendingHasNoButtons() {
+    val look = PushLook.of(task, State.Sending)
+
+    assertEquals(Line.SENDING, look.line)
+    assertTrue(look.buttons.isEmpty())
+    assertTrue(look.silent)
+  }
+
+  @Test
+  fun doneAndAlreadyReadTheSameAndGoByThemselves() {
+    for (outcome in listOf("done", "already")) {
+      val look = after(Reply(outcome), Button.START)
+
+      assertEquals(Line.STARTED, look.line)
+      assertTrue(look.buttons.isEmpty())
+      assertEquals(5_000L, look.goesAfterMillis)
+    }
+  }
+
+  @Test
+  fun aUsageLimitIsSaidWithTheTimeItResets() {
+    val look = after(Reply("done", resetsAt = "2026-12-30T18:05:00"), Button.UNLOCK)
+
+    assertEquals(Line.UNLOCKED_BUT_LIMITED, look.line)
+    assertEquals("12-30 18:05", look.argument)
+    assertNull(look.goesAfterMillis)
+  }
+
+  @Test
+  fun whatIsGoneIsNamedAndGoesLater() {
+    assertEquals(Line.GONE_NOT_THERE, after(Reply("gone", what = "not_there")).line)
+    assertEquals(Line.GONE_ANSWERED, after(Reply("gone", what = "answered")).line)
+    val judged = after(Reply("gone", what = "judged", verdict = "broken"))
+    assertEquals(Line.GONE_JUDGED_BROKEN, judged.line)
+    assertEquals(10_000L, judged.goesAfterMillis)
+  }
+
+  @Test
+  fun aChangeIsDrawnWithTheNewTitleAndButtons() {
+    val look = after(Reply("changed", title = "Ship it", actions = listOf("done"), basis = "def"))
+
+    assertEquals(Line.CHANGED, look.line)
+    assertEquals(listOf(Button.DONE), look.buttons)
+    assertEquals("Ship it", look.notice.title)
+    assertEquals("def", look.notice.basis)
+  }
+
+  @Test
+  fun aRefusalSaysWhyAndKeepsWhatIsStillOffered() {
+    val look = after(Reply("refused", reason = "blocked", actions = emptyList()))
+
+    assertEquals(Line.REFUSED_BLOCKED, look.line)
+    assertTrue(look.buttons.isEmpty())
+
+    val writer = after(Reply("refused", reason = "writer", message = "no window"))
+    assertEquals(Line.REFUSED_BY_WRITER, writer.line)
+    assertEquals("no window", writer.argument)
+  }
+
+  @Test
+  fun aFailurePutsTryAgainWhereTheButtonWas() {
+    val look = after(Reply("not_reached"), Button.START)
+
+    assertEquals(Line.NOT_REACHED, look.line)
+    assertEquals(listOf(Button.START, Button.DONE), look.buttons)
+    assertEquals(Button.START, look.retry)
+    assertNull(look.goesAfterMillis)
+    assertEquals("abc", look.notice.basis)
+  }
+
+  @Test
+  fun aPhoneTheServerNoLongerKnowsOffersNothing() {
+    for ((outcome, line) in listOf(
+      "signed_out" to Line.SIGNED_OUT,
+      "server_too_old" to Line.SERVER_TOO_OLD,
+      "app_too_old" to Line.APP_TOO_OLD,
+    )) {
+      val look = after(Reply(outcome))
+      assertEquals(line, look.line)
+      assertTrue(look.buttons.isEmpty())
+    }
+  }
+
+  @Test
+  fun aPressAndroidRanTooLateIsNotSent() {
+    assertTrue(PushLook.tooLate(pressedAt = 1_000, now = 122_000))
+    assertTrue(PushLook.tooLate(pressedAt = 1_000, now = 500))
+    assertEquals(false, PushLook.tooLate(pressedAt = 1_000, now = 100_000))
+
+    val look = PushLook.of(task, State.TooLate(Button.DONE))
+
+    assertEquals(Line.TOO_LATE, look.line)
+    assertEquals(Button.DONE, look.retry)
+  }
+
+  @Test
+  fun aLockedPhoneKeepsItsButtons() {
+    val look = PushLook.of(task, State.Locked)
+
+    assertEquals(Line.UNLOCK_FIRST, look.line)
+    assertEquals(listOf(Button.DONE, Button.START), look.buttons)
+  }
+
+  @Test
+  fun aNoticeSurvivesBeingCarriedAsStrings() {
+    assertEquals(task, Notice.of(task.fields()))
+    val capacity = Notice("capacity_locked", "capacity", null, null, listOf("unlock"), "ff")
+    assertEquals(capacity, Notice.of(capacity.fields()))
+    assertNull(Notice.of(mapOf("tag" to "capacity")))
+  }
+}

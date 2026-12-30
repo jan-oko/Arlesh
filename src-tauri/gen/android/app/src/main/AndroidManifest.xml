@@ -50,6 +50,11 @@
             </intent-filter>
         </service>
 
+        <!-- A notification's button. Only the app's own immutable intents reach it. -->
+        <receiver
+            android:name=".PushActionReceiver"
+            android:exported="false" />
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
