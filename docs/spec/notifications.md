@@ -286,11 +286,17 @@ change one item, reversibly, so they work on the lock screen (the user's ruling)
 holding the locked phone can therefore finish, start, skip or judge the items shown there, and
 nothing else. Whether the lock screen shows a notification's content is Android's own setting.
 
-- **Android 12 and later:** the action is marked `setAuthenticationRequired(true)`. Android asks for
-  the unlock and then sends the press.
-- **Android 7 to 11** have no such flag. On every version the receiver also checks
+- **The app's receiver is the guard**, on every version: it checks
   `KeyguardManager.isDeviceLocked`. When locked it sends nothing and says "Unlock the phone, then
-  press again", with the buttons, keeping a typed text.
+  press again", with the buttons, keeping a typed text. A refused **Undo** stays with that result
+  until pressed again.
+- **No action is marked `setAuthenticationRequired`** (the user's ruling: a button must not open
+  anything). For a marked action Android dismisses the lock screen, also one that is only still up
+  over a phone already unlocked by fingerprint, and whatever app was beneath comes to the front.
+  Unmarked, a press there goes through in place.
+- **Request changes and Reply** open Android's inline field, and that is Android's to decide: while
+  the lock screen is up it dismisses it first (asking for the PIN if the phone is locked) and reopens
+  the field in the notification shade. The app cannot change this while the field is inline.
 - A phone with no screen lock is never locked, and the button simply works.
 
 ### Long questions and reviews

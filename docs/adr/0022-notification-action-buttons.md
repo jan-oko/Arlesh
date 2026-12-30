@@ -139,7 +139,15 @@ setting was rejected: it is this phone's screen. Android 14 and earlier leave a 
 notification's timer running, so what replaces a timed one and stays is posted with a far timer;
 without it a short setting would take down *Sending…* or the restored notification.
 
-### 8. No migration
+### 8. The receiver checks the lock, not the action
+
+The buttons that need the phone unlocked are not marked `setAuthenticationRequired`. For a marked
+action Android 12 and later dismiss the lock screen, even over a phone already unlocked by
+fingerprint, which brings forward whatever app was beneath. The receiver's `isDeviceLocked` check
+refuses a locked press instead, at the cost of pressing again after unlocking. A RemoteInput action
+still dismisses the lock screen, by Android's own rule for the inline field.
+
+### 9. No migration
 
 `push_sent` already holds a key and a free text value per device.
 

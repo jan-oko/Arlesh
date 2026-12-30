@@ -191,9 +191,9 @@ object PushNotifications {
       mutability or PendingIntent.FLAG_UPDATE_CURRENT
     )
     val label = context.getString(if (retry) R.string.push_try_again else label(button, notice))
+    // Not `setAuthenticationRequired`: for it Android dismisses a lock screen that is up over an
+    // already unlocked phone, showing whatever app is beneath. The receiver checks the lock.
     val builder = NotificationCompat.Action.Builder(0, label, press)
-      // Android 12 and later ask for the unlock themselves; the receiver checks on every version.
-      .setAuthenticationRequired(button.needsUnlock)
       .setShowsUserInterface(false)
     if (asks) {
       val hint = if (button == Button.REPLY) R.string.push_hint_reply else R.string.push_hint_changes

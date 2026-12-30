@@ -224,6 +224,8 @@ class PushLookTest {
     assertEquals(Line.UNLOCK_FIRST, locked.line)
     assertEquals(listOf(Button.UNDO_ANSWER), locked.buttons)
     assertEquals("abc", locked.notice.step)
+    // It waits for the unlock: on the result's timer the Undo would be lost.
+    assertNull(locked.goesAfterMillis)
 
     val undone = PushLook.of(done.notice, State.Answered(Button.UNDO_ANSWER, Reply("undone")))
 
