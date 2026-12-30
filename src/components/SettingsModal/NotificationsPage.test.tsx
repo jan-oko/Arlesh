@@ -16,6 +16,7 @@ vi.mock("@/hooks/use-notification-switches", () => ({
 }));
 
 let stored = 3;
+let snooze = 60;
 const bridge = {
   available: () => true,
   allowed: () => true,
@@ -24,6 +25,8 @@ const bridge = {
   openSettings: vi.fn(),
   resultSeconds: () => stored,
   setResultSeconds: vi.fn((seconds: number) => { stored = seconds; }),
+  snoozeMinutes: () => snooze,
+  setSnoozeMinutes: vi.fn((minutes: number) => { snooze = minutes; }),
   takeOpenedNotification: () => "",
 };
 
@@ -32,6 +35,7 @@ const field = () => screen.findByRole("spinbutton", { name: /stays on screen/ })
 beforeEach(() => {
   vi.clearAllMocks();
   stored = 3;
+  snooze = 60;
   vi.mocked(isAndroid).mockReturnValue(true);
   Reflect.set(window, "ArleshPush", bridge);
   useClientModeStore.setState({
@@ -69,5 +73,31 @@ describe("how long a notification's result stays", () => {
     render(<NotificationsPage />);
 
     expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+});
+
+describe("the snooze time", () => {
+  const snoozeField = () => screen.findByRole("spinbutton", { name: /before coming back/ });
+
+  it("shows an hour and stores a new number of minutes", async () => {
+    render(<NotificationsPage />);
+    const input = await snoozeField();
+    expect(input).toHaveValue(60);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "5{Enter}");
+
+    expect(bridge.setSnoozeMinutes).toHaveBeenLastCalledWith(5);
+    expect(input).toHaveValue(5);
+  });
+
+  it("keeps the number between 5 and 1440", async () => {
+    render(<NotificationsPage />);
+    const input = await snoozeField();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "9999{Enter}");
+
+    expect(bridge.setSnoozeMinutes).toHaveBeenLastCalledWith(1440);
   });
 });

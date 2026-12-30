@@ -334,6 +334,23 @@ pub async fn record(
     db.push().record(client, &told, sent_at).await
 }
 
+/// `client`'s phone is missing notifications: it shows, or has snoozed, only the Tasks in
+/// progress `kept` names. The record of every other one still in progress is forgotten, so the
+/// next look sends it again as the board is then.
+#[tracing::instrument(skip(db, kept))]
+pub async fn restore(
+    db: &mut Db<Transactional>,
+    client: &str,
+    kept: &[String],
+    now: NaiveDateTime,
+) -> Result<(), AppError> {
+    let sent = db.push().sent(client).await?;
+    let (load, _) = board_at_capacity(db, now).await?;
+    let lost = progress::lost(&sent, &progress::in_progress(&load), kept);
+    db.push().forget(client, &lost).await?;
+    Ok(())
+}
+
 impl From<crate::undo::Reversal> for UndoOutcome {
     fn from(reversal: crate::undo::Reversal) -> Self {
         match reversal {
@@ -368,7 +385,8 @@ pub async fn cancel_reminder(
     Ok(UndoOutcome::Undone)
 }
 
-/// **Ask later**: puts the Commitment `key` names off for `client`, an hour from `now`. It writes
+/// **Ask later**: puts the Commitment `key` names off for `client`, from `now` for the `minutes`
+/// its snooze time says ([`rules::snooze::minutes`]). It writes
 /// the push record only, never the board, so it is no step of anyone's undo history.
 #[tracing::instrument(skip(db))]
 pub async fn remind(
@@ -376,6 +394,7 @@ pub async fn remind(
     client: &str,
     key: &str,
     now: NaiveDateTime,
+    minutes: Option<i64>,
 ) -> Result<ActOutcome, WireError> {
     let Some(FactKey::Commitment(id)) = FactKey::parse(key) else {
         return Err(WireError::invalid_request(
@@ -389,7 +408,7 @@ pub async fn remind(
         .iter()
         .any(|one| one.event.key == key)
     {
-        let at = commitments::asks_again(now);
+        let at = commitments::asks_again(now, minutes);
         let entry = SentEntry {
             key: key.to_owned(),
             value: commitments::put_off(at),

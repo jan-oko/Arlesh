@@ -4,6 +4,9 @@
     <!-- Android 13+: asked for at runtime, from Settings -> Notifications, never at startup. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Granted at install, no prompt: a restart takes notifications down. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
@@ -54,6 +57,16 @@
         <receiver
             android:name=".PushActionReceiver"
             android:exported="false" />
+
+        <!-- Asks for lost notifications after a restart or an update. Only the system sends these. -->
+        <receiver
+            android:name=".PushRestoreReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <provider
           android:name="androidx.core.content.FileProvider"

@@ -56,13 +56,20 @@ impl HttpBackend {
             .await
     }
 
-    /// **Ask later** on a Commitment's notification: it is asked about again in an hour. Sent as
+    /// **Ask later** on a Commitment's notification: it is asked about again after `minutes`,
+    /// this device's snooze time; an hour with none, as on a server that knows none. Sent as
     /// [`Self::act_push`] is.
-    pub async fn remind_push(&self, key: &str) -> Result<ActOutcome, WireError> {
-        self.send(
-            Call::new(Method::POST, "/push/reminders".to_owned()).json(&json!({ "key": key })),
-        )
-        .await
+    pub async fn remind_push(
+        &self,
+        key: &str,
+        minutes: Option<i64>,
+    ) -> Result<ActOutcome, WireError> {
+        let mut body = json!({ "key": key });
+        if let Some(minutes) = minutes {
+            body["minutes"] = json!(minutes);
+        }
+        self.send(Call::new(Method::POST, "/push/reminders".to_owned()).json(&body))
+            .await
     }
 
     /// **Undo** on a notification's result: the step a press named, or, with none, its
@@ -71,6 +78,16 @@ impl HttpBackend {
         self.send(
             Call::new(Method::POST, "/push/undo".to_owned())
                 .json(&json!({ "key": key, "step": step })),
+        )
+        .await
+    }
+
+    /// This phone lost notifications and has only `kept`, the tags of the Tasks in progress it
+    /// shows or has snoozed: the server sends it the rest again. Sent as
+    /// [`Self::act_push`] is.
+    pub async fn restore_push(&self, kept: &[String]) -> Result<(), WireError> {
+        self.send(
+            Call::new(Method::POST, "/push/restore".to_owned()).json(&json!({ "kept": kept })),
         )
         .await
     }

@@ -19,6 +19,7 @@ pub mod desktop;
 pub mod key;
 pub mod message;
 pub mod progress;
+pub mod snooze;
 pub mod subject;
 pub mod view;
 

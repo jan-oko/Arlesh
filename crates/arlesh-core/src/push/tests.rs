@@ -434,7 +434,7 @@ async fn ask_later_asks_this_device_again_an_hour_on() {
     owed(&factory, noon(), ChangeOrigin::Time, None).await;
     let mut db = factory.begin().await.unwrap();
 
-    let outcome = remind(&mut db, "phone", &key, noon()).await.unwrap();
+    let outcome = remind(&mut db, "phone", &key, noon(), None).await.unwrap();
     db.commit().await.unwrap();
 
     assert!(matches!(
@@ -663,4 +663,91 @@ async fn cancelling_ask_later_leaves_no_reminder() {
 
     assert_eq!(first, UndoOutcome::Undone);
     assert_eq!(second, UndoOutcome::Already);
+}
+
+async fn restore_all_but(factory: &crate::database::session::SessionFactory, kept: &[String]) {
+    let mut db = factory.begin().await.unwrap();
+    restore(&mut db, "phone", kept, noon()).await.unwrap();
+    db.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_notification_the_phone_lost_is_sent_again() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+    // The phone restarted: the server, by itself, has nothing to say.
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    restore_all_but(&factory, &[]).await;
+
+    assert_eq!(sent_after(&factory, ChangeOrigin::User).await, first);
+}
+
+#[tokio::test]
+async fn one_the_phone_keeps_shown_or_snoozed_is_not_sent_again() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let kept: Vec<String> = sent_after(&factory, ChangeOrigin::User)
+        .await
+        .into_iter()
+        .map(|event| event.key)
+        .collect();
+
+    restore_all_but(&factory, &kept).await;
+
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_task_that_left_progress_is_withdrawn_not_restored() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::User).await;
+    set_status(&factory, &task, TaskStatus::Done).await;
+
+    restore_all_but(&factory, &[]).await;
+    let after = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].value, crate::push::model::WITHDRAWN);
+}
+
+#[tokio::test]
+async fn a_snoozed_one_is_sent_once_the_phone_stops_naming_it() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+    let snoozed = vec![first[0].key.clone()];
+    restore_all_but(&factory, &snoozed).await;
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    // The hour is over.
+    restore_all_but(&factory, &[]).await;
+
+    assert_eq!(sent_after(&factory, ChangeOrigin::Time).await, first);
+}
+
+#[tokio::test]
+async fn ask_later_waits_the_devices_own_snooze_time() {
+    let (factory, key) = committed(&both()).await;
+    owed(&factory, noon(), ChangeOrigin::Time, None).await;
+    let mut db = factory.begin().await.unwrap();
+
+    let outcome = remind(&mut db, "phone", &key, noon(), Some(5))
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    let at = (noon() + chrono::TimeDelta::minutes(5))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string();
+    assert_eq!(
+        outcome,
+        crate::push::model::ActOutcome::Done {
+            note: Some(crate::push::model::ActNote::Reminder { at }),
+            step: None,
+        }
+    );
 }

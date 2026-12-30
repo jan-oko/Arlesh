@@ -21,6 +21,10 @@ import java.util.UUID
  */
 class PushActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    intent.getStringExtra(SWIPED_EXTRA)?.let {
+      PushNotifications.swiped(context, it)
+      return
+    }
     val kept = intent.getStringExtra(PushActionWorker.REQUEST_ID)
     val button = Button.of(intent.getStringExtra(BUTTON_EXTRA))
     if (button == null) {
@@ -71,6 +75,8 @@ class PushActionReceiver : BroadcastReceiver() {
 
   companion object {
     const val BUTTON_EXTRA = "arlesh_button"
+    /** The tag of a Task in progress that was swiped away. */
+    const val SWIPED_EXTRA = "arlesh_swiped"
     /** The name what is typed comes back under. */
     const val TEXT_INPUT = "arlesh_text"
   }

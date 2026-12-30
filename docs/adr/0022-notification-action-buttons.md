@@ -97,7 +97,7 @@ The fact is `commitment:<id>`, compared and recorded like the others. Two additi
 ### 5. "Ask later" is a value in `push_sent`
 
 `POST /push/reminders` `{key}` sets the calling device's row for the fact to `later:<instant>`, one
-hour ahead. A look treats such a row as told until the instant and as untold after it. If the
+snooze time ahead (an hour unless the phone says otherwise, decision 10). A look treats such a row as told until the instant and as untold after it. If the
 Commitment is judged meanwhile the fact stops holding, the row is forgotten and nothing is sent. It
 is not a board write, so it goes through the push store under the notifier's lock, and undo does
 not see it.
@@ -150,6 +150,25 @@ unlocking.
 ### 9. No migration
 
 `push_sent` already holds a key and a free text value per device.
+
+### 10. A notification the phone is missing is asked for again, not redrawn from a copy
+
+Task `a6bc`. The server records `progress:<task>` once FCM has the message and never sends it again.
+A restart or force stop takes notifications down, and a stopped app is delivered nothing. And a
+swipe is a **snooze** (the user's ruling, 2026-12-31: "I'd rather treat it as a snooze, so in
+progress state doesn't become stale", in place of "gone until the Task restarts").
+
+The phone posts `kept` (showing, or snoozed) to `POST /push/restore`; the server forgets the record
+of every other Task still in progress and looks
+([behaviour](../spec/notifications.md#lost-notifications)). The phone keeps only each snooze's end:
+Android tells a swipe (`deleteIntent`) but not a clearing by the system, and delayed work, which
+needs no exact-alarm permission and outlives a restart, asks when it ends. The snooze time is the
+phone's own [setting](../spec/notifications.md#snooze-time), sent with **Ask later**.
+
+Rejected: **redrawing from a copy on the phone**, which shows titles and buttons of a state that may
+be gone and still needs a request to check; **the server timing the snooze**, which needs the phone
+to report each swipe while it may be offline. The cost: nothing comes back until the server is
+reachable.
 
 ## Rejected
 

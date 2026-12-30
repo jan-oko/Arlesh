@@ -41,6 +41,9 @@ class Reminder(BaseModel):
 
     key: str = Field(min_length=1, max_length=200)
     """The notification's tag."""
+    minutes: int | None = Field(default=None, ge=0, le=100_000)
+    """The device's snooze time. Left out, as an older app leaves it, or outside 5 to 1440, it
+    is an hour."""
 
 
 class PressUndo(BaseModel):
@@ -51,6 +54,13 @@ class PressUndo(BaseModel):
     step: str | None = Field(default=None, max_length=64)
     """The step the press named. Left out, what is undone is an **Ask later**, which wrote
     nothing on the board."""
+
+
+class Restore(BaseModel):
+    """What a phone that lost notifications still has."""
+
+    kept: list[str] = Field(max_length=2000)
+    """The tags of the Tasks in progress it shows, or has snoozed."""
 
 
 class Registered(BaseModel):
@@ -75,6 +85,7 @@ class PushRouter(APIRouter):
         self.post("/push/actions")(self._act)
         self.post("/push/reminders")(self._remind)
         self.post("/push/undo")(self._undo)
+        self.post("/push/restore", status_code=204)(self._restore)
 
     async def _state(self) -> PushState:
         """Whether this server can push, and from which Firebase project."""
@@ -89,6 +100,11 @@ class PushRouter(APIRouter):
         """Drops the asking device's registration; it is sent nothing more."""
         await self._notifier.unregister(self._client.get())
 
+    async def _restore(self, body: Restore) -> None:
+        """The asking phone is missing notifications, to a restart, an update, a force stop or a
+        snooze that ended: every Task still in progress that it does not list is sent again."""
+        await self._notifier.restore(self._client.get(), body.kept)
+
     async def _act(self, body: ActRequest) -> ActOutcome:
         """Presses a notification's button: one checked write, one step of the asking device's
         undo history. Every outcome, a refusal included, is a ``200`` naming itself."""
@@ -96,9 +112,9 @@ class PushRouter(APIRouter):
         return await writer.act_push(body)
 
     async def _remind(self, body: Reminder) -> ActOutcome:
-        """**Ask later**: asks the asking device about a Commitment again in an hour. Nothing on
-        the board is written."""
-        return await self._notifier.remind(self._client.get(), body.key)
+        """**Ask later**: asks the asking device about a Commitment again after its snooze time.
+        Nothing on the board is written."""
+        return await self._notifier.remind(self._client.get(), body.key, body.minutes)
 
     async def _undo(self, body: PressUndo) -> UndoOutcome:
         """**Undo** on a notification's result: takes back exactly that press, or says it has

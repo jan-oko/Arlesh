@@ -11,14 +11,14 @@ use crate::{
     },
 };
 
-use super::super::model::{Channel, Content, PushEvent, SentEntry};
+use super::{
+    super::model::{Channel, Content, PushEvent, SentEntry},
+    snooze,
+};
 
 /// The hour a window that ends in the night waits for: one ending from midnight up to it asks
 /// then.
 const MORNING_HOUR: u32 = 6;
-
-/// How long **Ask later** puts a Commitment off.
-const ASK_LATER_MINUTES: i64 = 60;
 
 /// How a record of the fact reads while it waits to be asked about again.
 const LATER: &str = "later:";
@@ -86,9 +86,9 @@ fn event(commitment: &Commitment) -> PushEvent {
     }
 }
 
-/// When a press of **Ask later** at `now` asks again.
-pub fn asks_again(now: NaiveDateTime) -> NaiveDateTime {
-    now + TimeDelta::minutes(ASK_LATER_MINUTES)
+/// When a press of **Ask later** at `now` asks again, on a device whose snooze time is `minutes`.
+pub fn asks_again(now: NaiveDateTime, minutes: Option<i64>) -> NaiveDateTime {
+    now + TimeDelta::minutes(snooze::minutes(minutes))
 }
 
 /// The record of a fact put off until `at`.
