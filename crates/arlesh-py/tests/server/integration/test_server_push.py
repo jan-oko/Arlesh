@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from typing import Any
@@ -73,19 +75,31 @@ def server(start: Start, tokens: DatabaseTokenStore, sender: FakeSender) -> Iter
         yield client
 
 
+_HOLD_THE_ROOT = """
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as connection:
+    connection.execute(
+        "INSERT OR IGNORE INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)",
+        (sys.argv[2],),
+    )
+    connection.execute(
+        "INSERT OR IGNORE INTO agents (name, account, session_uuid, token_sha256, claim_kind, "
+        "claim_id, claimed_at, created_at) VALUES ('agent', 'work', 's', 'digest', "
+        "'domain', ?, '2026-11-04T09:00:00', '2026-11-04T09:00:00')",
+        (sys.argv[2],),
+    )
+"""
+
+
 def set_capacity(client: TestClient, database: Any, at_capacity: bool) -> None:
     """Puts an agent holding the root Aspect at capacity, or back in room: the account's lock."""
-    with sqlite3.connect(database) as connection:
-        connection.execute(
-            "INSERT OR IGNORE INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)",
-            (ROOT_ASPECT,),
-        )
-        connection.execute(
-            "INSERT OR IGNORE INTO agents (name, account, session_uuid, token_sha256, claim_kind, "
-            "claim_id, claimed_at, created_at) VALUES ('agent', 'work', 's', 'digest', "
-            "'domain', ?, '2026-11-04T09:00:00', '2026-11-04T09:00:00')",
-            (ROOT_ASPECT,),
-        )
+    # In a process of its own. The sqlite3 module and the core link two SQLite libraries, and a
+    # process's locks are its own: closing one's connection can take the WAL from under the other,
+    # which then answers "disk I/O error".
+    subprocess.run(
+        [sys.executable, "-c", _HOLD_THE_ROOT, str(database), str(ROOT_ASPECT)], check=True
+    )
     locked = client.put("/agent-accounts/lock", json={"label": "work", "locked": at_capacity})
     assert locked.status_code == 204, locked.text
 
@@ -523,13 +537,10 @@ def test_a_press_is_the_users_own_write_and_notifies_nobody(
 ) -> None:
     set_capacity(server, server_db, True)
     register(server, phone)
-    # Pressed as the suite's own client, whose writer is already open: a second one opened now
-    # would map the WAL index beside the sqlite3 module that set the agent up.
-    own: dict[str, str] = {}
-    basis = press(server, own, key="capacity", action="unlock", basis="stale")["offer"]["basis"]
+    basis = press(server, phone, key="capacity", action="unlock", basis="stale")["offer"]["basis"]
     seen = revision(server)
 
-    outcome = press(server, own, key="capacity", action="unlock", basis=basis)
+    outcome = press(server, phone, key="capacity", action="unlock", basis=basis)
 
     assert outcome["outcome"] == "done"
     assert look_since(server, seen) == 0
