@@ -1,4 +1,4 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "@/styles/tokens.css";
@@ -17,6 +17,15 @@ export default function ReplyWindow() {
   const theme = useThemeStore((s) => s.theme);
   const fieldId = useId();
   const { view, text, type, send, cancel, canSend, failure, closedToSending } = useReplyWindow();
+
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const shown = view !== null;
+
+  // Once, as the field appears: a kept text is carried on from its end.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (shown && field !== null) field.setSelectionRange(field.value.length, field.value.length);
+  }, [shown]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -52,6 +61,7 @@ export default function ReplyWindow() {
             {/* The window exists to be typed in. */}
             <textarea
               autoFocus
+              ref={fieldRef}
               id={fieldId}
               className={`${answer.field} ${styles.field}`}
               dir="auto"

@@ -85,6 +85,16 @@ describe("ReplyWindow", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
+  it("puts the caret after a kept text", async () => {
+    view = { ...question, draft: "half" };
+    render(<ReplyWindow />);
+    const input = await field();
+
+    expect(input).toHaveFocus();
+    expect(input).toHaveProperty("selectionStart", 4);
+    expect(input).toHaveProperty("selectionEnd", 4);
+  });
+
   it("says so and sends no more once the wait is answered elsewhere, keeping what was typed", async () => {
     view = { ...question, draft: "half" };
     render(<ReplyWindow />);

@@ -116,3 +116,13 @@ fn an_open_question_shows_the_boards_words_in_full_and_can_be_sent() {
     assert_eq!(view.details, "The long note");
     assert!(!view.requests_changes);
 }
+
+#[test]
+fn each_reply_window_open_at_once_has_a_title_of_its_own() {
+    let first = title_for("Arlesh", &[]);
+    let second = title_for("Arlesh", std::slice::from_ref(&first));
+
+    assert_eq!(first, "Reply \u{2014} Arlesh");
+    assert_eq!(second, "Reply \u{2014} Arlesh (2)");
+    assert_eq!(title_for("Arlesh", &[second]), first);
+}

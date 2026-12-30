@@ -12,11 +12,15 @@ use serde::Deserialize;
 #[cfg(test)]
 mod tests;
 
-/// How often, and how long apart, a window just shown is looked for before giving up: showing a
-/// hidden window maps it a moment later.
+/// How many looks at the window, and how long apart, before giving up: two seconds. A window just
+/// shown is mapped a moment later, and a notification center that holds the keyboard closes a moment
+/// after its button is pressed, handing focus back to whichever window had it before.
 pub const ATTEMPTS: u32 = 20;
 /// The wait between two of them.
-pub const BETWEEN: Duration = Duration::from_millis(50);
+pub const BETWEEN: Duration = Duration::from_millis(100);
+/// How many looks in a row must find the window active before it is left alone, so that a user who
+/// then moves on is not pulled back.
+pub const SETTLED: u32 = 5;
 
 /// The compositor's socket: one request, one reply.
 pub trait Socket {
@@ -31,14 +35,29 @@ struct Client {
     title: String,
 }
 
-/// One go at focusing the window of the process `pid` titled `title`.
-fn focus_once(socket: &impl Socket, pid: u32, title: &str) -> Result<(), String> {
-    let listed = socket.ask("j/clients").map_err(|error| error.to_string())?;
-    let clients: Vec<Client> = serde_json::from_str(&listed).map_err(|error| error.to_string())?;
+#[derive(Deserialize)]
+struct Active {
+    /// Missing where no window is active.
+    #[serde(default)]
+    address: String,
+}
+
+fn read<T: for<'de> Deserialize<'de>>(socket: &impl Socket, request: &str) -> Result<T, String> {
+    let reply = socket.ask(request).map_err(|error| error.to_string())?;
+    serde_json::from_str(&reply).map_err(|error| error.to_string())
+}
+
+/// One look at the window of the process `pid` titled `title`: whether it is the active one, asking
+/// for it to be where it is not.
+fn look(socket: &impl Socket, pid: u32, title: &str) -> Result<bool, String> {
+    let clients: Vec<Client> = read(socket, "j/clients")?;
     let found = clients
         .iter()
         .find(|client| client.pid == i64::from(pid) && client.title == title)
         .ok_or_else(|| "the window is not listed".to_owned())?;
+    if read::<Active>(socket, "j/activewindow")?.address == found.address {
+        return Ok(true);
+    }
     // Hyprland's dispatchers are Lua expressions, and a failure is told in the reply's text.
     let reply = socket
         .ask(&format!(
@@ -47,22 +66,41 @@ fn focus_once(socket: &impl Socket, pid: u32, title: &str) -> Result<(), String>
         ))
         .map_err(|error| error.to_string())?;
     match reply.trim() {
-        "ok" => Ok(()),
+        "ok" => Ok(false),
         said => Err(said.to_owned()),
     }
 }
 
-/// Focuses the window of the process `pid` titled `title`, waiting `pause` between the goes.
+/// Focuses the window of the process `pid` titled `title` and sees that it stays so, waiting
+/// `pause` between the looks. An error is a window that was never seen active.
 pub fn focus(socket: &impl Socket, pid: u32, title: &str, pause: impl Fn()) -> Result<(), String> {
-    let mut last = focus_once(socket, pid, title);
-    for _ in 1..ATTEMPTS {
-        if last.is_ok() {
-            break;
+    let mut in_a_row = 0;
+    let mut was_active = false;
+    let mut failure = "the window did not become active".to_owned();
+    for attempt in 0..ATTEMPTS {
+        if attempt > 0 {
+            pause();
         }
-        pause();
-        last = focus_once(socket, pid, title);
+        match look(socket, pid, title) {
+            Ok(true) => {
+                was_active = true;
+                in_a_row += 1;
+                if in_a_row == SETTLED {
+                    break;
+                }
+            }
+            Ok(false) => in_a_row = 0,
+            Err(error) => {
+                in_a_row = 0;
+                failure = error;
+            }
+        }
     }
-    last
+    if was_active {
+        Ok(())
+    } else {
+        Err(failure)
+    }
 }
 
 /// Hyprland's request socket, where this session runs one.

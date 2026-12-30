@@ -579,7 +579,10 @@ list, a Task or Commitment is selected in the active tab, the capacity lock rais
 to the workspace Arlesh's window is on, at that item; a window in the tray is shown first. Asking
 for focus is not enough on Hyprland, where `misc:focus_on_activate` is off by default, so there the
 app asks the compositor over its own socket to focus the window, found by its process and title,
-and falls back to asking for focus (D). The user's Hyprland config is not changed.
+and falls back to asking for focus (D). A new reply window asks the same way: a notification center
+closing after the press hands focus back to the window that had it. The app asks until the window
+has stayed the active one for half a second, for two seconds at most, and then leaves focus alone.
+A kept text comes back with the caret after it. The user's Hyprland config is not changed.
 
 ### The reply window
 
@@ -603,7 +606,8 @@ or the review's title and summary, scrolling when long, with **Send** and **Canc
   tray's list, is left alone by hiding to the tray, and does not keep the app running once the last
   board window closes.
 - It has a fixed size, 520 by 420 (D), which is what makes a tiling desktop float it, and is titled
-  *Reply — Arlesh*.
+  *Reply — Arlesh*, a second one open at once *Reply — Arlesh (2)*, since the compositor finds a
+  window by its title.
 
 ### A press on the desktop
 

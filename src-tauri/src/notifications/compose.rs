@@ -16,6 +16,18 @@ use serde::Serialize;
 use super::look::{self, Button, Card, Setting};
 use crate::push_action::Answer;
 
+/// The title of a new reply window of an app titled `base`, one none of the `taken` ones has.
+pub fn title_for(base: &str, taken: &[String]) -> String {
+    let first = format!("Reply \u{2014} {base}");
+    let mut title = first.clone();
+    let mut number = 1;
+    while taken.contains(&title) {
+        number += 1;
+        title = format!("{first} ({number})");
+    }
+    title
+}
+
 #[cfg(test)]
 mod tests;
 

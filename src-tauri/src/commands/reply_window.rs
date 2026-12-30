@@ -61,7 +61,14 @@ pub(crate) fn open<R: Runtime>(app: &tauri::AppHandle<R>, event: PushEvent, acti
 }
 
 fn build<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) -> tauri::Result<()> {
-    let title = format!("Reply \u{2014} {}", super::windows::base_title(app));
+    // The compositor finds a window by its title, so no two reply windows share one.
+    let taken: Vec<String> = app
+        .webview_windows()
+        .iter()
+        .filter(|(other, _)| !crate::windows::is_board_label(other))
+        .filter_map(|(_, window)| window.title().ok())
+        .collect();
+    let title = compose::title_for(&super::windows::base_title(app), &taken);
     let url = WebviewUrl::App("index.html".into());
     let window = WebviewWindowBuilder::new(app, label, url)
         .title(title)
@@ -72,6 +79,9 @@ fn build<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) -> tauri::Result<()
         .maximizable(false)
         .focused(true)
         .build()?;
+    // A new window gets the keyboard by itself, except where something else is about to give it
+    // back: a notification center closing after the press.
+    bring_forward(&window);
     let (app, label) = (app.clone(), label.to_owned());
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
