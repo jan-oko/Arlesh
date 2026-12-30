@@ -273,7 +273,7 @@ Versions that differ:
   notification says so.
 - An action id the app does not know is not drawn.
 
-### Withdrawal (not built)
+### Withdrawal (not built, except for Tasks in progress)
 
 Handling something on the laptop does not clear the phone's notification, and the buttons do not need
 it to: a press on a stale one answers `already`, `gone` or `changed`. Withdrawing it (a second,
@@ -324,9 +324,55 @@ approved the notification and ruled on when it comes (2026-12-30); that the phon
 Whether the desktop shows Commitments too. The ruling of 2026-11-13 was "same as the phone"; the
 default built is the phone only (D).
 
+## Tasks in progress
+
+Task `6d62`. The user asked for this on 2026-12-30 and ruled on the points marked so; the rest is
+(D). Phone only: the laptop shows nothing.
+
+A Task being worked on has **one notification, for as long as it is**. It is a state being
+mirrored, not news.
+
+- **Which** (`push::rules::progress`). An ordinary Task In Progress, a Habit occurrence included,
+  and an Agentic Task in **Doing**, each Live. Not one that reads In Progress only from its
+  sub-items (Compound, or a parent raised by them) (D): it was not set, and nothing could be
+  pressed on it.
+- **Buttons** (the user's ruling). An ordinary Task: **Done** and **Pause**, which sets Started. An
+  Agentic Task: **Done** only; nothing here hands it back to an agent. A button the app would
+  refuse is not drawn. Neither needs the unlock. A press is the same checked write as any other
+  ([A press](#a-press)), one step of the phone's undo history.
+- **Several** are one notification each, grouped by Android (the user's ruling).
+- **Silent.** Channel `task_progress`, "Tasks in progress", importance **low**: no sound, no
+  vibration, no heads-up. It is ongoing. Android 14 and later let an ongoing notification be swiped
+  away while the phone is unlocked.
+- **Text** "In progress: *title*". A tap opens the Task. A rename does not reach a notification
+  already shown (D).
+- **Whoever started it.** It is sent after the user's own changes too, this phone's included
+  ([Own actions](#own-actions) does not apply): a Task started on the laptop, or with **Start** on
+  a notification, gets one.
+- **Swiped away** while still in progress, it stays away until the Task is next set to In Progress
+  (the user's ruling). The server records that the phone has it (`progress:<task>` in
+  `push_sent`), so an edit, a reconnect or a restart sends nothing again.
+- **Withdrawn** when the Task leaves In Progress or Doing by any means (Done, Started, To Do, an
+  agent's write, undo, archiving, deletion): the server sends a silent message and forgets the
+  record once FCM has taken it. A failed send is tried at the next look. The phone leaves a
+  notification that is showing the result of a press to go by itself, so **Pause** reads "Paused"
+  for five seconds and then goes, with no Resume (the user's ruling).
+- **Delivery.** These messages are sent with **normal** priority: nothing about them is urgent, and
+  FCM lowers the priority of an app whose high-priority messages show nothing. A dozing phone takes
+  them when it wakes. The phone ignores a notification sent before the last withdrawal it saw, since
+  FCM does not promise order.
+- **On first support** the Tasks already in progress are shown (D), unlike the other events: they
+  are what is going on now.
+- **Gate.** Sent only to a phone that supports `task_progress`.
+
+Lost cases: a restart of the phone, an app update or a force stop takes every notification down, and
+these are not put back until the Task is next set to In Progress. A withdrawal FCM drops leaves a
+notification whose buttons answer `already`, `gone` or `changed`.
+
 ## On the desktop
 
-The desktop app shows a native notification for the same events, except `commitment_due`, while it is running, tray
+The desktop app shows a native notification for the same events, except `commitment_due` and
+[tasks in progress](#tasks-in-progress), while it is running, tray
 included, in both modes. There is no FCM: the app is the device. Task `2df`; the user's ruling
 (2026-11-13) is "same as the phone": whatever the phone's rules notify for, the desktop does too,
 with the same defaults, generated Tasks included. Commitments and [buttons](#buttons) are the phone's

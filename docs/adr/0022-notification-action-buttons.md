@@ -1,6 +1,6 @@
 # ADR 0022: a notification's button is one checked write, sent by the app's own Rust
 
-Status: proposed, 2026-12-30 (Task `6d62`). Behaviour:
+Status: accepted, 2026-12-30 (Task `6d62`). Behaviour:
 [Notifications § Buttons](../spec/notifications.md#buttons) and
 [§ Commitments](../spec/notifications.md#commitments). Builds on
 [ADR 0014](0014-phone-push-notifications.md).
@@ -102,7 +102,19 @@ Commitment is judged meanwhile the fact stops holding, the row is forgotten and 
 is not a board write, so it goes through the push store under the notifier's lock, and undo does
 not see it.
 
-### 6. No migration
+### 6. A Task in progress is a fact that is withdrawn
+
+`progress:<task>` is compared and recorded like the other facts, so "swiped away" needs nothing from
+the phone: the row says it was sent, and it is sent again only after the fact has stopped holding and
+holds again. Three things differ. It is sent whatever the look's origin, the user's own included.
+When it stops holding the look answers a **withdrawal** instead of forgetting the row, and the row
+goes when FCM has accepted it. Its messages are normal priority. No foreground service: the
+notification is only marked ongoing, so it takes no permission and no running process.
+
+A service kept running to mirror the board was rejected: it needs a foreground service, its
+permission and a connection of its own, for what one data message already does.
+
+### 7. No migration
 
 `push_sent` already holds a key and a free text value per device.
 
@@ -134,5 +146,5 @@ not see it.
   reaches only a plain-`http` server today, buttons or not. The entry catches the panic and answers
   a failure; giving the verifier what it needs is a change to the app as a whole, not to this.
 - A question's or review's text now passes through Google's servers, as Task titles already do.
-- A notification handled elsewhere is not withdrawn (designed as a separable step, not built). The
-  buttons do not depend on it.
+- A notification handled elsewhere is not withdrawn (designed as a separable step, not built), a
+  Task in progress excepted. The buttons do not depend on it.
