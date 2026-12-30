@@ -270,7 +270,9 @@ impl BoardView {
 
     /// The verdict of the Commitment keyed `key` (`commitment-3`), when the board holds it.
     pub fn verdict(&self, key: &str) -> Option<Verdict> {
-        self.commitments.get(key).map(|commitment| commitment.verdict)
+        self.commitments
+            .get(key)
+            .map(|commitment| commitment.verdict)
     }
 
     /// Holds the open questions under `key`'s node as its facts now say them.

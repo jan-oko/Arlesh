@@ -14,7 +14,12 @@ vi.mock("@/utils/open-review-list", () => ({
 }));
 
 let clicked: ((question: { task: string; wait: string | null }) => void) | null = null;
+let openedItem: ((task: string) => void) | null = null;
 vi.mock("@/api/notifications", () => ({
+  onOpenItem: (handler: (task: string) => void) => {
+    openedItem = handler;
+    return Promise.resolve(() => { openedItem = null; });
+  },
   onOpenReview: (handler: (question: { task: string; wait: string | null }) => void) => {
     clicked = handler;
     return Promise.resolve(() => { clicked = null; });
@@ -79,5 +84,14 @@ describe("useOpenNotifiedTask on the desktop", () => {
     act(() => { clicked?.({ task: "task-5", wait: "w-2" }); });
 
     expect(openReviewList).toHaveBeenCalledWith({ task: "task-5", wait: "w-2" }, "tab");
+  });
+
+  it("selects the Task or Commitment of any other notification the shell opens", async () => {
+    renderHook(() => useOpenNotifiedTask());
+    await act(async () => { await Promise.resolve(); });
+
+    act(() => { openedItem?.("commitment-3"); });
+
+    expect(selectNode).toHaveBeenCalledWith("commitment-3");
   });
 });

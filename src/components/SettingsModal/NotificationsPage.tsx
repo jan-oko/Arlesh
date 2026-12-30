@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 import Switch from "@/components/Switch/Switch";
 import ResultStaysSetting from "@/components/SettingsModal/ResultStaysSetting";
+import { useDesktopResultStays } from "@/hooks/use-desktop-result-stays";
 import { useNotificationSwitches } from "@/hooks/use-notification-switches";
+import { usePhoneResultStays } from "@/hooks/use-phone-result-stays";
 import { usePushSettings } from "@/hooks/use-push-settings";
 import { useClientModeStore } from "@/stores/use-client-mode-store";
 import { isAndroid } from "@/utils/platform";
@@ -29,6 +31,7 @@ export default function NotificationsPage() {
 function DesktopNotifications() {
   const { t } = useTranslation("server");
   const { switches, error, toggle } = useNotificationSwitches();
+  const stays = useDesktopResultStays();
 
   return (
     <div className={styles.page}>
@@ -46,6 +49,8 @@ function DesktopNotifications() {
           />
         ))
       )}
+      {stays.error !== null && <p role="alert" className={styles.note}>{stays.error}</p>}
+      <ResultStaysSetting seconds={stays.seconds} onChange={stays.change} />
       <p className={styles.note}>{t("notifications.desktopClick")}</p>
     </div>
   );
@@ -54,6 +59,7 @@ function DesktopNotifications() {
 function PhoneNotifications() {
   const { t } = useTranslation("server");
   const { status, error, requestPermission, openSystemSettings } = usePushSettings();
+  const stays = usePhoneResultStays();
 
   return (
     <div className={styles.page}>
@@ -80,7 +86,7 @@ function PhoneNotifications() {
       )}
       {(status === "ready" || status === "blocked") && (
         <>
-          <ResultStaysSetting />
+          <ResultStaysSetting seconds={stays.seconds} onChange={stays.change} />
           <button className={styles.button} type="button" onClick={openSystemSettings}>
             {t("notifications.openSettings")}
           </button>

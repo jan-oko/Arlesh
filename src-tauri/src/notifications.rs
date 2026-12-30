@@ -7,9 +7,12 @@
 //! several windows produce one notification: the windows never see the events as a trigger, the
 //! shell does, once.
 //!
-//! The switches are this device's own, in `notifications.json` beside the mode setting: the server
-//! stores none for the phone either (Android keeps them), and a switch for the desktop must not
-//! follow the board to another machine.
+//! The switches, how long a result stays and the reminders **Ask later** owes are this device's own,
+//! in `notifications.json` beside the mode setting: the server stores none for the phone either
+//! (Android keeps them), and a switch for the desktop must not follow the board to another machine.
+//!
+//! On Linux the notifications carry the phone's buttons: [`desk`] holds what is on screen, [`look`]
+//! what each reads, [`bus`] speaks to the notification service and [`press`] writes.
 
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -21,19 +24,30 @@ use std::{
 };
 
 use arlesh_core::push::{
-    model::{Channel, PushEvent},
+    model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome},
     rules::desktop::{Change, DesktopNotifier, Intake, Switches},
 };
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::backend::revision::{BoardChange, CurrentBoard};
 
+#[cfg(target_os = "linux")]
+pub mod bus;
+pub mod desk;
+pub mod look;
+pub mod press;
 #[cfg(test)]
 mod tests;
 
 /// The file in the app's data directory that holds the switches.
 pub const SETTINGS_FILE: &str = "notifications.json";
+
+/// How many seconds a result stays unless the device says otherwise.
+pub const DEFAULT_RESULT_SECONDS: u32 = 3;
+/// What the device may say instead.
+const RESULT_SECONDS: std::ops::RangeInclusive<u32> = 1..=30;
 
 /// What the user sees: a notification's title and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +62,8 @@ pub struct Notice {
     pub task: Option<String>,
     /// The open wait an agent's question is about (the id after `question:` in the fact's key).
     pub wait: Option<String>,
+    /// The fact it tells of, which its buttons are read off the board for.
+    pub event: PushEvent,
 }
 
 /// What a click on a notice shows: the Review list at a Task, focusing one wait's box.
@@ -91,8 +107,8 @@ pub fn notice_for(event: &PushEvent) -> Notice {
         Channel::TaskGenerated => format!("New task: {title}"),
         Channel::CapacityLocked => "Agent capacity lock set".to_owned(),
         Channel::CapacityCleared => "Agent capacity lock cleared".to_owned(),
-        // The phone's only: the desktop's facts never hold one.
         Channel::CommitmentDue => format!("Kept or broken? {title}"),
+        // The phone's only: the desktop's facts never hold one.
         Channel::TaskProgress => format!("In progress: {title}"),
     };
     Notice {
@@ -101,6 +117,7 @@ pub fn notice_for(event: &PushEvent) -> Notice {
         text,
         task: event.task.clone(),
         wait: wait_of(event),
+        event: event.clone(),
     }
 }
 
@@ -159,19 +176,24 @@ pub struct Switch {
     pub enabled: bool,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 struct SettingsFile {
     #[serde(default)]
     off: Vec<Channel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    result_seconds: Option<u32>,
+    /// The Commitments **Ask later** put off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reminders: Vec<SentEntry>,
 }
 
-/// The switches, kept in `notifications.json`.
-struct SwitchStore {
+/// What this device keeps, in `notifications.json`.
+struct SettingsStore {
     path: PathBuf,
-    switches: Mutex<Switches>,
+    held: Mutex<SettingsFile>,
 }
 
-impl SwitchStore {
+impl SettingsStore {
     fn open(app_dir: &Path) -> Self {
         let path = app_dir.join(SETTINGS_FILE);
         let file: SettingsFile = std::fs::read_to_string(&path)
@@ -179,37 +201,33 @@ impl SwitchStore {
             .and_then(|text| {
                 serde_json::from_str(&text)
                     .map_err(|error| {
-                        tracing::warn!(error = %error, "could not read the notification switches");
+                        tracing::warn!(error = %error, "could not read the notification settings");
                     })
                     .ok()
             })
             .unwrap_or_default();
         Self {
             path,
-            switches: Mutex::new(Switches::with_off(file.off)),
+            held: Mutex::new(file),
         }
     }
 
-    fn current(&self) -> Switches {
-        lock(&self.switches).clone()
+    fn current(&self) -> SettingsFile {
+        lock(&self.held).clone()
     }
 
-    fn set(&self, channel: Channel, enabled: bool) -> std::io::Result<()> {
-        let mut switches = lock(&self.switches);
-        let off: Vec<Channel> = Channel::ON_DESKTOP
-            .into_iter()
-            .filter(|each| {
-                if *each == channel {
-                    !enabled
-                } else {
-                    !switches.is_on(*each)
-                }
-            })
-            .collect();
-        let text = serde_json::to_string_pretty(&SettingsFile { off: off.clone() })
-            .map_err(std::io::Error::other)?;
+    fn switches(&self) -> Switches {
+        Switches::with_off(lock(&self.held).off.clone())
+    }
+
+    /// Changes what is held and writes it; nothing is kept when the write fails.
+    fn change(&self, change: impl FnOnce(&mut SettingsFile)) -> std::io::Result<()> {
+        let mut held = lock(&self.held);
+        let mut next = held.clone();
+        change(&mut next);
+        let text = serde_json::to_string_pretty(&next).map_err(std::io::Error::other)?;
         std::fs::write(&self.path, text)?;
-        *switches = Switches::with_off(off);
+        *held = next;
         Ok(())
     }
 }
@@ -232,7 +250,7 @@ pub enum Followed {
 /// The one notification service of the process. See the module's documentation.
 pub struct Notifications {
     notifier: Mutex<DesktopNotifier>,
-    store: SwitchStore,
+    store: SettingsStore,
     deliver: Arc<dyn Deliver>,
     loading: AtomicBool,
 }
@@ -241,12 +259,19 @@ fn raw_json(raw: &serde_json::value::RawValue) -> Option<Value> {
     serde_json::from_str(raw.get()).ok()
 }
 
+/// The device's clock, as the board tells its time.
+fn now() -> NaiveDateTime {
+    chrono::Local::now().naive_local()
+}
+
 impl Notifications {
-    /// A service showing through `deliver`, with the switches saved in `app_dir`.
+    /// A service showing through `deliver`, with the settings saved in `app_dir`.
     pub fn new(app_dir: &Path, deliver: Arc<dyn Deliver>) -> Self {
+        let store = SettingsStore::open(app_dir);
+        let notifier = DesktopNotifier::with_put_offs(store.current().reminders);
         Self {
-            notifier: Mutex::new(DesktopNotifier::new()),
-            store: SwitchStore::open(app_dir),
+            notifier: Mutex::new(notifier),
+            store,
             deliver,
             loading: AtomicBool::new(false),
         }
@@ -261,8 +286,9 @@ impl Notifications {
             changes: changes.as_ref(),
             reload: change.reload || (change.changes.is_some() && changes.is_none()),
             origin: change.origin,
+            now: now(),
         };
-        let intake = lock(&self.notifier).follow(&event, &self.store.current());
+        let intake = self.with_notifier(|notifier, switches| notifier.follow(&event, switches));
         match intake {
             Intake::Show(events) => {
                 self.show(&events);
@@ -279,13 +305,32 @@ impl Notifications {
             return;
         };
         let seq = board.seq.unwrap_or(0);
-        let shown = lock(&self.notifier).load(&json, &stamp.epoch, seq, &self.store.current());
+        let shown = self.with_notifier(|notifier, switches| {
+            notifier.load(&json, &stamp.epoch, seq, switches, now())
+        });
         match shown {
             Ok(events) => self.show(&events),
             Err(error) => {
                 tracing::warn!(error = %error, "the board could not be read for notifications")
             }
         }
+    }
+
+    /// Looks again with nothing written: what time alone brings, a Commitment's window ending or a
+    /// reminder coming due.
+    pub fn tick(&self) {
+        let events = self.with_notifier(|notifier, switches| notifier.tick(switches, now()));
+        self.show(&events);
+    }
+
+    /// **Ask later** on the Commitment `key` names: when it is asked about again.
+    pub fn put_off(&self, key: &str) -> Result<NaiveDateTime, Gone> {
+        self.with_notifier(|notifier, _| notifier.put_off(key, now()))
+    }
+
+    /// **Undo** of **Ask later**.
+    pub fn cancel_put_off(&self, key: &str) -> UndoOutcome {
+        self.with_notifier(|notifier, _| notifier.cancel_put_off(key))
     }
 
     /// Claims the right to load the board for this service: `false` while another load runs.
@@ -300,7 +345,7 @@ impl Notifications {
 
     /// Every event with whether the user has it switched on.
     pub fn switches(&self) -> Vec<Switch> {
-        let switches = self.store.current();
+        let switches = self.store.switches();
         Channel::ON_DESKTOP
             .into_iter()
             .map(|channel| Switch {
@@ -312,7 +357,42 @@ impl Notifications {
 
     /// Switches one event on or off, and keeps the choice.
     pub fn set_enabled(&self, channel: Channel, enabled: bool) -> std::io::Result<()> {
-        self.store.set(channel, enabled)
+        self.store.change(|file| {
+            file.off.retain(|each| *each != channel);
+            if !enabled {
+                file.off.push(channel);
+            }
+        })
+    }
+
+    /// How many seconds a result of a button stays, and its **Undo** with it.
+    pub fn result_seconds(&self) -> u32 {
+        let stored = self.store.current().result_seconds;
+        stored
+            .unwrap_or(DEFAULT_RESULT_SECONDS)
+            .clamp(*RESULT_SECONDS.start(), *RESULT_SECONDS.end())
+    }
+
+    /// Keeps how long a result stays, within what it may be.
+    pub fn set_result_seconds(&self, seconds: u32) -> std::io::Result<()> {
+        let seconds = seconds.clamp(*RESULT_SECONDS.start(), *RESULT_SECONDS.end());
+        self.store
+            .change(|file| file.result_seconds = Some(seconds))
+    }
+
+    /// Runs `work` on the notifier with the switches, and keeps the reminders it then owes.
+    fn with_notifier<T>(&self, work: impl FnOnce(&mut DesktopNotifier, &Switches) -> T) -> T {
+        let switches = self.store.switches();
+        let mut notifier = lock(&self.notifier);
+        let done = work(&mut notifier, &switches);
+        let reminders = notifier.put_offs();
+        if reminders != self.store.current().reminders {
+            let kept = self.store.change(|file| file.reminders = reminders);
+            if let Err(error) = kept {
+                tracing::warn!(error = %error, "could not keep the reminders");
+            }
+        }
+        done
     }
 
     fn show(&self, events: &[PushEvent]) {

@@ -102,6 +102,8 @@ pub fn run() {
             commands::push::unregister_push,
             commands::notifications::notification_switches,
             commands::notifications::set_notification_enabled,
+            commands::notifications::notification_result_seconds,
+            commands::notifications::set_notification_result_seconds,
             commands::undo::open_gesture,
             commands::undo::close_gesture,
             commands::undo::abort_gesture,
@@ -256,6 +258,7 @@ pub fn run() {
             // A normal quit keeps the board the server last confirmed for the next start.
             if let tauri::RunEvent::Exit = event {
                 commands::client_mode::save_board_on_quit(app);
+                commands::notifications::quit(app);
             }
         });
 }
@@ -334,7 +337,10 @@ fn setup_standalone(
     // Undo and Redo Stacks are one pair for the whole app, in memory inside it.
     // Constructing them here is the whole of "session-scoped" — a restart is an empty
     // history, and nothing has to clear them.
-    app.manage(backend::AppBackend::new(sqlite_backend));
+    // Held twice: a notification's button is written by the backend itself, not through the port.
+    let sqlite_backend = std::sync::Arc::new(sqlite_backend);
+    app.manage(std::sync::Arc::clone(&sqlite_backend));
+    app.manage(backend::AppBackend::shared(sqlite_backend));
     Ok(())
 }
 

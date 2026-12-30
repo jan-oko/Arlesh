@@ -348,7 +348,9 @@ fn ask_later_asks_again_an_hour_on_unless_it_is_undone() {
 
     let again_at = notifier.put_off(&key, at("2026-12-30T12:00:00")).unwrap();
     assert_eq!(again_at, at("2026-12-30T13:00:00"));
-    assert!(notifier.tick(&switches, at("2026-12-30T12:59:00")).is_empty());
+    assert!(notifier
+        .tick(&switches, at("2026-12-30T12:59:00"))
+        .is_empty());
     assert_eq!(
         keys(notifier.tick(&switches, at("2026-12-30T13:00:00"))),
         [asked_about()]
@@ -358,7 +360,9 @@ fn ask_later_asks_again_an_hour_on_unless_it_is_undone() {
     notifier.put_off(&key, at("2026-12-30T13:00:00")).unwrap();
     assert_eq!(notifier.cancel_put_off(&key), UndoOutcome::Undone);
     assert_eq!(notifier.cancel_put_off(&key), UndoOutcome::Already);
-    assert!(notifier.tick(&switches, at("2026-12-30T15:00:00")).is_empty());
+    assert!(notifier
+        .tick(&switches, at("2026-12-30T15:00:00"))
+        .is_empty());
 }
 
 #[test]

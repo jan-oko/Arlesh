@@ -15,6 +15,15 @@ vi.mock("@/hooks/use-notification-switches", () => ({
   useNotificationSwitches: () => ({ switches: [], error: null, toggle: vi.fn() }),
 }));
 
+const desktopStays: { seconds: number | null; error: string | null; change: (next: number) => void } = {
+  seconds: null,
+  error: null,
+  change: vi.fn(),
+};
+vi.mock("@/hooks/use-desktop-result-stays", () => ({
+  useDesktopResultStays: () => desktopStays,
+}));
+
 let stored = 3;
 const bridge = {
   available: () => true,
@@ -32,6 +41,7 @@ const field = () => screen.findByRole("spinbutton", { name: /stays on screen/ })
 beforeEach(() => {
   vi.clearAllMocks();
   stored = 3;
+  desktopStays.seconds = null;
   vi.mocked(isAndroid).mockReturnValue(true);
   Reflect.set(window, "ArleshPush", bridge);
   useClientModeStore.setState({
@@ -63,7 +73,21 @@ describe("how long a notification's result stays", () => {
     expect(bridge.setResultSeconds).toHaveBeenLastCalledWith(30);
   });
 
-  it("is not offered on the desktop", () => {
+  it("shows and stores this desktop's own number", async () => {
+    vi.mocked(isAndroid).mockReturnValue(false);
+    desktopStays.seconds = 7;
+
+    render(<NotificationsPage />);
+    const input = await field();
+    expect(input).toHaveValue(7);
+    await userEvent.clear(input);
+    await userEvent.type(input, "12{Enter}");
+
+    expect(desktopStays.change).toHaveBeenLastCalledWith(12);
+    expect(bridge.setResultSeconds).not.toHaveBeenCalled();
+  });
+
+  it("is not offered on a desktop whose notifications have no buttons", () => {
     vi.mocked(isAndroid).mockReturnValue(false);
 
     render(<NotificationsPage />);

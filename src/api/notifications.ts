@@ -7,6 +7,7 @@ export type NotificationChannel =
   | "agent_question"
   | "task_overdue"
   | "task_generated"
+  | "commitment_due"
   | "capacity_locked"
   | "capacity_cleared";
 
@@ -20,6 +21,7 @@ const CHANNELS: readonly string[] = [
   "agent_question",
   "task_overdue",
   "task_generated",
+  "commitment_due",
   "capacity_locked",
   "capacity_cleared",
 ];
@@ -59,5 +61,31 @@ export async function onOpenReview(onOpen: (question: { task: string; wait: stri
     const task: unknown = Reflect.get(payload, "task");
     const wait: unknown = Reflect.get(payload, "wait");
     if (typeof task === "string") onOpen({ task, wait: typeof wait === "string" && wait !== "" ? wait : null });
+  }).catch(() => unsubscribed);
+}
+
+/**
+ * How many seconds a result of a notification's button stays on this device; `null` where
+ * notifications have no buttons (anywhere but Linux).
+ */
+export async function notificationResultSeconds(): Promise<number | null> {
+  const seconds = await invokeOutsideGesture<unknown>("notification_result_seconds");
+  return typeof seconds === "number" ? seconds : null;
+}
+
+export async function setNotificationResultSeconds(seconds: number): Promise<void> {
+  await invokeOutsideGesture<null>("set_notification_result_seconds", { seconds });
+}
+
+/** The event the shell raises when the user opens a notification of a Task or a Commitment. */
+const OPEN_ITEM = "arlesh-open-item";
+
+/** Calls `onOpen` with the board key of what an opened desktop notification is about. */
+export async function onOpenItem(onOpen: (task: string) => void): Promise<UnlistenFn> {
+  return listenHere<unknown>(OPEN_ITEM, (event) => {
+    const payload = event.payload;
+    if (typeof payload !== "object" || payload === null) return;
+    const task: unknown = Reflect.get(payload, "task");
+    if (typeof task === "string" && task !== "") onOpen(task);
   }).catch(() => unsubscribed);
 }

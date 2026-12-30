@@ -588,7 +588,9 @@ async fn unlock_clears_the_hand_locks_that_hold_and_only_those() {
     };
     // A desktop offers Unlock by the agents listing, and must name the same state.
     let mut db = board.session().await;
-    let listing = crate::agents::service::overview(&mut db, noon()).await.unwrap();
+    let listing = crate::agents::service::overview(&mut db, noon())
+        .await
+        .unwrap();
     drop(db);
     let listed = Subject::Capacity(actions::hand_locks_of(&listing));
     assert_eq!(actions::basis(&listed), basis);

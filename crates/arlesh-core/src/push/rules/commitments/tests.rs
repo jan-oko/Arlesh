@@ -40,7 +40,11 @@ pub(in crate::push::rules) fn commitment(time_scope: Option<TimeScope>) -> Commi
     }
 }
 
-pub(in crate::push::rules) fn board(commitment: Commitment, archival: Archival, verdict: Verdict) -> MindmapLoad {
+pub(in crate::push::rules) fn board(
+    commitment: Commitment,
+    archival: Archival,
+    verdict: Verdict,
+) -> MindmapLoad {
     MindmapLoad {
         lifecycles: vec![ItemLifecycle {
             node_type: "commitment".into(),

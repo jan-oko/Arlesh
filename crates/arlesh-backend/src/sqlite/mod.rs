@@ -27,6 +27,7 @@ mod infos;
 mod knowledge_base;
 mod mindmap;
 mod node_gestures;
+mod push;
 mod tasks;
 mod undo;
 

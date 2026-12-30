@@ -19,6 +19,7 @@ use crate::board::ChangeOrigin;
 
 use crate::tasks::model::Verdict;
 
+use super::super::model::Observed;
 use super::{
     super::model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome},
     baseline,
@@ -26,7 +27,6 @@ use super::{
     plan, told as told_entries,
     view::{BoardView, ViewError},
 };
-use super::super::model::Observed;
 
 /// Which events this device shows: one switch per [`Channel`], all on until the user switches one
 /// off.
@@ -232,7 +232,11 @@ impl DesktopNotifier {
     fn start(&mut self, now: NaiveDateTime) {
         let (observed, _) = self.observed(now);
         self.told = Some(baseline(&observed));
-        let holding: HashSet<&str> = observed.facts.iter().map(|fact| fact.key.as_str()).collect();
+        let holding: HashSet<&str> = observed
+            .facts
+            .iter()
+            .map(|fact| fact.key.as_str())
+            .collect();
         for entry in std::mem::take(&mut self.put_off) {
             if holding.contains(entry.key.as_str()) {
                 self.record(entry);

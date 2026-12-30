@@ -52,8 +52,8 @@
   },
   "notifications": {
     "notAvailable": "Phone notifications are for the Android app connected to a server.",
-    "desktopIntro": "While Arlesh is running, in the tray too, your system shows a notification when an agent asks you a question, a task becomes overdue, a task is generated, and when the agent capacity lock is set or cleared. The switches are for this device only.",
-    "desktopClick": "Clicking a notification does not open its task: the system's notification service gives the app no click on the desktop.",
+    "desktopIntro": "While Arlesh is running, in the tray too, your system shows a notification when an agent asks you a question, a task becomes overdue, a task is generated, a commitment's window ends with no verdict, and when the agent capacity lock is set or cleared. The switches are for this device only.",
+    "desktopClick": "On Linux, notifications carry the same buttons as the phone's, and clicking one opens what it is about. Where your notification service has no text field for a reply, Reply and Request changes open the app.",
     "intro": "Your phone can be told when an agent asks you a question, a task becomes overdue, a task is generated, and when the agent capacity lock is set or cleared.",
     "loading": "Checking…",
     "unsupported": "This build cannot receive push notifications.",
@@ -68,6 +68,7 @@
       "agent_question": "Agent questions",
       "task_overdue": "Overdue tasks",
       "task_generated": "New tasks",
+      "commitment_due": "Commitments to judge",
       "capacity_locked": "Capacity lock set",
       "capacity_cleared": "Capacity lock cleared"
     }
