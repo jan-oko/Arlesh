@@ -1,13 +1,17 @@
 //! The Tasks in progress a phone mirrors, one notification each, for as long as they are. See
 //! `docs/spec/notifications.md`, *Tasks in progress*.
 
+use std::collections::{HashMap, HashSet};
+
 use crate::{
     mindmap::model::MindmapLoad,
+    nodes::id::NodeId,
     tasks::model::{AgenticStatus, Status, Task, TaskStatus},
 };
 
 use super::{
     super::model::{Channel, Content, PushEvent, WITHDRAWN},
+    actions::{self, Subject},
     subject,
 };
 
@@ -20,13 +24,23 @@ pub fn is_progress(key: &str) -> bool {
 }
 
 /// The Tasks of `load` that are being worked on and read Live: In Progress, or an Agentic one
-/// Doing. One that reads so only from its sub-items was not set, and is left out.
+/// Doing. Left out: one that reads so only from its sub-items, which was not set; one with a
+/// sub-task being worked on, which has the notification; and one with no button to press.
 pub fn in_progress(load: &MindmapLoad) -> Vec<PushEvent> {
-    load.tasks
+    let live: Vec<&Task> = load
+        .tasks
         .iter()
-        .filter(|task| worked_on(task) && !task.compound)
-        .filter(|task| !load.derived_in_progress.contains(&task.id))
+        .filter(|task| worked_on(task))
         .filter(|task| !subject::is_archived(&load.lifecycles, "task", &task.id))
+        .collect();
+    let above = above(load, &live);
+    live.into_iter()
+        .filter(|task| !task.compound && !above.contains(&task.id))
+        .filter(|task| !load.derived_in_progress.contains(&task.id))
+        .filter(|task| {
+            let subject = Subject::Progress(subject::task_state(load, task));
+            !actions::offer(&subject).actions.is_empty()
+        })
         .map(|task| PushEvent {
             key: format!("{KEY_PREFIX}{}", task.id),
             value: String::new(),
@@ -36,6 +50,22 @@ pub fn in_progress(load: &MindmapLoad) -> Vec<PushEvent> {
             content: Content::default(),
         })
         .collect()
+}
+
+/// Every Task that has one of `working` somewhere beneath it.
+fn above(load: &MindmapLoad, working: &[&Task]) -> HashSet<NodeId> {
+    let tasks: HashMap<&NodeId, &Task> = load.tasks.iter().map(|task| (&task.id, task)).collect();
+    let mut above = HashSet::new();
+    for task in working {
+        let mut current: &Task = task;
+        while current.parent_type == "task" && above.insert(current.parent_id.clone()) {
+            match tasks.get(&current.parent_id) {
+                Some(parent) => current = parent,
+                None => break,
+            }
+        }
+    }
+    above
 }
 
 fn worked_on(task: &Task) -> bool {

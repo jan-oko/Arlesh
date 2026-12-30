@@ -7,7 +7,13 @@ package com.atai.arlesh
  */
 
 /** A button this app can draw. An id it does not know is left out. */
-enum class Button(val id: String, val needsUnlock: Boolean, val needsText: Boolean = false) {
+enum class Button(
+  val id: String,
+  val needsUnlock: Boolean,
+  val needsText: Boolean = false,
+  /** What the server is asked for, where two buttons ask it for one thing. */
+  val action: String = id,
+) {
   DONE("done", false),
   START("start", false),
   PAUSE("pause", false),
@@ -17,8 +23,12 @@ enum class Button(val id: String, val needsUnlock: Boolean, val needsText: Boole
   ASK_LATER("ask_later", false),
   APPROVE("approve", true),
   REQUEST_CHANGES("request_changes", true, needsText = true),
+  // Android's text field will not send while empty, so asking with no note is its own button.
+  CHANGES_NO_NOTE("request_changes_bare", true, action = "request_changes"),
   REPLY("reply", true, needsText = true),
-  UNLOCK("unlock", true);
+  UNLOCK("unlock", true),
+  /** On a result: takes the press back. The server never offers it. */
+  UNDO("undo", false);
 
   companion object {
     fun of(id: String?): Button? = entries.firstOrNull { it.id == id }
@@ -41,6 +51,8 @@ data class Notice(
   val body: String? = null,
   /** Whether that text was cut to fit the message. */
   val cut: Boolean = false,
+  /** On a result: the step the press named, for **Undo**. None for an **Ask later**. */
+  val step: String? = null,
 ) {
   /** The notice as the message's own string fields, to travel in an intent or a work request. */
   fun fields(): Map<String, String> = buildMap {
@@ -54,6 +66,7 @@ data class Notice(
     if (merges) put("merges", "1")
     body?.let { put("body", it) }
     if (cut) put("cut", "1")
+    step?.let { put("step", it) }
   }
 
   companion object {
@@ -73,6 +86,7 @@ data class Notice(
         merges = fields["merges"] == "1",
         body = fields["body"],
         cut = fields["cut"] == "1",
+        step = fields["step"],
       )
     }
   }
@@ -91,6 +105,8 @@ data class Reply(
   val resetsAt: String? = null,
   /** When **Ask later** asks again. */
   val asksAt: String? = null,
+  /** The write's undo step, when it can be taken back. */
+  val step: String? = null,
 )
 
 /** Where a notification is in a press's life. */
@@ -110,7 +126,7 @@ sealed class State {
 /** What happened, for `PushNotifications` to word. */
 enum class Line {
   SENDING, DONE, STARTED, PAUSED, SKIPPED, KEPT, BROKEN, ASK_AGAIN_AT, APPROVED, CHANGES_REQUESTED, REPLIED, NOTHING_TYPED,
-  UNLOCKED, UNLOCKED_BUT_LIMITED, CHANGED,
+  UNLOCKED, UNLOCKED_BUT_LIMITED, CHANGED, UNDONE, NOT_UNDONE,
   GONE_NOT_THERE, GONE_ANSWERED, GONE_JUDGED_KEPT, GONE_JUDGED_BROKEN,
   REFUSED_BLOCKED, REFUSED_COMPOUND, REFUSED_OPEN_SUB_ITEMS, REFUSED_HELD_BY_AGENT,
   REFUSED_NO_SPEC, REFUSED_NO_HAND_LOCK, REFUSED_BY_WRITER, REFUSED,
@@ -135,7 +151,8 @@ data class Look(
   val passing: Boolean = false,
 ) {
   /** Whether it stands for a Task still in progress: ongoing, silent and grouped with the rest. */
-  val mirrors: Boolean get() = notice.channel == PushLook.PROGRESS_CHANNEL && !passing
+  val mirrors: Boolean
+    get() = notice.channel == PushLook.PROGRESS_CHANNEL && !passing && Button.UNDO !in buttons
   /** Whether the text shown under the line is only part of it. */
   val cut: Boolean get() = notice.cut
 }
@@ -146,6 +163,8 @@ object PushLook {
   private const val STALE_AFTER_MILLIS = 120_000L
   private const val DONE_STAYS_MILLIS = 5_000L
   private const val GONE_STAYS_MILLIS = 10_000L
+  /** How long a result with **Undo** stays, to be reached. */
+  private const val UNDO_STAYS_MILLIS = 10_000L
 
   /** Whether a press taken at `pressedAt` is too old to send at `now`; both count from boot. */
   fun tooLate(pressedAt: Long, now: Long): Boolean =
@@ -169,9 +188,9 @@ object PushLook {
 
   fun of(notice: Notice, state: State, typed: String? = null): Look {
     val drawn = drawn(notice, state, typed)
-    // A Task that left progress under the press has nothing left to stand for.
-    val left = notice.channel == PROGRESS_CHANNEL && drawn.line == Line.CHANGED &&
-      drawn.buttons.isEmpty()
+    // A Task in progress is never shown with nothing to press.
+    val left = notice.channel == PROGRESS_CHANNEL && drawn.buttons.isEmpty() &&
+      drawn.goesAfterMillis == null && drawn.line != null && drawn.line != Line.SENDING
     val look = if (left) drawn.copy(goesAfterMillis = GONE_STAYS_MILLIS) else drawn
     val passing = state == State.Sending || look.goesAfterMillis != null
     return look.copy(
@@ -188,7 +207,7 @@ object PushLook {
       if (typed == null) Look(notice, Line.UNLOCK_FIRST, buttons = offered(notice))
       else retrying(notice, Line.UNLOCK_FIRST, state.pressed).copy(typed = typed)
     is State.TooLate -> retrying(notice, Line.TOO_LATE, state.pressed).copy(typed = typed)
-    is State.Answered -> {
+    is State.Answered -> if (state.pressed == Button.UNDO) undone(notice, state.reply) else {
       val look = answered(notice, state.pressed, state.reply)
       // A text nobody took stays on the screen until it is read.
       if (typed == null || !keepsText(state.reply)) look
@@ -197,14 +216,42 @@ object PushLook {
   }
 
   private fun offered(notice: Notice): List<Button> =
-    notice.actions.mapNotNull { Button.of(it) }.take(MAX_BUTTONS)
+    notice.actions.mapNotNull { Button.of(it) }
+      // Changes can be asked for with a note or without.
+      .flatMap {
+        if (it == Button.REQUEST_CHANGES) listOf(it, Button.CHANGES_NO_NOTE) else listOf(it)
+      }
+      .take(MAX_BUTTONS)
 
   /** The same buttons, the one that failed first and labelled *Try again*. */
   private fun retrying(notice: Notice, line: Line, pressed: Button): Look {
+    // Only the undo: the result it stands on has its write already.
+    if (pressed == Button.UNDO) {
+      return Look(notice, line, buttons = listOf(pressed), retry = pressed)
+    }
     val others = offered(notice).filter { it != pressed }
     val buttons = (listOf(pressed) + others).take(MAX_BUTTONS)
     return Look(notice, line, buttons = buttons, retry = pressed)
   }
+
+  /** What **Undo** came to. Taken back, the notification is as it arrived, buttons and all. */
+  private fun undone(notice: Notice, reply: Reply): Look {
+    val before = notice.copy(step = null)
+    return when (reply.outcome) {
+      "undone", "already" -> Look(before, Line.UNDONE, buttons = offered(before))
+      "stale" -> Look(before, Line.NOT_UNDONE, goesAfterMillis = GONE_STAYS_MILLIS)
+      "signed_out" -> Look(notice, Line.SIGNED_OUT)
+      "server_too_old" -> Look(notice, Line.SERVER_TOO_OLD)
+      "app_too_old" -> Look(notice, Line.APP_TOO_OLD)
+      "not_reached" -> retrying(notice, Line.NOT_REACHED, Button.UNDO)
+      else -> retrying(notice, Line.SERVER_FAILED, Button.UNDO)
+    }
+  }
+
+  /** A result that stays long enough to be undone. */
+  private fun undoable(notice: Notice, line: Line, argument: String? = null): Look = Look(
+    notice, line, argument, buttons = listOf(Button.UNDO), goesAfterMillis = UNDO_STAYS_MILLIS,
+  )
 
   private fun answered(notice: Notice, pressed: Button, reply: Reply): Look =
     when (reply.outcome) {
@@ -226,9 +273,9 @@ object PushLook {
     reply.resetsAt?.let {
       return Look(notice, Line.UNLOCKED_BUT_LIMITED, argument = clock(it))
     }
+    // Ask later wrote nothing on the board: its undo cancels the reminder, and needs no step.
     reply.asksAt?.let {
-      val time = clock(it).takeLast(5)
-      return Look(notice, Line.ASK_AGAIN_AT, argument = time, goesAfterMillis = DONE_STAYS_MILLIS)
+      return undoable(notice.copy(step = null), Line.ASK_AGAIN_AT, clock(it).takeLast(5))
     }
     val line = when (pressed) {
       Button.DONE -> Line.DONE
@@ -240,10 +287,13 @@ object PushLook {
       // Always answered with the time, above.
       Button.ASK_LATER -> Line.ASK_AGAIN_AT
       Button.APPROVE -> Line.APPROVED
-      Button.REQUEST_CHANGES -> Line.CHANGES_REQUESTED
+      Button.REQUEST_CHANGES, Button.CHANGES_NO_NOTE -> Line.CHANGES_REQUESTED
       Button.REPLY -> Line.REPLIED
       Button.UNLOCK -> Line.UNLOCKED
+      // Answered by `undone`.
+      Button.UNDO -> Line.UNDONE
     }
+    reply.step?.let { return undoable(notice.copy(step = it), line) }
     return Look(notice, line, goesAfterMillis = DONE_STAYS_MILLIS)
   }
 

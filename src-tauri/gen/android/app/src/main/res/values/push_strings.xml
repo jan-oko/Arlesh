@@ -65,4 +65,8 @@
     <string name="push_task_progress">"In progress: %1$s"</string>
     <string name="push_button_pause">"Pause"</string>
     <string name="push_paused">"Paused"</string>
+    <string name="push_button_send_back">"Send back"</string>
+    <string name="push_button_undo">"Undo"</string>
+    <string name="push_undone">"Undone"</string>
+    <string name="push_not_undone">"Not undone: it has changed since"</string>
 </resources>

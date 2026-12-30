@@ -7,7 +7,7 @@ import asyncio
 from datetime import datetime
 from typing import Any
 
-from arlesh.models import ActOutcome
+from arlesh.models import ActOutcome, UndoOutcome
 from arlesh.server.business_logic.notifier import Notifier
 from arlesh.server.ports.push.push_sender import Delivery, PushSender
 from arlesh.server.ports.push.push_store import (
@@ -58,6 +58,9 @@ class FakeStore(PushStore):
 
     def devices(self) -> list[PushDevice]:
         return [PushDevice(client="phone", fcm_token="t")] if self.registered else []
+
+    def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:
+        raise NotImplementedError
 
     def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
         raise NotImplementedError

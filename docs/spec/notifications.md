@@ -150,7 +150,7 @@ FCM. Everything marked **(D)** is the designer's default, not the user's ruling.
 | Overdue Task | **Done**, **Start** | no |
 | New Task (Habit occurrence, wait's check) | **Done**, **Start**, **Skip** | no |
 | Commitment without a verdict | **Kept**, **Broken**, **Ask later** | no |
-| Agent's review | **Approve**, **Request changes** | yes, both |
+| Agent's review | **Approve**, **Request changes**, **Send back** | yes, all three |
 | Agent's question | **Reply** | yes |
 | Capacity lock set | **Unlock** | yes |
 
@@ -174,8 +174,12 @@ Each is one Gesture of the phone's client, through the writer the app's own gest
 - **Ask later** writes nothing on the board ([Ask later](#ask-later)).
 - **Approve** releases the review with the verdict `approved` and no note. Its label is **Approve and
   merge** when a link of the review is a pull request, by the app's rule.
-- **Request changes** releases it with `changes_requested` and the typed note. **Reply** releases the
-  question with the typed answer. An empty text is refused on the phone.
+- **Request changes** opens a text field and releases the review with `changes_requested` and the
+  typed note. **Send back** releases it with `changes_requested` and no note, at once: Android's
+  field will not send while empty, so no note is a button of its own (D, the label). A field sent
+  with only spaces does the same. The server offers one action, `request_changes`; the phone draws
+  both buttons.
+- **Reply** releases the question with the typed answer. An empty reply is refused.
 - **Unlock** clears every hand lock, on agents and on accounts, that holds the capacity lock set.
   Offered only when there is one: a full usage window cannot be cleared by hand. If a usage window
   still holds the lock, the result says so, with the time it resets.
@@ -197,7 +201,7 @@ now (user, 2026-12-30).
 
 | Outcome | The notification |
 | --- | --- |
-| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after 5 seconds (D) |
+| `done` | What happened ("Done", "Started", "Approved"), silent; it goes after 5 seconds (D), or after 10 when it has **Undo** ([Undo](#undo-on-a-result)) |
 | `already` | The same as `done`: a repeat, or the same change made elsewhere |
 | `gone` | What it now is ("Already answered", "Already judged: Broken", "No longer there"); goes after 10 seconds (D) |
 | `changed` | "This changed since": redrawn with the current title and buttons. Nothing was written |
@@ -219,6 +223,25 @@ app, named by the request. A failure shows the text and **Try again** sends it u
 notification away deletes it. When the question turns out to be answered already, the notification shows the text beside
 that and does not go by itself, so it can be copied. A text no notification shows any more is deleted
 after a week (D).
+
+### Undo on a result
+
+The user's ruling, 2026-12-30. The result of **Done**, **Start**, **Pause**, **Skip**, **Kept** and
+**Broken** has **Undo** for as long as it shows, which is 10 seconds (D). None while it says
+*Sending…*. None on Approve, Request changes, Send back, Reply or Unlock: the agent has been told.
+Like the press it undoes, it needs no unlock.
+
+- **Exactly that press.** A written press answers with its `step`, the undo step it made, and
+  `POST /push/undo` takes that step back. Nothing is written when a row it wrote has been written
+  since by anyone, or when something was hung under a row it made: "Not undone: it has changed
+  since". The same when the server has restarted, which empties the undo history. Sent twice, the
+  second answers `already`.
+- **Afterwards** the notification is redrawn as it arrived, under "Undone", with its buttons. A Task
+  in progress has its ongoing notification back; what the undone press had started is withdrawn.
+- **Ask later** wrote nothing on the board. Its **Undo** cancels the reminder, so the Commitment
+  does not ask again.
+- A press that answered `already` (a retry whose first answer was lost) has no Undo.
+- The step is taken off the phone's Undo Stack, and is not offered to Redo.
 
 **Own actions.** The request is behind the phone's token, so it is a *user* write and notifies nobody.
 It is one step on the phone's own undo history, taken back with the app's Undo.
@@ -336,6 +359,13 @@ mirrored, not news.
   and an Agentic Task in **Doing**, each Live. Not one that reads In Progress only from its
   sub-items (Compound, or a parent raised by them) (D): it was not set, and nothing could be
   pressed on it.
+- **The deepest one only** (the user's ruling). A Task with a sub-task beneath it, at any depth, in
+  progress or Doing has none: the sub-task has its own. When the last such sub-task leaves, the
+  parent's appears if it is still in progress; when one starts, the parent's is withdrawn. A
+  parent that had been swiped away is shown again once its sub-task leaves (D): to the server it
+  stopped being mirrored and started again.
+- **Never without a button** (D). One whose Done and Pause are both refused (blocked, say) has no
+  notification until one can be pressed.
 - **Buttons** (the user's ruling). An ordinary Task: **Done** and **Pause**, which sets Started. An
   Agentic Task: **Done** only; nothing here hands it back to an agent. A button the app would
   refuse is not drawn. Neither needs the unlock. A press is the same checked write as any other
@@ -350,7 +380,7 @@ mirrored, not news.
   ([Own actions](#own-actions) does not apply): a Task started on the laptop, or with **Start** on
   a notification, gets one.
 - **Swiped away** while still in progress, it stays away until the Task is next set to In Progress
-  (the user's ruling). The server records that the phone has it (`progress:<task>` in
+  (the user's ruling), the two cases above aside. The server records that the phone has it (`progress:<task>` in
   `push_sent`), so an edit, a reconnect or a restart sends nothing again.
 - **Withdrawn** when the Task leaves In Progress or Doing by any means (Done, Started, To Do, an
   agent's write, undo, archiving, deletion): the server sends a silent message and forgets the

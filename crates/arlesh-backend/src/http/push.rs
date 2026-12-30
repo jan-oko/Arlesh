@@ -8,7 +8,7 @@ use serde_json::json;
 
 use arlesh_core::{
     error::WireError,
-    push::model::{ActOutcome, ActRequest},
+    push::model::{ActOutcome, ActRequest, UndoOutcome},
 };
 
 use super::{Call, HttpBackend};
@@ -61,6 +61,16 @@ impl HttpBackend {
     pub async fn remind_push(&self, key: &str) -> Result<ActOutcome, WireError> {
         self.send(
             Call::new(Method::POST, "/push/reminders".to_owned()).json(&json!({ "key": key })),
+        )
+        .await
+    }
+
+    /// **Undo** on a notification's result: the step a press named, or, with none, its
+    /// **Ask later**. Sent as [`Self::act_push`] is; sent twice it answers `already`.
+    pub async fn undo_push(&self, key: &str, step: Option<&str>) -> Result<UndoOutcome, WireError> {
+        self.send(
+            Call::new(Method::POST, "/push/undo".to_owned())
+                .json(&json!({ "key": key, "step": step })),
         )
         .await
     }

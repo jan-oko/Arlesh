@@ -96,6 +96,11 @@ pub fn put_off(at: NaiveDateTime) -> String {
     format!("{LATER}{}", at.format(INSTANT))
 }
 
+/// Whether the record `value` is one **Ask later** put off.
+pub fn is_put_off(value: &str) -> bool {
+    again_at(value).is_some()
+}
+
 /// When the record `value` asks again, if it is one that was put off.
 fn again_at(value: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(value.strip_prefix(LATER)?, INSTANT).ok()

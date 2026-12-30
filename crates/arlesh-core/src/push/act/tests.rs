@@ -158,10 +158,18 @@ impl Board {
         let mut db = self.factory.connect().await.unwrap();
         db.undo().open_gesture().await.unwrap();
         drop(db);
-        let outcome = self.send(key, action, basis, text).await;
+        let mut outcome = self.send(key, action, basis, text).await;
         crate::undo::close_gesture(&self.factory, &self.stacks)
             .await
             .unwrap();
+        // The step a press names is minted per run; only that it names one is checked here.
+        if let ActOutcome::Done { step, .. } = &mut outcome {
+            let takes_back = !matches!(
+                action,
+                Action::Approve | Action::RequestChanges | Action::Reply | Action::Unlock
+            );
+            assert_eq!(step.take().is_some(), takes_back, "{action:?}");
+        }
         outcome
     }
 
@@ -274,7 +282,10 @@ impl Board {
     }
 }
 
-const WRITTEN: ActOutcome = ActOutcome::Done { note: None };
+const WRITTEN: ActOutcome = ActOutcome::Done {
+    note: None,
+    step: None,
+};
 const HELD: ActOutcome = ActOutcome::Already { note: None };
 
 fn todo() -> Status {
@@ -471,30 +482,18 @@ async fn approve_releases_its_own_review_once_and_leaves_other_drafts() {
 }
 
 #[tokio::test]
-async fn request_changes_needs_a_note_and_is_sent_once() {
+async fn request_changes_is_sent_once_with_a_note_or_with_none() {
     let board = board().await;
     let task = board.agentic_task().await;
     let review = board.wait(&task, true).await;
     let key = format!("question:{review}");
 
-    let empty = board
+    let first = board
         .send(&key, Action::RequestChanges, None, Some("  "))
         .await;
-    let first = board
-        .send(&key, Action::RequestChanges, None, Some("Rename it"))
-        .await;
-    let again = board
-        .send(&key, Action::RequestChanges, None, Some("Rename it"))
-        .await;
+    let again = board.send(&key, Action::RequestChanges, None, None).await;
     let approve = board.send(&key, Action::Approve, None, None).await;
 
-    assert!(matches!(
-        empty,
-        ActOutcome::Refused {
-            reason: ActionRefusal::EmptyText,
-            ..
-        }
-    ));
     assert_eq!((first, again), (WRITTEN, HELD));
     assert_eq!(
         approve,

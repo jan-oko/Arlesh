@@ -43,7 +43,14 @@ pub async fn press(
 ) -> Result<ActOutcome, WireError> {
     let mut db = factory.begin().await.map_err(WireError::from_error)?;
     match act(&mut db, request, now).await? {
-        Attempt::Keep(outcome) => {
+        Attempt::Keep(mut outcome) => {
+            if let ActOutcome::Done { step, .. } = &mut outcome {
+                if takes_back(request.action) {
+                    let context = db.undo().context().await;
+                    let gesture = context.map_err(WireError::from_error)?.gesture;
+                    *step = gesture.map(|gesture| gesture.0);
+                }
+            }
             db.commit().await.map_err(WireError::from_error)?;
             Ok(outcome)
         }
@@ -56,6 +63,14 @@ pub async fn press(
             })
         }
     }
+}
+
+/// Whether a press of `action` can be taken back: it wrote to the board, and told no agent.
+fn takes_back(action: Action) -> bool {
+    matches!(
+        action,
+        Action::Done | Action::Start | Action::Pause | Action::Skip | Action::Kept | Action::Broken
+    )
 }
 
 /// What a press came to, and whether its transaction is to be kept.
@@ -127,7 +142,10 @@ fn written<T, E: Into<WireError>>(
     offer: Offer,
 ) -> Result<Attempt, WireError> {
     match result.map_err(Into::into) {
-        Ok(_) => kept(ActOutcome::Done { note: None }),
+        Ok(_) => kept(ActOutcome::Done {
+            note: None,
+            step: None,
+        }),
         Err(error) if error.kind() == WireErrorKind::Internal => Err(error),
         Err(refusal) => Ok(Attempt::RolledBack { refusal, offer }),
     }
@@ -298,8 +316,8 @@ async fn on_wait(
     if let Some(outcome) = check(request, &subject, task.map(|task| task.title.as_str())) {
         return kept(outcome);
     }
-    let needs_text = matches!(request.action, Action::Reply | Action::RequestChanges);
-    if needs_text && text.is_none() {
+    // A reply is its text; changes can be asked for with no note.
+    if request.action == Action::Reply && text.is_none() {
         return kept(ActOutcome::Refused {
             reason: ActionRefusal::EmptyText,
             message: None,
@@ -368,5 +386,6 @@ async fn unlock(
     }
     kept(ActOutcome::Done {
         note: usage_note(&hold),
+        step: None,
     })
 }

@@ -42,7 +42,8 @@ class PushLookTest {
   @Test
   fun theButtonsThatSpeakToAnAgentNeedTheUnlock() {
     assertEquals(
-      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.REPLY, Button.UNLOCK),
+      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.CHANGES_NO_NOTE, Button.REPLY,
+        Button.UNLOCK),
       Button.entries.filter { it.needsUnlock },
     )
     assertEquals(listOf(Button.REQUEST_CHANGES, Button.REPLY), Button.entries.filter { it.needsText })
@@ -111,7 +112,7 @@ class PushLookTest {
 
     assertEquals(Line.ASK_AGAIN_AT, look.line)
     assertEquals("23:05", look.argument)
-    assertTrue(look.buttons.isEmpty())
+    assertEquals(listOf(Button.UNDO), look.buttons)
   }
 
   private val working = Notice(
@@ -166,6 +167,63 @@ class PushLookTest {
     assertTrue(PushLook.summaryWanted(emptySet(), posted = "progress:4", left = null))
     assertTrue(PushLook.summaryWanted(setOf("progress:4", "progress:5"), null, "progress:4"))
     assertEquals(false, PushLook.summaryWanted(setOf("progress:4"), null, "progress:4"))
+  }
+
+  @Test
+  fun aPressThatWroteOffersUndoForLonger() {
+    val reply = Reply("done", step = "abc")
+    val look = PushLook.of(working, State.Answered(Button.PAUSE, reply))
+
+    assertEquals(listOf(Button.UNDO), look.buttons)
+    assertEquals(10_000L, look.goesAfterMillis)
+    assertEquals("abc", look.notice.fields()["step"])
+    assertEquals(false, look.mirrors)
+  }
+
+  @Test
+  fun anUndoneNotificationHasItsButtonsBack() {
+    val result = working.copy(step = "abc")
+    val look = PushLook.of(result, State.Answered(Button.UNDO, Reply("undone")))
+
+    assertEquals(Line.UNDONE, look.line)
+    assertEquals(listOf(Button.DONE, Button.PAUSE), look.buttons)
+    assertTrue(look.mirrors)
+  }
+
+  @Test
+  fun anUndoOverAChangeSaysSoAndOneNotReachedCanBeTriedAgain() {
+    val result = working.copy(step = "abc")
+    val stale = PushLook.of(result, State.Answered(Button.UNDO, Reply("stale")))
+    val unsent = PushLook.of(result, State.Answered(Button.UNDO, Reply("not_reached")))
+
+    assertEquals(Line.NOT_UNDONE, stale.line)
+    assertTrue(stale.buttons.isEmpty())
+    assertEquals(listOf(Button.UNDO), unsent.buttons)
+    assertEquals("abc", unsent.notice.step)
+  }
+
+  @Test
+  fun askLaterCanBeCancelled() {
+    val reply = Reply("done", asksAt = "2026-12-30T23:05:00")
+    val look = PushLook.of(commitment, State.Answered(Button.ASK_LATER, reply))
+
+    assertEquals(listOf(Button.UNDO), look.buttons)
+    assertEquals(null, look.notice.step)
+  }
+
+  @Test
+  fun changesCanBeSentWithNoNote() {
+    val review = working.copy(
+      channel = "agent_question", actions = listOf("approve", "request_changes"),
+    )
+    val look = PushLook.of(review, State.Fresh)
+
+    assertEquals(
+      listOf(Button.APPROVE, Button.REQUEST_CHANGES, Button.CHANGES_NO_NOTE), look.buttons,
+    )
+    assertEquals("request_changes", Button.CHANGES_NO_NOTE.action)
+    assertTrue(Button.CHANGES_NO_NOTE.needsUnlock)
+    assertEquals(false, Button.CHANGES_NO_NOTE.needsText)
   }
 
   @Test

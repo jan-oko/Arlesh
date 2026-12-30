@@ -63,6 +63,10 @@ class ActOutcomeDone(BaseModel):
     Something worth saying about it.
     """
     outcome: Literal["done"]
+    step: str | None = None
+    """
+    The write's undo step, when the press can be taken back.
+    """
 
 
 class ActOutcomeAlready(BaseModel):
@@ -2345,6 +2349,37 @@ class Timing(StrEnum):
     lapsed = "lapsed"
     """
     Window has fully passed (`now >= end`).
+    """
+
+
+class UndoOutcomeUndone(BaseModel):
+    """
+    The press was taken back.
+    """
+
+    outcome: Literal["undone"]
+
+
+class UndoOutcomeAlready(BaseModel):
+    """
+    It had been already; nothing was written.
+    """
+
+    outcome: Literal["already"]
+
+
+class UndoOutcomeStale(BaseModel):
+    """
+    What it wrote has changed since, or its step is gone; nothing was written.
+    """
+
+    outcome: Literal["stale"]
+
+
+class UndoOutcome(RootModel[UndoOutcomeUndone | UndoOutcomeAlready | UndoOutcomeStale]):
+    root: UndoOutcomeUndone | UndoOutcomeAlready | UndoOutcomeStale
+    """
+    What **Undo** on a press's result came to.
     """
 
 

@@ -819,6 +819,12 @@ pub(crate) enum Request {
         /// The instant it is checked at; the server's clock when absent.
         now: Option<NaiveDateTime>,
     },
+    /// **Undo** on a notification's result: takes back the step a press named, while nothing it
+    /// wrote has changed since.
+    UndoPress {
+        /// The step.
+        step: String,
+    },
     /// Deletes every node in `nodes`, all or nothing: the multi-node delete gesture.
     DeleteNodes {
         /// The nodes, in the order they are deleted.
@@ -951,7 +957,9 @@ async fn run_request(
     let shared = crate::shared::for_database(path);
     let _writing = shared.writes.lock().await;
     let answer = match request {
-        Request::Undo | Request::Redo => Box::pin(dispatch(factory, stacks, request)).await,
+        Request::Undo | Request::Redo | Request::UndoPress { .. } => {
+            Box::pin(dispatch(factory, stacks, request)).await
+        }
         // Boxed: `dispatch`'s future is as large as its largest arm, and held inline inside
         // another future it overflowed a runtime worker's stack on the deeper writes.
         request => {
@@ -1929,6 +1937,11 @@ async fn dispatch(
                 nodes::gestures::run(db, name, steps, now()).await
             })
             .await
+        }
+        Request::UndoPress { step } => {
+            let gesture = arlesh_core::undo::model::GestureId(step);
+            let reversal = arlesh_core::undo::undo_unchanged(factory, stacks, &gesture).await;
+            json(push::model::UndoOutcome::from(reversal.wired()?))
         }
         Request::Undo => json(arlesh_core::undo::undo(factory, stacks).await.wired()?),
         Request::Redo => json(arlesh_core::undo::redo(factory, stacks).await.wired()?),

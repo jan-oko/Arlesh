@@ -411,6 +411,9 @@ async fn dispatch(backend: &dyn Backend, request: Request) -> Result<Value, Wire
         Request::ActPush { .. } => Err(arlesh_backend::http::not_in_client_mode(
             "a notification's button",
         )),
+        Request::UndoPress { .. } => Err(arlesh_backend::http::not_in_client_mode(
+            "undoing a notification's button",
+        )),
         Request::DeleteNodes { nodes } => json(backend.delete_nodes(nodes).await?),
         Request::RunGesture { name, steps } => json(backend.run_gesture(name, steps).await?),
         Request::Undo => json(backend.undo().await?),

@@ -52,6 +52,12 @@ enum Request {
         key: String,
         now: Option<NaiveDateTime>,
     },
+    /// **Undo** of **Ask later**.
+    CancelReminder {
+        client: String,
+        key: String,
+        now: Option<NaiveDateTime>,
+    },
     /// Records that a device was told these facts.
     Record {
         client: String,
@@ -119,6 +125,17 @@ async fn dispatch(
             now: at,
         } => {
             json!(push::remind(db, &client, &key, at.unwrap_or_else(now)).await?)
+        }
+        Request::CancelReminder {
+            client,
+            key,
+            now: at,
+        } => {
+            json!(
+                push::cancel_reminder(db, &client, &key, at.unwrap_or_else(now))
+                    .await
+                    .map_err(WireError::from_error)?
+            )
         }
         Request::Record {
             client,

@@ -34,9 +34,10 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
   private fun send(notice: Notice, button: Button, request: String, typed: String?): Reply {
     val press = JSONObject()
       .put("key", notice.tag)
-      .put("action", button.id)
+      .put("action", button.action)
       .put("request_id", request)
-    notice.basis?.let { press.put("basis", it) }
+    if (button == Button.UNDO) notice.step?.let { press.put("step", it) }
+    else notice.basis?.let { press.put("basis", it) }
     typed?.let { press.put("text", it) }
     return try {
       val dataDir = applicationContext.dataDir.absolutePath
@@ -63,6 +64,7 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
       basis = offer?.text("basis"),
       resetsAt = answer.optJSONObject("note")?.text("resets_at"),
       asksAt = answer.optJSONObject("note")?.text("at"),
+      step = answer.text("step"),
     )
   }
 

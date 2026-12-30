@@ -19,8 +19,8 @@ use crate::{
 };
 
 use model::{
-    ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry, SUPPORTS_ACTIONS,
-    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
+    ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry, UndoOutcome,
+    SUPPORTS_ACTIONS, SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
 };
 use rules::{commitments, key::FactKey, progress};
 
@@ -334,6 +334,40 @@ pub async fn record(
     db.push().record(client, &told, sent_at).await
 }
 
+impl From<crate::undo::Reversal> for UndoOutcome {
+    fn from(reversal: crate::undo::Reversal) -> Self {
+        match reversal {
+            crate::undo::Reversal::Undone => Self::Undone,
+            crate::undo::Reversal::AlreadyUndone => Self::Already,
+            crate::undo::Reversal::Stale => Self::Stale,
+        }
+    }
+}
+
+/// **Undo** of **Ask later**: the Commitment `key` names counts as told again, so no reminder
+/// comes.
+#[tracing::instrument(skip(db))]
+pub async fn cancel_reminder(
+    db: &mut Db<Transactional>,
+    client: &str,
+    key: &str,
+    now: NaiveDateTime,
+) -> Result<UndoOutcome, sqlx::Error> {
+    let sent = db.push().sent(client).await?;
+    let Some(entry) = sent.into_iter().find(|entry| entry.key == key) else {
+        return Ok(UndoOutcome::Stale);
+    };
+    if !commitments::is_put_off(&entry.value) {
+        return Ok(UndoOutcome::Already);
+    }
+    let told = SentEntry {
+        value: String::new(),
+        ..entry
+    };
+    db.push().record(client, &[told], &now.to_string()).await?;
+    Ok(UndoOutcome::Undone)
+}
+
 /// **Ask later**: puts the Commitment `key` names off for `client`, an hour from `now`. It writes
 /// the push record only, never the board, so it is no step of anyone's undo history.
 #[tracing::instrument(skip(db))]
@@ -368,6 +402,7 @@ pub async fn remind(
             note: Some(ActNote::Reminder {
                 at: at.format("%Y-%m-%dT%H:%M:%S").to_string(),
             }),
+            step: None,
         });
     }
     let judged = load

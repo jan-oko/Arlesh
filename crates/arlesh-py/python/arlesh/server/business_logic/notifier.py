@@ -27,7 +27,7 @@ from datetime import datetime
 
 from loguru import logger
 
-from arlesh.models import ActOutcome
+from arlesh.models import ActOutcome, UndoOutcome
 from arlesh.server.business_logic.board import Board, BoardNotOpen
 from arlesh.server.business_logic.ticks import seconds_until_next_look
 from arlesh.server.ports.push.push_sender import Delivery, PushSender
@@ -116,6 +116,13 @@ class Notifier:
         the record it makes."""
         async with self._lock:
             return await asyncio.to_thread(self._store.remind, client, key, now=self._clock())
+
+    async def cancel_reminder(self, client: str, key: str) -> UndoOutcome:
+        """**Undo** of **Ask later**, serialised with the looks as the reminder was."""
+        async with self._lock:
+            return await asyncio.to_thread(
+                self._store.cancel_reminder, client, key, now=self._clock()
+            )
 
     async def look_since(self, seen: int) -> int:
         """Looks at the board after the writes since revision ``seen``, whoever made them."""

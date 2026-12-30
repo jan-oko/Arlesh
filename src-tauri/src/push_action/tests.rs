@@ -242,3 +242,22 @@ fn ask_later_goes_to_the_reminders() {
     assert!(request.starts_with("POST /push/reminders"), "{request}");
     assert!(request.ends_with(r#"{"key":"commitment:4"}"#), "{request}");
 }
+
+#[test]
+fn undo_goes_to_its_own_route_with_the_step_and_reads_the_answer() {
+    let (url, presses) = serve(
+        arlesh_backend::http::API_VERSION,
+        vec![Reply::With(200, r#"{"outcome":"stale"}"#)],
+    );
+    let press = r#"{"key":"overdue:4","action":"undo","step":"abc","request_id":"r"}"#;
+
+    let answer = send_blocking(&connected(&url, Some(TOKEN)), press, quick());
+
+    assert!(answer.contains(r#""outcome":"stale""#), "{answer}");
+    let request = presses.lock().expect("the lock")[0].clone();
+    assert!(request.starts_with("POST /push/undo"), "{request}");
+    assert!(
+        request.ends_with(r#"{"key":"overdue:4","step":"abc"}"#),
+        "{request}"
+    );
+}

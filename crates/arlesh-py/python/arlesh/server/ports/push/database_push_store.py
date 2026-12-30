@@ -14,7 +14,7 @@ from pydantic import TypeAdapter
 
 from arlesh import _native
 from arlesh.errors import from_native
-from arlesh.models import ActOutcome
+from arlesh.models import ActOutcome, UndoOutcome
 from arlesh.server.ports.push.push_store import (
     ChangeOrigin,
     DevicePlan,
@@ -26,6 +26,7 @@ from arlesh.server.ports.push.push_store import (
 _DEVICES = TypeAdapter(list[PushDevice])
 _PLANS = TypeAdapter(list[DevicePlan])
 _OUTCOME: TypeAdapter[ActOutcome] = TypeAdapter(ActOutcome)
+_UNDONE: TypeAdapter[UndoOutcome] = TypeAdapter(UndoOutcome)
 
 
 def _at(moment: datetime | None) -> str | None:
@@ -71,6 +72,11 @@ class DatabasePushStore(PushStore):
     ) -> list[DevicePlan]:
         return _PLANS.validate_python(
             self._call("plan", origin=origin.value, looked_at=_at(looked_at), now=_at(now))
+        )
+
+    def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:
+        return _UNDONE.validate_python(
+            self._call("cancel_reminder", client=client, key=key, now=_at(now))
         )
 
     def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:

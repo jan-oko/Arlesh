@@ -440,7 +440,8 @@ async fn ask_later_asks_this_device_again_an_hour_on() {
     assert!(matches!(
         outcome,
         crate::push::model::ActOutcome::Done {
-            note: Some(crate::push::model::ActNote::Reminder { .. })
+            note: Some(crate::push::model::ActNote::Reminder { .. }),
+            ..
         }
     ));
     let soon = noon() + chrono::TimeDelta::minutes(59);
@@ -575,6 +576,91 @@ async fn pause_sets_it_started_and_sent_twice_writes_once() {
     let first = act::press(&factory, &press, noon()).await.unwrap();
     let second = act::press(&factory, &press, noon()).await.unwrap();
 
-    assert_eq!(first, ActOutcome::Done { note: None });
+    assert_eq!(
+        first,
+        ActOutcome::Done {
+            note: None,
+            step: None,
+        }
+    );
     assert_eq!(second, ActOutcome::Already { note: None });
+}
+
+/// Presses `action` on the mirrored Task inside a Gesture, as the server does, and answers the
+/// undo step the press names.
+async fn pressed_in_a_step(
+    factory: &crate::database::session::SessionFactory,
+    stacks: &crate::undo::stacks::UndoStacks,
+    action: Action,
+) -> crate::undo::model::GestureId {
+    use crate::push::model::{ActOutcome, ActRequest};
+    let offered = sent_after(factory, ChangeOrigin::Agent).await;
+    let press = ActRequest {
+        key: offered[0].key.clone(),
+        action,
+        basis: offered[0].content.basis.clone(),
+        text: None,
+    };
+    let mut db = factory.connect().await.unwrap();
+    db.undo().open_gesture().await.unwrap();
+    drop(db);
+    let outcome = act::press(factory, &press, noon()).await.unwrap();
+    crate::undo::close_gesture(factory, stacks).await.unwrap();
+    let ActOutcome::Done {
+        step: Some(step), ..
+    } = outcome
+    else {
+        panic!("the press named no step: {outcome:?}");
+    };
+    crate::undo::model::GestureId(step)
+}
+
+#[tokio::test]
+async fn a_press_is_taken_back_once_and_only_while_nothing_it_wrote_changed() {
+    use crate::tasks::model::TaskStatus;
+    use crate::undo::{undo_unchanged, Reversal};
+    let (factory, task) = mirrored().await;
+    let stacks = crate::undo::stacks::UndoStacks::new();
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    let step = pressed_in_a_step(&factory, &stacks, Action::Pause).await;
+
+    let first = undo_unchanged(&factory, &stacks, &step).await.unwrap();
+    let second = undo_unchanged(&factory, &stacks, &step).await.unwrap();
+
+    assert_eq!(first, Reversal::Undone);
+    assert_eq!(second, Reversal::AlreadyUndone);
+    assert!(stacks.status().undo.is_none());
+
+    sent_after(&factory, ChangeOrigin::Agent).await;
+    set_status(&factory, &task, TaskStatus::Todo).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    let step = pressed_in_a_step(&factory, &stacks, Action::Done).await;
+    set_status(&factory, &task, TaskStatus::Started).await;
+
+    let changed = undo_unchanged(&factory, &stacks, &step).await.unwrap();
+
+    assert_eq!(changed, Reversal::Stale);
+}
+
+#[tokio::test]
+async fn cancelling_ask_later_leaves_no_reminder() {
+    use crate::push::model::UndoOutcome;
+    let (factory, _) = mirrored().await;
+    let mut db = factory.begin().await.unwrap();
+    let put_off = crate::push::model::SentEntry {
+        key: "commitment:1".into(),
+        value: rules::commitments::put_off(noon()),
+    };
+    db.push().record("phone", &[put_off], "now").await.unwrap();
+
+    let first = cancel_reminder(&mut db, "phone", "commitment:1", noon())
+        .await
+        .unwrap();
+    let second = cancel_reminder(&mut db, "phone", "commitment:1", noon())
+        .await
+        .unwrap();
+
+    assert_eq!(first, UndoOutcome::Undone);
+    assert_eq!(second, UndoOutcome::Already);
 }

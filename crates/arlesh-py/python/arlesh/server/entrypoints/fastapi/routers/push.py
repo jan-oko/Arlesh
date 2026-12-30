@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from arlesh.models import ActOutcome, ActRequest
+from arlesh.models import ActOutcome, ActRequest, UndoOutcome
 from arlesh.server.business_logic.board import Board
 from arlesh.server.business_logic.notifier import Notifier
 from arlesh.server.entrypoints.fastapi.exception_handling.exception_handlers import (
@@ -43,6 +43,16 @@ class Reminder(BaseModel):
     """The notification's tag."""
 
 
+class PressUndo(BaseModel):
+    """What **Undo** is pressed on."""
+
+    key: str = Field(min_length=1, max_length=200)
+    """The notification's tag."""
+    step: str | None = Field(default=None, max_length=64)
+    """The step the press named. Left out, what is undone is an **Ask later**, which wrote
+    nothing on the board."""
+
+
 class Registered(BaseModel):
     """What registering answers."""
 
@@ -64,6 +74,7 @@ class PushRouter(APIRouter):
         self.delete("/devices/current/push", status_code=204)(self._unregister)
         self.post("/push/actions")(self._act)
         self.post("/push/reminders")(self._remind)
+        self.post("/push/undo")(self._undo)
 
     async def _state(self) -> PushState:
         """Whether this server can push, and from which Firebase project."""
@@ -88,3 +99,11 @@ class PushRouter(APIRouter):
         """**Ask later**: asks the asking device about a Commitment again in an hour. Nothing on
         the board is written."""
         return await self._notifier.remind(self._client.get(), body.key)
+
+    async def _undo(self, body: PressUndo) -> UndoOutcome:
+        """**Undo** on a notification's result: takes back exactly that press, or says it has
+        changed since."""
+        if body.step is None:
+            return await self._notifier.cancel_reminder(self._client.get(), body.key)
+        writer = await self._board.writer(self._client.get())
+        return await writer.undo_press(body.step)

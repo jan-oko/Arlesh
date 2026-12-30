@@ -75,6 +75,8 @@ pub mod model;
 pub mod stacks;
 pub mod statement;
 
+use std::collections::BTreeMap;
+
 use sqlx::SqliteConnection;
 
 use crate::database::client::ClientId;
@@ -328,6 +330,60 @@ pub async fn redo(
     replay_top(factory, stacks, Stack::Redo).await
 }
 
+/// The rows a Gesture touched, by table and rowid: each as it was before and as it was left.
+type Touched<'entry> =
+    BTreeMap<(&'entry str, i64), (Option<&'entry RowImage>, Option<&'entry RowImage>)>;
+
+/// What taking one named Gesture back came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reversal {
+    /// It was reversed.
+    Undone,
+    /// Every row it wrote already reads as it did before it; nothing was written.
+    AlreadyUndone,
+    /// Something it wrote has been written since, or the journal no longer holds it; nothing
+    /// was written.
+    Stale,
+}
+
+/// Reverses `gesture`, wherever it stands in this client's history, only while nothing it wrote
+/// has been written since. So a newer step, this client's or anyone's, is never undone with it.
+/// The check and the reversal are one transaction.
+#[tracing::instrument(skip(factory, stacks))]
+pub async fn undo_unchanged(
+    factory: &SessionFactory,
+    stacks: &UndoStacks,
+    gesture: &GestureId,
+) -> Result<Reversal, UndoError> {
+    let mut db = factory.begin().await?;
+    let entries = db.undo().entries_for(gesture).await?;
+    let Some(last) = entries.last().map(|entry| entry.seq) else {
+        return Ok(Reversal::Stale);
+    };
+    // Each row once: as it was before the Gesture, and as the Gesture left it.
+    let mut rows = Touched::new();
+    for entry in &entries {
+        rows.entry((entry.table.as_str(), entry.row_id))
+            .or_insert((entry.before.as_ref(), None))
+            .1 = entry.after.as_ref();
+    }
+    let (mut before, mut after) = (true, true);
+    for ((table, row_id), (old, new)) in &rows {
+        before &= db.undo().reads(table, *row_id, *old).await?;
+        after &= db.undo().reads(table, *row_id, *new).await?;
+    }
+    if before {
+        return Ok(Reversal::AlreadyUndone);
+    }
+    if !after || db.undo().written_since(last, &rows).await? {
+        return Ok(Reversal::Stale);
+    }
+    db.undo().replay(&entries, Replay::Inverse).await?;
+    db.commit().await?;
+    stacks.remove(gesture);
+    Ok(Reversal::Undone)
+}
+
 /// Takes the Gesture on top of `from`, applies it, and moves it to the other stack.
 ///
 /// The Gesture is taken off the stack before the replay and put back if the replay fails, so the
@@ -556,6 +612,65 @@ impl<'session> UndoOperator<'session> {
         .await?;
 
         rows.into_iter().map(JournalRow::into_entry).collect()
+    }
+
+    /// Whether the row at `row_id` of `table` reads as `image`, or, with no image, is not there.
+    async fn reads(
+        &mut self,
+        table: &str,
+        row_id: i64,
+        image: Option<&RowImage>,
+    ) -> Result<bool, UndoError> {
+        let statement = statement::matching(table, row_id, image)?;
+        let mut query = sqlx::query_scalar::<_, i64>(statement.sql());
+        for value in statement.values() {
+            query = match value {
+                SqlValue::Null => query.bind(Option::<String>::None),
+                SqlValue::Integer(integer) => query.bind(*integer),
+                SqlValue::Real(real) => query.bind(*real),
+                SqlValue::Text(text) => query.bind(text.clone()),
+            };
+        }
+        let found = query.fetch_one(&mut *self.connection).await?;
+        Ok(found == i64::from(image.is_some()))
+    }
+
+    /// Whether an entry past `seq` writes one of `rows`, or names one of those the Gesture
+    /// made: a child, a link or a note hung under it since would be lost with it.
+    async fn written_since(&mut self, seq: i64, rows: &Touched<'_>) -> Result<bool, UndoError> {
+        for ((table, row_id), (old, new)) in rows {
+            let written: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM undo_journal \
+                 WHERE seq > ? AND table_name = ? AND row_id = ?)",
+            )
+            .bind(seq)
+            .bind(*table)
+            .bind(*row_id)
+            .fetch_one(&mut *self.connection)
+            .await?;
+            if written {
+                return Ok(true);
+            }
+            let made = new.filter(|_| old.is_none()).and_then(|image| {
+                image
+                    .columns()
+                    .find(|(name, _)| *name == "id")
+                    .and_then(|(_, id)| id.as_str())
+            });
+            let Some(id) = made else { continue };
+            let named: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM undo_journal \
+                 WHERE seq > ? AND instr(after_image, ?) > 0)",
+            )
+            .bind(seq)
+            .bind(format!("\"{id}\""))
+            .fetch_one(&mut *self.connection)
+            .await?;
+            if named {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The newest `seq` the journal holds, or 0 when it is empty: a mark a Replica takes before a

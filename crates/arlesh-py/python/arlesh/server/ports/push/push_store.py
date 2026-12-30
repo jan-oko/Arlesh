@@ -8,7 +8,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from arlesh.models import ActOutcome
+from arlesh.models import ActOutcome, UndoOutcome
 
 WITHDRAWN = "withdraw"
 """The value of an event that takes a notification down, as the core marks it."""
@@ -151,6 +151,10 @@ class PushStore(ABC):
     def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
         """**Ask later**: puts the Commitment ``key`` names off for ``client``, or says why it is
         no longer waiting. It writes the push record only, never the board."""
+
+    @abstractmethod
+    def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:
+        """**Undo** of **Ask later**: no reminder comes for ``key``."""
 
     @abstractmethod
     def record(self, client: str, entries: list[SentEntry], *, now: datetime | None = None) -> None:

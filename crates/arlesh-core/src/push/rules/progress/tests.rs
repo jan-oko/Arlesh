@@ -90,3 +90,44 @@ fn a_derived_or_archived_one_is_left_out() {
 
     assert!(keys(&load).is_empty());
 }
+
+fn beneath(id: i64, parent: i64, status: Status) -> Task {
+    Task {
+        parent_type: "task".into(),
+        parent_id: tid(parent).into(),
+        ..task(id, status)
+    }
+}
+
+#[test]
+fn a_parent_of_a_sub_task_in_progress_gives_way_to_it() {
+    let working = Status::Ordinary(TaskStatus::InProgress);
+    let load = MindmapLoad {
+        tasks: vec![
+            task(2, working),
+            beneath(3, 2, Status::Ordinary(TaskStatus::Todo)),
+            beneath(4, 3, Status::Agentic(AgenticStatus::Doing)),
+        ],
+        ..MindmapLoad::default()
+    };
+
+    assert_eq!(keys(&load), [format!("progress:{}", tid(4))]);
+}
+
+#[test]
+fn one_with_no_button_to_press_is_not_shown() {
+    let load = MindmapLoad {
+        tasks: vec![task(2, Status::Ordinary(TaskStatus::InProgress))],
+        block_reasons: vec![crate::block_reasons::model::BlockReason {
+            owner_type: "task".into(),
+            owner_id: tid(2).into(),
+            reason: "Waiting for parts".into(),
+            position: 0,
+            derived: None,
+            until: None,
+        }],
+        ..MindmapLoad::default()
+    };
+
+    assert!(keys(&load).is_empty());
+}

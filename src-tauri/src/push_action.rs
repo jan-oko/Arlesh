@@ -13,7 +13,7 @@ use arlesh_backend::http::{compatibility, Connection, HttpBackend, ReadOnlyReaso
 use arlesh_core::{
     error::{WireError, WireErrorKind},
     nodes::{id::parse_row_id, new_id},
-    push::model::{ActOutcome, ActRequest, Action},
+    push::model::{ActOutcome, ActRequest, Action, UndoOutcome},
 };
 
 use crate::client_mode::{
@@ -29,9 +29,54 @@ mod android;
 pub struct Press {
     /// What is sent to the server.
     #[serde(flatten)]
-    pub request: ActRequest,
+    pub request: Request,
     /// The press's own id, the same on every attempt, so a row written for it is the same row.
     pub request_id: String,
+}
+
+/// What a press asks of the server.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Request {
+    /// A button of the notification.
+    Act(ActRequest),
+    /// **Undo** on the result of one.
+    Undo(Undo),
+}
+
+/// What **Undo** takes back.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Undo {
+    /// The notification's tag.
+    pub key: String,
+    /// Always `undo`, which no [`Action`] is, so the two never read as each other.
+    pub action: UndoWord,
+    /// The step the press named; none for an **Ask later**.
+    pub step: Option<String>,
+}
+
+/// The one word **Undo** is sent as.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UndoWord {
+    /// **Undo**.
+    Undo,
+}
+
+impl Request {
+    fn key(&self) -> &str {
+        match self {
+            Self::Act(act) => &act.key,
+            Self::Undo(undo) => &undo.key,
+        }
+    }
+
+    fn action(&self) -> &'static str {
+        match self {
+            Self::Act(act) => act.action.as_str(),
+            Self::Undo(_) => "undo",
+        }
+    }
 }
 
 /// What a press came to. Both forms serialize as an object tagged `outcome`. No failure carries a
@@ -41,6 +86,8 @@ pub struct Press {
 pub enum Answer {
     /// The server answered the press.
     Answered(ActOutcome),
+    /// The server answered an **Undo**.
+    Took(UndoOutcome),
     /// It did not.
     Failed(Failure),
 }
@@ -84,7 +131,7 @@ impl Default for Limits {
 
 /// Sends `press` to the server `app_dir` names, again while the server cannot be reached or fails.
 /// Sending twice is safe: the server answers `already` to what holds.
-#[tracing::instrument(skip_all, fields(key = %press.request.key, action = press.request.action.as_str()))]
+#[tracing::instrument(skip_all, fields(key = %press.request.key(), action = press.request.action()))]
 pub async fn send(app_dir: &Path, press: &Press, limits: Limits) -> Answer {
     let Some(connection) = connection(app_dir) else {
         return Answer::Failed(Failure::SignedOut);
@@ -130,12 +177,19 @@ async fn attempt(connection: &Connection, press: &Press) -> Result<Answer, WireE
         Some(_) => return Ok(Answer::Failed(Failure::ServerTooOld)),
         None => {}
     }
+    let request = match &press.request {
+        Request::Act(request) => request,
+        Request::Undo(undo) => {
+            let outcome = backend.undo_push(&undo.key, undo.step.as_deref()).await?;
+            return Ok(Answer::Took(outcome));
+        }
+    };
     // Ask later writes nothing on the board, so it is no act but a reminder.
-    if press.request.action == Action::AskLater {
-        let outcome = backend.remind_push(&press.request.key).await?;
+    if request.action == Action::AskLater {
+        let outcome = backend.remind_push(&request.key).await?;
         return Ok(Answer::Answered(outcome));
     }
-    let send = backend.act_push(&press.request);
+    let send = backend.act_push(request);
     let outcome = match parse_row_id(&press.request_id) {
         Ok(seed) => new_id::with_seed(seed, send).await?,
         Err(_) => send.await?,

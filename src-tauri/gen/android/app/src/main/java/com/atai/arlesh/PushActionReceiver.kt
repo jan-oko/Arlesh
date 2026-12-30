@@ -38,10 +38,15 @@ class PushActionReceiver : BroadcastReceiver() {
       val input = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXT_INPUT)
       typed = input?.toString() ?: KeptText.read(context, request)
       if (typed.isNullOrBlank()) {
-        PushNotifications.post(context, PushLook.of(notice, State.Empty))
-        return
+        // A field sent blank asks for changes with no note; a reply is its text.
+        if (button != Button.REQUEST_CHANGES || input == null) {
+          PushNotifications.post(context, PushLook.of(notice, State.Empty))
+          return
+        }
+        typed = null
+      } else {
+        KeptText.write(context, request, typed)
       }
-      KeptText.write(context, request, typed)
     }
     if (button.needsUnlock && isLocked(context)) {
       PushNotifications.post(context, PushLook.of(notice, State.Locked(button), typed), request)

@@ -114,7 +114,19 @@ notification is only marked ongoing, so it takes no permission and no running pr
 A service kept running to mirror the board was rejected: it needs a foreground service, its
 permission and a connection of its own, for what one data message already does.
 
-### 7. No migration
+### 7. Undo names its step
+
+A written press answers with the Gesture it made. `POST /push/undo` reverses that one Gesture,
+wherever it stands in the client's history, and only while every row it wrote still reads as it left
+it and the journal holds no later write to one, checked in the transaction that reverses it. The
+journal is the source, not the stack, so a repeat finds the rows already restored and answers
+`already`. Calling the ordinary undo was rejected: it takes whatever is newest, which after a press
+in the app, or a second press, is another step.
+
+A newer write to other rows that depends on this one, such as a parent finished because this Task
+was, is not detected: the check is of rows, not of rules.
+
+### 8. No migration
 
 `push_sent` already holds a key and a free text value per device.
 

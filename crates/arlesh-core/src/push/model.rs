@@ -299,6 +299,18 @@ pub enum ActNote {
     },
 }
 
+/// What **Undo** on a press's result came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum UndoOutcome {
+    /// The press was taken back.
+    Undone,
+    /// It had been already; nothing was written.
+    Already,
+    /// What it wrote has changed since, or its step is gone; nothing was written.
+    Stale,
+}
+
 /// What a press did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
@@ -308,6 +320,9 @@ pub enum ActOutcome {
         /// Something worth saying about it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<ActNote>,
+        /// The write's undo step, when the press can be taken back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<String>,
     },
     /// What the button asks for already holds; nothing was written.
     Already {

@@ -25,7 +25,7 @@ use arlesh_core::{
     infos::model::Info,
     mindmap::{model::MindmapLoad, rules::plans::PlanClampTarget},
     nodes::gestures::{steps::StepEntry, GestureName, GestureNode},
-    push::model::{ActOutcome, ActRequest},
+    push::model::{ActOutcome, ActRequest, UndoOutcome},
     scopes::{model::Scope, resolve::ResolvedScope},
     tasks::{
         gestures::StatusStepOutcome,
@@ -165,6 +165,7 @@ fn outputs(generator: &mut SchemaGenerator) {
     add::<StatusStepOutcome>(generator);
     add::<ActRequest>(generator);
     add::<ActOutcome>(generator);
+    add::<UndoOutcome>(generator);
     add::<StatusAfter>(generator);
     add::<Scope>(generator);
     add::<ResolvedScope>(generator);

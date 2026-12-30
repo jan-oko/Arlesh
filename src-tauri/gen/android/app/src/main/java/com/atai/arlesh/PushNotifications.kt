@@ -22,6 +22,7 @@ object PushNotifications {
   private const val PROGRESS_GROUP = "arlesh_progress"
   private const val SUMMARY_TAG = "progress-summary"
   private const val PASSING_EXTRA = "arlesh_passing"
+  private const val RESTORED = "restored:"
 
   /** `request` names the press whose typed text `look` shows, if it shows one. */
   fun post(context: Context, look: Look, request: String? = null) {
@@ -56,6 +57,10 @@ object PushNotifications {
     if (look.typed != null && request != null) {
       builder.setDeleteIntent(discard(context, request))
     }
+    // A withdrawal of the state the undo took back may still be on its way.
+    if (look.line == Line.UNDONE) {
+      withdrawals(context).edit().putLong(RESTORED + notice.tag, System.currentTimeMillis()).apply()
+    }
     NotificationManagerCompat.from(context).notify(notice.tag, 0, builder.build())
     if (notice.channel == PushLook.PROGRESS_CHANNEL) {
       val tag = notice.tag
@@ -68,6 +73,7 @@ object PushNotifications {
    * press or its result, which goes by itself.
    */
   fun withdraw(context: Context, tag: String, sentAt: Long) {
+    if (PushLook.outdated(sentAt, withdrawals(context).getLong(RESTORED + tag, 0))) return
     withdrawals(context).edit().putLong(tag, sentAt).apply()
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val showing = manager.activeNotifications.firstOrNull { it.tag == tag }
@@ -193,6 +199,8 @@ object PushNotifications {
     Button.APPROVE ->
       if (notice.merges) R.string.push_button_approve_merge else R.string.push_button_approve
     Button.REQUEST_CHANGES -> R.string.push_button_request_changes
+    Button.CHANGES_NO_NOTE -> R.string.push_button_send_back
+    Button.UNDO -> R.string.push_button_undo
     Button.REPLY -> R.string.push_button_reply
     Button.UNLOCK -> R.string.push_button_unlock
   }
@@ -214,6 +222,8 @@ object PushNotifications {
       Line.UNLOCKED -> R.string.push_unlocked
       Line.UNLOCKED_BUT_LIMITED -> R.string.push_unlocked_but_limited
       Line.CHANGED -> R.string.push_changed
+      Line.UNDONE -> R.string.push_undone
+      Line.NOT_UNDONE -> R.string.push_not_undone
       Line.GONE_NOT_THERE -> R.string.push_gone_not_there
       Line.GONE_ANSWERED -> R.string.push_gone_answered
       Line.GONE_JUDGED_KEPT -> R.string.push_gone_judged_kept

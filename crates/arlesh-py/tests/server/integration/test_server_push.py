@@ -715,3 +715,51 @@ def test_a_task_the_phone_starts_is_mirrored_and_withdrawn_when_it_is_paused(
     assert [event.data() for _, event in sender.sent][1:] == [
         {"channel": "task_progress", "tag": shown["tag"], "withdraw": "1"}
     ]
+
+
+# ----- Undo on a result -----
+
+
+def test_undo_takes_back_that_press_once(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "task_progress"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    made = server.post(
+        "/tasks", json={"title": "Ship", "parent_type": "domain", "parent_id": domain}
+    )
+    seen = revision(server)
+    server.post(f"/tasks/{made.json()['id']}/status?step=advance", headers=phone)
+    look_since(server, seen)
+    tag = f"progress:{made.json()['id']}"
+    offered = press(server, phone, key=tag, action="done", basis="stale")["offer"]
+    done = press(server, phone, key=tag, action="done", basis=offered["basis"])
+
+    undo = {"key": tag, "step": done["step"]}
+    first = server.post("/push/undo", json=undo, headers=phone)
+    second = server.post("/push/undo", json=undo, headers=phone)
+
+    assert first.json() == {"outcome": "undone"}, first.text
+    assert second.json() == {"outcome": "already"}
+    stored = server.get(f"/tasks/{made.json()['id']}").json()["task"]["status"]
+    assert stored["status"] == "in_progress"
+
+
+def test_undo_of_ask_later_cancels_the_reminder(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+    look(server)
+    server.post("/push/reminders", json={"key": tag}, headers=phone)
+
+    cancelled = server.post("/push/undo", json={"key": tag}, headers=phone)
+
+    assert cancelled.json() == {"outcome": "undone"}
+
+
+def test_undo_needs_a_token(server: TestClient) -> None:
+    unsigned = server.post(
+        "/push/undo", json={"key": "commitment:1"}, headers={"Authorization": ""}
+    )
+
+    assert unsigned.status_code == 401
