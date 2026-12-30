@@ -225,9 +225,17 @@ instance, replaces their databases (the old ones stay as `<db>.prev`), and start
 running; it asks `Proceed? [y/N]` (`-y` skips). A snapshot whose newest applied migration is above
 the branch's newest file in crates/arlesh-core/migrations/ gets a warning: the branch is older than
 the server, and its app will refuse that database. Box only ever GETs from the server.
-A seed carries no credentials: on the seed copy only (never the source), before anything uses it,
-box empties the tables holding the server's device tokens and pairing PINs (server_tokens,
-pairing_pins), in a fresh seed and in `reseed`. Box issues its own tokens for the apps it binds.
+A seed carries no credentials and no push registrations: on the seed copy only (never the source),
+before anything uses it, box empties the tables holding the server's device tokens and pairing PINs
+(server_tokens, pairing_pins) and the phones it pushes to (push_devices, push_sent), in a fresh seed
+and in `reseed`, whatever the source. Box issues its own tokens for the apps it binds.
+A server database seeded before the push tables were emptied still holds the real phone's
+registration, so before spawning a server box cleans its database once: under the database's lock
+file (refusing to start when something else holds it, or when it cannot be cleaned) it empties
+push_devices and push_sent and marks the file with `PRAGMA user_version`. All registrations go, the
+box app's own included: names do not tell them apart (`Miniseer` is the real app, `miniseer` the
+box's), and the box app registers again when it next opens with notifications allowed. A marked
+database is left alone, so that registration then survives. A server already running is not touched.
 
 Servers: `server start <branch>` runs arlesh-server from that worktree's own venv, on its own port,
 over a seed database (see Seeding). `run` on desktop connects the instance to its
@@ -1675,6 +1683,12 @@ PREV_SUFFIXES = ("", "-wal", "-shm")
 # Every table holding a login credential (migrations 0097 and 0098): the device/server token hashes
 # and the pairing PINs with their approval state. A seed carries none of them.
 CREDENTIAL_TABLES = ("server_tokens", "pairing_pins")
+# The FCM registrations and what each was told (migration 0099). A copied one is the user's real
+# phone, which a box server holding FCM credentials would push to.
+PUSH_TABLES = ("push_sent", "push_devices")
+# `PRAGMA user_version` of a database holding no copied registration. It is in the file, so a
+# database put there by an older box (or restored from `.prev`) reads as not yet cleaned.
+PUSH_CLEAN_MARK = 0x626F78
 
 
 def seed_url_file() -> Path:
@@ -1858,28 +1872,79 @@ def warn_if_older(snapshot: Path, wt: Path, name: str) -> None:
         note(message)
 
 
+def empty_tables(con: sqlite3.Connection, tables: Sequence[str]) -> list[str]:
+    """Delete every row of those `tables` the database has, securely; returns the ones it has."""
+    con.execute("PRAGMA secure_delete = ON")
+    present = {
+        name
+        for (name,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    found = [t for t in tables if t in present]
+    for table in found:
+        con.execute(f"DELETE FROM {table}")
+    return found
+
+
 def scrub_credentials(db: Path) -> list[str]:
-    """Empty every credential table in the seed copy `db` (never the source), then vacuum with
-    secure_delete so the removed rows are not left in free pages. Returns the tables it cleared;
-    a table the seed's schema predates is skipped."""
+    """Empty every credential and push table in the seed copy `db` (never the source), then vacuum
+    so the removed rows are not left in free pages. Returns the tables it cleared; a table the
+    seed's schema predates is skipped."""
     con = sqlite3.connect(db)
     try:
         con.execute("PRAGMA journal_mode = DELETE")
-        con.execute("PRAGMA secure_delete = ON")
-        present = {
-            name
-            for (name,) in con.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
-        }
-        cleared = [t for t in CREDENTIAL_TABLES if t in present]
-        for table in cleared:
-            con.execute(f"DELETE FROM {table}")
+        cleared = empty_tables(con, CREDENTIAL_TABLES + PUSH_TABLES)
+        con.execute(f"PRAGMA user_version = {PUSH_CLEAN_MARK}")
         con.commit()
         con.execute("VACUUM")
     finally:
         con.close()
     return cleared
+
+
+@contextlib.contextmanager
+def database_lock(db: Path, name: str) -> Iterator[None]:
+    """Hold `<db>.lock` as a server does, so that nothing else has the database open meanwhile."""
+    with db.with_name(db.name + ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise die(
+                f"{db} is held by another process: not starting server '{name}'. "
+                f"Stop it with: {CMD} server stop {name}"
+            ) from None
+        yield
+
+
+def drop_copied_registrations(name: str) -> None:
+    """Once per database, before `name`'s server starts: drop the push registrations a seed older
+    than the push scrub copied from production. All of them go, since a name does not tell the
+    copied one from the box app's, which registers again when it next opens."""
+    db = server_db(name)
+    if not db.is_file():
+        return
+    with database_lock(db, name):
+        try:
+            con = sqlite3.connect(db)
+            try:
+                if con.execute("PRAGMA user_version").fetchone()[0] == PUSH_CLEAN_MARK:
+                    return
+                empty_tables(con, PUSH_TABLES)
+                dropped = con.total_changes
+                con.execute(f"PRAGMA user_version = {PUSH_CLEAN_MARK}")
+                con.commit()
+            finally:
+                con.close()
+        except sqlite3.Error as exc:
+            raise die(
+                f"Cannot remove copied push registrations from {db} ({exc}): "
+                f"not starting server '{name}'."
+            ) from None
+    if dropped:
+        note(
+            f"  server {name}: removed the push registrations (and their sent records) in its "
+            "database; the box app registers again when it next opens with notifications "
+            "allowed (`run --notifications`)"
+        )
 
 
 def copy_local_db(dest: Path) -> None:
@@ -2378,6 +2443,7 @@ def server_start(name: str, host: str = LOOPBACK, widen: bool = False) -> None:
             return
     build_server(name)
     seed_server(name)
+    drop_copied_registrations(name)
     log = sdir / "server.log"
     pid = spawn_detached(
         ["uv", "run", "--no-sync", "arlesh-server", "--db", str(server_db(name)),
