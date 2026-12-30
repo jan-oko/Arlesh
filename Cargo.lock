@@ -76,6 +76,7 @@ dependencies = [
  "axum",
  "chrono",
  "gtk",
+ "jni 0.21.1",
  "keyring",
  "ksni",
  "libsqlite3-sys",
@@ -94,6 +95,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "winreg",
 ]
 

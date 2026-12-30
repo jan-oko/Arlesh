@@ -128,8 +128,11 @@ not see it.
 ## Consequences
 
 - The app gains a WorkManager dependency, one JNI entry and a proguard rule for it.
-- The JNI entry shares the app's TLS set-up. If a server is reached by `https`, the platform
-  certificate verifier must be initialised with an Android context there too.
+- The JNI entry shares the app's TLS set-up, and on Android that set-up does not do `https`:
+  `reqwest` verifies certificates with `rustls-platform-verifier`, which needs an Android context
+  and a Java class in the APK, and nothing in the app gives it either. So Client mode on a phone
+  reaches only a plain-`http` server today, buttons or not. The entry catches the panic and answers
+  a failure; giving the verifier what it needs is a change to the app as a whole, not to this.
 - A question's or review's text now passes through Google's servers, as Task titles already do.
 - A notification handled elsewhere is not withdrawn (designed as a separable step, not built). The
   buttons do not depend on it.

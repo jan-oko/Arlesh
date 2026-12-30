@@ -6,7 +6,10 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use arlesh_core::error::WireError;
+use arlesh_core::{
+    error::WireError,
+    push::model::{ActOutcome, ActRequest},
+};
 
 use super::{Call, HttpBackend};
 
@@ -44,6 +47,13 @@ impl HttpBackend {
                 .json(&json!({ "fcm_token": fcm_token, "supports": supports })),
         )
         .await
+    }
+
+    /// Presses a notification's button. Sent whatever the server was last seen as, unlike the
+    /// board's writes: the press is what finds out, and nothing is shown read-only for it.
+    pub async fn act_push(&self, request: &ActRequest) -> Result<ActOutcome, WireError> {
+        self.send(Call::new(Method::POST, "/push/actions".to_owned()).json(&json!(request)))
+            .await
     }
 
     /// Drops this device's registration.

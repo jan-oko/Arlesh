@@ -204,7 +204,9 @@ now (user, 2026-12-30).
 | `refused` | Why, with the buttons that are still offered |
 | Not reached | "Not sent: the server cannot be reached", with the same buttons and **Try again** first |
 | `401` | "This phone is no longer connected to the server"; a tap opens the app |
+| The server failed, or would not take the request | "Not sent: the server failed", with **Try again** first |
 | A server without the route | "The server is too old for this button"; a tap opens the app |
+| A server with a newer API than the app | "Update Arlesh to use this button", as for any write; a tap opens the app |
 
 Android shows at most three buttons, so **Try again** replaces the button that failed and the rest
 stay. A failure does not go away by itself.
