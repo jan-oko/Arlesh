@@ -141,7 +141,7 @@ describe("useViewGestures", () => {
     expect(cycle.run).toHaveBeenCalledTimes(1);
   });
 
-  it("runs Started's binding on a swipe left, and the editor's on a flick up", () => {
+  it("runs Started's binding on a swipe left, and nothing on a move up", () => {
     const started = surfaceCommand("listView.toggleStarted", "toggleStarted");
     const editor = surfaceCommand("listView.openEditor", "openEditor");
     useCommandSurfaceStore.setState({ tables: new Map([["list", [started, editor]]]), revision: 1 });
@@ -150,7 +150,7 @@ describe("useViewGestures", () => {
     stroke(getByTestId("row"), [10, 300], [12, 240]);
     act(() => { vi.runAllTimers(); });
     expect(started.run).toHaveBeenCalledTimes(1);
-    expect(editor.run).toHaveBeenCalledTimes(1);
+    expect(editor.run).not.toHaveBeenCalled();
   });
 
   it("adds to the selection on a tap while Select is on", () => {
@@ -192,13 +192,12 @@ describe("useViewGestures", () => {
     it("goes Up on a two-finger swipe up, and fires no one-finger gesture", () => {
       const up = surfaceCommand("global.exitSubtree", "exitSubtree");
       useCommandSurfaceStore.setState({ tables: new Map([["global", [up]]]), revision: 1 });
-      const options = handlers({ onSwipe: vi.fn(() => true), onFlickUp: vi.fn(() => true) });
+      const options = handlers({ onSwipe: vi.fn(() => true) });
       const { getByTestId } = render(<Surface handlers={options} />);
       fingers(getByTestId("row"), [[100, 300], [160, 300]], [[100, 150], [160, 150]]);
       expect(up.run).toHaveBeenCalledTimes(1);
       expect(options.select).not.toHaveBeenCalled();
       expect(options.onSwipe).not.toHaveBeenCalled();
-      expect(options.onFlickUp).not.toHaveBeenCalled();
     });
 
     it("does nothing on a two-finger swipe down, or sideways, or a pinch", () => {

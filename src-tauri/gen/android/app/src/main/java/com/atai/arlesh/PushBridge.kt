@@ -14,7 +14,7 @@ import org.json.JSONObject
 
 /**
  * What the page can call, as `window.ArleshPush`: whether this build can receive push, the
- * notification permission, the FCM token, the system notification settings, and what a tapped
+ * notification permission, the FCM token, the system notification settings, how long a result stays, and what a tapped
  * notification asked to open (its Task and channel). The page calls from a background thread. Answers that arrive later
  * reach the page as window events: `arlesh-push-token` and `arlesh-open-task`, each with the value
  * as `detail`. Kept by `proguard-rules.pro`: nothing in Kotlin calls it by name.
@@ -53,6 +53,13 @@ class PushBridge(private val activity: MainActivity) {
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(settings)
   }
+
+  /** How many seconds a result of a notification's button stays, and its Undo with it. */
+  @JavascriptInterface
+  fun resultSeconds(): Int = PushNotifications.resultSeconds(activity)
+
+  @JavascriptInterface
+  fun setResultSeconds(seconds: Int) = PushNotifications.setResultSeconds(activity, seconds)
 
   /**
    * What a tapped notification opened the app for, once, as JSON `{"task": "task-12", "wait":

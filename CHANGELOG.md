@@ -9,6 +9,35 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-30
+
+### Added
+- **Buttons on the phone's notifications.** Act without opening the app: **Done**, **Start** and
+  **Skip** on a Task; **Approve**, **Request changes** and **Reply** on an agent's review or
+  question; **Unlock** on the capacity lock. What you
+  press, an answer to an agent included, can be undone from the notification while its result shows
+  (Unlock excepted): 3 seconds, or as long as you set in Settings → Notifications. An undone
+  answer comes back staged. Buttons that speak to an agent ask you to unlock the
+  phone first. A press that could not be sent says so and offers to try again.
+
+  A Commitment with no verdict now notifies you when its window ends, with **Kept**, **Broken**
+  and **Ask later**.
+
+  Each Task you have in progress (the sub-task, where both it and its parent are) keeps a silent notification with **Done** and **Pause**, which
+  goes when the Task stops being in progress. It needs a server and a phone app both at this
+  version.
+
+- **Delete in the List View's row menu.** Long-press or right-click a row to delete it, with the same
+  confirmation and undo as the Delete key. Wait rows now have the menu too.
+
+### Fixed
+- **You can leave the long-press menu on a phone.** Tap anywhere outside it, or press Android's Back.
+  The tap only closes the menu. Escape closes it too, and in the Mindmap dragging the node does.
+
+### Removed
+- **The flick up to edit is gone.** On a touchscreen, flicking up on a row or node no longer opens its
+  editor, so it only scrolls. To edit, long-press and choose Edit.
+
 ## [1.2.1] — 2026-12-29
 
 ### Added

@@ -15,6 +15,8 @@ const bridge = {
   requestPermission: vi.fn(),
   fetchToken: vi.fn(),
   openSettings: vi.fn(),
+  resultSeconds: () => 3,
+  setResultSeconds: vi.fn(),
   takeOpenedNotification: vi.fn(() => ""),
 };
 

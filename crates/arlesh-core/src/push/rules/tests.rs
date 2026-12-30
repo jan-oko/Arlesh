@@ -171,6 +171,7 @@ fn observed(facts: &[(&str, Channel)], locked: bool) -> Observed {
                 channel: *channel,
                 task: Some(tkey("task", 1)),
                 title: None,
+                content: Default::default(),
             })
             .collect(),
         capacity_locked: locked,

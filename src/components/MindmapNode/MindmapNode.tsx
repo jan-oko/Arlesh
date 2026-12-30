@@ -47,6 +47,10 @@ export default function MindmapNode({ node: held, parentKind, position, isSelect
 
   const { width, height, fontSize, iconWidth, lineHeight, lineCount: displayLineCount } = computeNodeDimensions(position.depth, node.title);
 
+  // A drag from the hold that opened the menu closes it: the phone's sheet would cover the drop
+  // targets. Set while rendering, as the line count below is.
+  if (isDragSource === true && contextMenu !== null) setContextMenu(null);
+
   // Tracks visual line count during editing so the node rect expands in real time.
   // React's getDerivedStateFromProps pattern: setting state during render is safe when
   // guarded by a changed-value check (no infinite loop, React re-renders once).

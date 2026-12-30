@@ -4,6 +4,8 @@ use super::*;
 use crate::access::model::{NodeKey, NodeTable};
 use crate::board::ChangeOrigin;
 use crate::database::session::SessionFactory;
+use crate::nodes::id::RowId;
+use crate::push::model::{Action, WaitShape};
 use chrono::NaiveDate;
 use sqlx::sqlite::SqlitePoolOptions;
 
@@ -58,24 +60,25 @@ async fn a_new_device_is_baselined_and_a_known_one_keeps_its_record() {
 
     assert!({
         set_capacity(&mut db, true).await;
-        register_device(&mut db, "phone", "token-1", noon())
+        register_device(&mut db, "phone", "token-1", &[], noon())
     }
     .await
     .unwrap());
-    let sent = db.push().sent("phone").await.unwrap();
+    let mut sent = db.push().sent("phone").await.unwrap();
+    sent.retain(|entry| entry.key != crate::push::model::SUPPORTS_KEY);
     assert_eq!(sent.len(), 1, "the lock it found is already told");
     assert_eq!(sent[0].value, "locked");
 
     // The lock clears while the app is away, and the app comes back with a new token.
     assert!(!{
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "phone", "token-2", noon())
+        register_device(&mut db, "phone", "token-2", &[], noon())
     }
     .await
     .unwrap());
     let plans = {
         set_capacity(&mut db, false).await;
-        plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
     }
     .await
     .unwrap();
@@ -89,14 +92,14 @@ async fn what_is_recorded_is_not_planned_again() {
     let mut db = factory.begin().await.unwrap();
     {
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "phone", "t", noon())
+        register_device(&mut db, "phone", "t", &[], noon())
     }
     .await
     .unwrap();
 
     let plans = {
         set_capacity(&mut db, true).await;
-        plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
     }
     .await
     .unwrap();
@@ -113,7 +116,7 @@ async fn what_is_recorded_is_not_planned_again() {
 
     assert!({
         set_capacity(&mut db, true).await;
-        plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
     }
     .await
     .unwrap()
@@ -126,13 +129,13 @@ async fn a_token_belongs_to_one_device() {
     let mut db = factory.begin().await.unwrap();
     {
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "old-name", "shared", noon())
+        register_device(&mut db, "old-name", "shared", &[], noon())
     }
     .await
     .unwrap();
     {
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "new-name", "shared", noon())
+        register_device(&mut db, "new-name", "shared", &[], noon())
     }
     .await
     .unwrap();
@@ -153,7 +156,7 @@ async fn revoking_a_device_takes_its_registration_with_it() {
         .unwrap();
     {
         set_capacity(&mut db, true).await;
-        register_device(&mut db, "phone", "t", noon())
+        register_device(&mut db, "phone", "t", &[], noon())
     }
     .await
     .unwrap();
@@ -166,7 +169,9 @@ async fn revoking_a_device_takes_its_registration_with_it() {
 
 async fn phone_on_a_clear_board(db: &mut Db<Transactional>) {
     set_capacity(db, false).await;
-    register_device(db, "phone", "t", noon()).await.unwrap();
+    register_device(db, "phone", "t", &[], noon())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -176,8 +181,12 @@ async fn locking_an_account_by_hand_pushes_nothing_now_or_later() {
     phone_on_a_clear_board(&mut db).await;
 
     set_capacity(&mut db, true).await;
-    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User).await.unwrap();
-    let later_by_time = plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
+    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User, None)
+        .await
+        .unwrap();
+    let later_by_time = plan_all(&mut db, noon(), ChangeOrigin::Time, None)
+        .await
+        .unwrap();
 
     assert!(by_the_user.is_empty());
     assert!(later_by_time.is_empty(), "it was recorded as told");
@@ -189,12 +198,16 @@ async fn unlocking_by_hand_pushes_nothing_but_the_same_lock_by_an_agent_does() {
     let mut db = factory.begin().await.unwrap();
     phone_on_a_clear_board(&mut db).await;
     set_capacity(&mut db, true).await;
-    plan_all(&mut db, noon(), ChangeOrigin::User).await.unwrap();
+    plan_all(&mut db, noon(), ChangeOrigin::User, None)
+        .await
+        .unwrap();
 
     set_capacity(&mut db, false).await;
-    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User).await.unwrap();
+    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User, None)
+        .await
+        .unwrap();
     set_capacity(&mut db, true).await;
-    let by_an_agent = plan_all(&mut db, noon(), ChangeOrigin::Agent)
+    let by_an_agent = plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
         .await
         .unwrap();
 
@@ -210,7 +223,444 @@ async fn a_lock_found_by_a_look_with_no_write_is_pushed() {
     phone_on_a_clear_board(&mut db).await;
 
     set_capacity(&mut db, true).await;
-    let plans = plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
+    let plans = plan_all(&mut db, noon(), ChangeOrigin::Time, None)
+        .await
+        .unwrap();
 
     assert_eq!(plans.len(), 1);
+}
+
+/// Lays an open question on a new agentic Task, and answers the events `supports` is owed for it.
+async fn events_for(supports: &[String]) -> Vec<crate::push::model::PushEvent> {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let task = crate::tasks::create_task(
+        &mut db,
+        crate::tasks::model::CreateTaskRequest {
+            title: "Work".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            agentic: Some(crate::tasks::model::TaskAgentic::Yes),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    crate::tasks::create_expectation(
+        &mut db,
+        crate::tasks::model::CreateExpectationRequest {
+            title: "PR is up".into(),
+            parent_type: "task".into(),
+            parent_id: task.id,
+            agentic: true,
+            agentic_note: Some("Please look".into()),
+            review: Some(crate::tasks::model::ReviewDetails {
+                links: vec![crate::tasks::model::ReviewLink {
+                    label: "PR".into(),
+                    url: "https://example.org/pull/3".into(),
+                }],
+                hand_tests: Vec::new(),
+            }),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let plans = plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
+        .await
+        .unwrap();
+    plans.into_iter().flat_map(|plan| plan.events).collect()
+}
+
+#[tokio::test]
+async fn an_app_without_buttons_is_sent_exactly_what_it_was_before() {
+    let events = events_for(&[]).await;
+
+    let sent = serde_json::to_value(&events[0]).unwrap();
+    let mut fields: Vec<&String> = sent.as_object().unwrap().keys().collect();
+    fields.sort();
+
+    assert_eq!(fields, ["channel", "key", "task", "title", "value"]);
+}
+
+#[tokio::test]
+async fn an_app_with_buttons_is_sent_them_with_the_reviews_text() {
+    let events = events_for(&["actions".to_owned()]).await;
+
+    let content = &events[0].content;
+
+    assert_eq!(content.actions, [Action::Approve, Action::RequestChanges]);
+    assert_eq!(content.body.as_deref(), Some("PR is up\n\nPlease look"));
+    assert_eq!(content.kind, Some(WaitShape::Review));
+    assert!(content.merges);
+}
+
+#[tokio::test]
+async fn what_a_device_supports_survives_a_look() {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", &["actions".to_owned()], noon())
+        .await
+        .unwrap();
+
+    plan_all(&mut db, noon(), ChangeOrigin::Time, None)
+        .await
+        .unwrap();
+
+    let sent = db.push().sent("phone").await.unwrap();
+    assert!(rules::message::supports(&sent, "actions"));
+}
+
+/// A registered device that supports `supports`, and a Commitment of 3 November under an Aspect,
+/// made after it registered. It asks at six on the 4th.
+async fn committed(supports: &[String]) -> (crate::database::session::SessionFactory, String) {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let yesterday = crate::scopes::key::ScopeKey::Day {
+        date: noon().date().pred_opt().unwrap(),
+    };
+    let commitment = crate::tasks::create_commitment(
+        &mut db,
+        crate::tasks::model::CreateCommitmentRequest {
+            title: "No screens".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            time_scope: Some(crate::tasks::model::TimeScope::single(yesterday)),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    (factory, format!("commitment:{}", commitment.id))
+}
+
+fn both() -> Vec<String> {
+    vec!["actions".to_owned(), "commitment_due".to_owned()]
+}
+
+async fn owed(
+    factory: &crate::database::session::SessionFactory,
+    now: chrono::NaiveDateTime,
+    origin: ChangeOrigin,
+    looked_at: Option<chrono::NaiveDateTime>,
+) -> Vec<crate::push::model::PushEvent> {
+    let mut db = factory.begin().await.unwrap();
+    let plans = plan_all(&mut db, now, origin, looked_at).await.unwrap();
+    db.commit().await.unwrap();
+    plans.into_iter().flat_map(|plan| plan.events).collect()
+}
+
+#[tokio::test]
+async fn a_waiting_commitment_is_asked_about_with_its_buttons() {
+    let (factory, key) = committed(&both()).await;
+
+    let events = owed(&factory, noon(), ChangeOrigin::Time, None).await;
+
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].key, key);
+    assert_eq!(
+        events[0].content.actions,
+        [Action::Kept, Action::Broken, Action::AskLater]
+    );
+}
+
+#[tokio::test]
+async fn a_device_without_the_channel_is_not_asked() {
+    let (factory, _) = committed(&["actions".to_owned()]).await;
+
+    assert!(owed(&factory, noon(), ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn what_waits_when_a_device_first_supports_commitments_counts_as_told() {
+    let (factory, _) = committed(&["actions".to_owned()]).await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", &both(), noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    assert!(owed(&factory, noon(), ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn the_users_own_write_does_not_swallow_what_time_asked() {
+    let (factory, _) = committed(&both()).await;
+    let before = noon().date().and_hms_opt(5, 59, 0).unwrap();
+
+    let told = owed(&factory, noon(), ChangeOrigin::User, Some(before)).await;
+
+    assert_eq!(told.len(), 1);
+}
+
+#[tokio::test]
+async fn a_commitment_that_was_due_before_the_last_look_is_the_users_own_news() {
+    let (factory, _) = committed(&both()).await;
+
+    let told = owed(&factory, noon(), ChangeOrigin::User, Some(noon())).await;
+
+    assert!(told.is_empty());
+    assert!(owed(&factory, noon(), ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn ask_later_asks_this_device_again_an_hour_on() {
+    let (factory, key) = committed(&both()).await;
+    owed(&factory, noon(), ChangeOrigin::Time, None).await;
+    let mut db = factory.begin().await.unwrap();
+
+    let outcome = remind(&mut db, "phone", &key, noon()).await.unwrap();
+    db.commit().await.unwrap();
+
+    assert!(matches!(
+        outcome,
+        crate::push::model::ActOutcome::Done {
+            note: Some(crate::push::model::ActNote::Reminder { .. }),
+            ..
+        }
+    ));
+    let soon = noon() + chrono::TimeDelta::minutes(59);
+    assert!(owed(&factory, soon, ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+    let due = noon() + chrono::TimeDelta::minutes(61);
+    let again = owed(&factory, due, ChangeOrigin::User, Some(soon)).await;
+    assert_eq!(again.len(), 1);
+}
+
+/// A device that mirrors Tasks in progress, and one Task it has, which `status` then sets.
+async fn mirrored() -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+) {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    let supports = vec!["actions".to_owned(), "task_progress".to_owned()];
+    register_device(&mut db, "phone", "token", &supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let task = crate::tasks::create_task(
+        &mut db,
+        crate::tasks::model::CreateTaskRequest {
+            title: "Ship".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    (factory, task.id)
+}
+
+async fn set_status(
+    factory: &crate::database::session::SessionFactory,
+    task: &crate::nodes::id::NodeId,
+    status: crate::tasks::model::TaskStatus,
+) {
+    let mut db = factory.begin().await.unwrap();
+    let update = crate::tasks::model::UpdateTaskRequest {
+        status: Some(crate::tasks::model::Status::Ordinary(status)),
+        ..Default::default()
+    };
+    crate::nodes::composite::update_task_confirmed(&mut db, task, update, false, None, noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+}
+
+/// Looks, and records what was owed as sent.
+async fn sent_after(
+    factory: &crate::database::session::SessionFactory,
+    origin: ChangeOrigin,
+) -> Vec<crate::push::model::PushEvent> {
+    let events = owed(factory, noon(), origin, Some(noon())).await;
+    let mut db = factory.begin().await.unwrap();
+    record(&mut db, "phone", &rules::told(&events), "now")
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+    events
+}
+
+#[tokio::test]
+async fn a_task_the_user_starts_is_mirrored_once_with_done_and_pause() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].content.actions, [Action::Done, Action::Pause]);
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}
+
+#[tokio::test]
+async fn leaving_progress_withdraws_it_and_starting_again_shows_it_again() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    set_status(&factory, &task, TaskStatus::Started).await;
+    let withdrawn = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(withdrawn.len(), 1);
+    assert_eq!(withdrawn[0].value, crate::push::model::WITHDRAWN);
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    assert_eq!(sent_after(&factory, ChangeOrigin::User).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_withdrawal_the_push_service_did_not_take_is_tried_again() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+    set_status(&factory, &task, TaskStatus::Done).await;
+
+    let unsent = owed(&factory, noon(), ChangeOrigin::Agent, None).await;
+    let again = owed(&factory, noon(), ChangeOrigin::Agent, None).await;
+
+    assert_eq!(unsent, again);
+    assert_eq!(again.len(), 1);
+}
+
+#[tokio::test]
+async fn pause_sets_it_started_and_sent_twice_writes_once() {
+    use crate::push::model::{ActOutcome, ActRequest};
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let offered = sent_after(&factory, ChangeOrigin::Agent).await;
+    let press = ActRequest {
+        key: offered[0].key.clone(),
+        action: Action::Pause,
+        basis: offered[0].content.basis.clone(),
+        text: None,
+    };
+
+    let first = act::press(&factory, &press, noon()).await.unwrap();
+    let second = act::press(&factory, &press, noon()).await.unwrap();
+
+    assert_eq!(
+        first,
+        ActOutcome::Done {
+            note: None,
+            step: None,
+        }
+    );
+    assert_eq!(second, ActOutcome::Already { note: None });
+}
+
+/// Presses `action` on the mirrored Task inside a Gesture, as the server does, and answers the
+/// undo step the press names.
+async fn pressed_in_a_step(
+    factory: &crate::database::session::SessionFactory,
+    stacks: &crate::undo::stacks::UndoStacks,
+    action: Action,
+) -> crate::undo::model::GestureId {
+    use crate::push::model::{ActOutcome, ActRequest};
+    let offered = sent_after(factory, ChangeOrigin::Agent).await;
+    let press = ActRequest {
+        key: offered[0].key.clone(),
+        action,
+        basis: offered[0].content.basis.clone(),
+        text: None,
+    };
+    let mut db = factory.connect().await.unwrap();
+    db.undo().open_gesture().await.unwrap();
+    drop(db);
+    let outcome = act::press(factory, &press, noon()).await.unwrap();
+    crate::undo::close_gesture(factory, stacks).await.unwrap();
+    let ActOutcome::Done {
+        step: Some(step), ..
+    } = outcome
+    else {
+        panic!("the press named no step: {outcome:?}");
+    };
+    crate::undo::model::GestureId(step)
+}
+
+#[tokio::test]
+async fn a_press_is_taken_back_once_and_only_while_nothing_it_wrote_changed() {
+    use crate::push::model::UndoOutcome;
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    let stacks = crate::undo::stacks::UndoStacks::new();
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    let step = pressed_in_a_step(&factory, &stacks, Action::Pause).await;
+
+    let first = act::undo(&factory, &stacks, &step, noon()).await.unwrap();
+    let second = act::undo(&factory, &stacks, &step, noon()).await.unwrap();
+
+    assert_eq!(first, UndoOutcome::Undone);
+    assert_eq!(second, UndoOutcome::Already);
+    assert!(stacks.status().undo.is_none());
+
+    sent_after(&factory, ChangeOrigin::Agent).await;
+    set_status(&factory, &task, TaskStatus::Todo).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    let step = pressed_in_a_step(&factory, &stacks, Action::Done).await;
+    set_status(&factory, &task, TaskStatus::Started).await;
+
+    let changed = act::undo(&factory, &stacks, &step, noon()).await.unwrap();
+
+    assert_eq!(changed, UndoOutcome::Stale);
+}
+
+#[tokio::test]
+async fn cancelling_ask_later_leaves_no_reminder() {
+    use crate::push::model::UndoOutcome;
+    let (factory, _) = mirrored().await;
+    let mut db = factory.begin().await.unwrap();
+    let put_off = crate::push::model::SentEntry {
+        key: "commitment:1".into(),
+        value: rules::commitments::put_off(noon()),
+    };
+    db.push().record("phone", &[put_off], "now").await.unwrap();
+
+    let first = cancel_reminder(&mut db, "phone", "commitment:1", noon())
+        .await
+        .unwrap();
+    let second = cancel_reminder(&mut db, "phone", "commitment:1", noon())
+        .await
+        .unwrap();
+
+    assert_eq!(first, UndoOutcome::Undone);
+    assert_eq!(second, UndoOutcome::Already);
 }

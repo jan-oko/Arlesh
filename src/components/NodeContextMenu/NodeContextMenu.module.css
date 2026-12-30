@@ -38,6 +38,11 @@
   margin: var(--space-1) 0;
 }
 
+/* The sheet's backdrop, the other sheets' own; drawn in the phone layout only (`ContextMenuShell`). */
+.backdrop {
+  composes: backdrop from "../BottomSheet/BottomSheet.module.css";
+}
+
 /* The phone layout (docs/spec/touch.md; the breakpoint is `PHONE_LAYOUT_QUERY`): a context menu rises from the bottom as a sheet. */
 @media (max-width: 699.98px) {
   .menu {

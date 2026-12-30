@@ -819,6 +819,14 @@ android|desktop [--host host[:port]] [--serial S] [--ssh [user@]host[:port]]`; t
 `$XDG_CONFIG_HOME/arlesh/box-devices.json`, never in the repo. Without a target, `run` reuses the last
 one.
 
+**A box app gets no notifications unless asked** (user, 2026-12-30). Before every Android launch
+`run` takes `POST_NOTIFICATIONS` back from the box package (`pm revoke`, which also undoes a grant an
+earlier run left), so it posts none; the app asks for the permission only from Settings →
+Notifications, never at launch, so it does not nag either. `run --notifications` grants it instead,
+and that launch registers the push token. Both act on `com.atai.arlesh.box.*` only, never the release
+app. A run without the flag also takes back a permission allowed by hand. Android before 13 has no
+such permission: the revoke is a note there, and the box app is not silenced by box.
+
 **Settings file.** `box` reads `$XDG_CONFIG_HOME/arlesh/box.env` (beside `box-devices.json`, never in
 the repo) before any subcommand, so the Firebase step and every `box server` it starts inherit it. A
 missing file does nothing. The format is `KEY=value` per line; blank lines and `#` comments are
@@ -1018,7 +1026,10 @@ More of the tool, for trying pairing and the phone build:
   `arlesh-server pin approve|list` against that server's database. They are for pairing real
   (non-box) devices, such as the release APK; box builds are pre-bound.
 - An Android `run` builds a debug-signed APK that installs beside the real app as
-  `com.atai.arlesh.box.<branch>`, labelled "Arlesh (<branch>)" (the two files that carry the name
+  `com.atai.arlesh.box.<branch>`, labelled "<slug> (Arlesh)" (user, 2026-12-30: an app drawer cuts
+  a long label short, so what tells the box apart comes first; a leading short id of 8 or more hex
+  characters is dropped, a branch with none keeps its whole name, and a change of label rebuilds and
+  reinstalls) (the two files that carry the name
   are patched for the build and restored; the backups live under `$XDG_STATE_HOME/arlesh/box/backups/`,
   never beside the files, because the resource merger rejects a stray `strings.xml.box-orig`). Firebase, per branch, when
   `ARLESH_BOX_FIREBASE_PROJECT` is set (`--no-firebase` skips it).

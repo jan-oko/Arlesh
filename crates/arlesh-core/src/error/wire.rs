@@ -103,6 +103,11 @@ impl WireError {
         self.kind
     }
 
+    /// The error's human-readable description.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
     /// The error's structured payload, if any.
     pub fn details(&self) -> Option<&serde_json::Value> {
         self.details.as_ref()

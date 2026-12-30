@@ -62,6 +62,8 @@
     "allow": "Allow notifications",
     "switches": "Each of these is its own channel. Switch them on or off, and set their sound, in Android's notification settings.",
     "openSettings": "Open Android notification settings",
+    "resultStays": "How long a result such as “Done” stays on screen, with its Undo",
+    "resultStaysUnit": "seconds",
     "channel": {
       "agent_question": "Agent questions",
       "task_overdue": "Overdue tasks",

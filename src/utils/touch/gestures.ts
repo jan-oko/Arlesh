@@ -17,12 +17,6 @@ export const TAP_SLOP_PX = 10;
 export const LONG_PRESS_MS = 500;
 /** The window for the second tap of a double-tap. */
 export const DOUBLE_TAP_MS = 300;
-/** A flick up is quick: any slower and the move was a scroll. */
-export const FLICK_MAX_MS = 250;
-/** A flick up covers at least this much… */
-export const FLICK_MIN_PX = 30;
-/** …and no more than this: a longer move was a scroll, however fast. */
-export const FLICK_MAX_PX = 160;
 /** A row swipe covers at least this much sideways. */
 export const SWIPE_MIN_PX = 60;
 /** And takes no longer than this; a slow sideways drag is not a swipe. */
@@ -30,10 +24,9 @@ export const SWIPE_MAX_MS = 800;
 /** A move is along an axis when it is at least this many times longer along it than across. */
 const AXIS_RATIO = 2;
 
-/** What a single finger's touch, released without a long-press, amounts to. */
+/** What a single finger's touch, released without a long-press, amounts to. A vertical move is never one: it is the scroll. */
 export type SingleFingerGesture =
   | { kind: "tap" }
-  | { kind: "flickUp" }
   | { kind: "swipe"; direction: "left" | "right" }
   | { kind: "none" };
 
@@ -43,20 +36,15 @@ export function isStill(start: TouchSample, now: TouchSample): boolean {
 }
 
 /**
- * Classifies a released single touch. A tap stays still; a flick up is quick, short and upward;
- * a swipe is long enough sideways. Anything else — a slow or long vertical move — was a scroll,
- * which the browser has already handled.
+ * Classifies a released single touch. A tap stays still; a swipe is long enough sideways. Anything
+ * else — any vertical move, at any speed — was a scroll, which the browser has already handled.
  */
 export function classifyRelease(start: TouchSample, end: TouchSample): SingleFingerGesture {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const duration = end.t - start.t;
   if (isStill(start, end)) return { kind: "tap" };
-  const vertical = Math.abs(dy) >= AXIS_RATIO * Math.abs(dx);
   const horizontal = Math.abs(dx) >= AXIS_RATIO * Math.abs(dy);
-  if (vertical && dy < 0 && duration <= FLICK_MAX_MS && -dy >= FLICK_MIN_PX && -dy <= FLICK_MAX_PX) {
-    return { kind: "flickUp" };
-  }
   if (horizontal && Math.abs(dx) >= SWIPE_MIN_PX && duration <= SWIPE_MAX_MS) {
     return { kind: "swipe", direction: dx > 0 ? "right" : "left" };
   }

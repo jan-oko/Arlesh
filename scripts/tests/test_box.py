@@ -67,8 +67,18 @@ class PackageNames(unittest.TestCase):
     def test_empty_gets_a_prefix(self) -> None:
         self.assertEqual(box.box_segment(""), "b")
 
-    def test_label(self) -> None:
-        self.assertEqual(box.box_label("x"), "Arlesh (x)")
+    def test_the_label_leads_with_what_tells_the_box_apart(self) -> None:
+        # An app drawer cuts a long label short, so "Arlesh (..." reads as the real app.
+        cases = {
+            "01a2c270-flick-after-hold": "flick-after-hold (Arlesh)",
+            "01a2be1b5a-notification-actions": "notification-actions (Arlesh)",
+            "ccc-replica": "ccc-replica (Arlesh)",
+            "142-notification-opens-review": "142-notification-opens-review (Arlesh)",
+            "01a2c270": "01a2c270 (Arlesh)",
+            "01a2c270-": "01a2c270- (Arlesh)",
+        }
+        for branch, label in cases.items():
+            self.assertEqual(box.box_label(branch), label, branch)
 
 
 class CiPatch(unittest.TestCase):
@@ -93,7 +103,7 @@ class CiPatch(unittest.TestCase):
             self.assertEqual(box.main(args), 0)
             first = (gradle.read_text(), strings.read_text())
             self.assertIn(f'applicationId = "{box.box_package(branch)}"', first[0])
-            self.assertIn("Arlesh (289-pairing)", first[1])
+            self.assertIn("289-pairing (Arlesh)", first[1])
             self.assertEqual(
                 box.box_package(branch), "com.atai.arlesh.box.b289_pairing"
             )
@@ -148,6 +158,18 @@ class Stamp(unittest.TestCase):
         self.assertEqual(before, box.worktree_stamp(self.wt))
         (self.wt / "new.txt").write_text("x")
         self.assertNotEqual(before, box.worktree_stamp(self.wt))
+
+    def test_an_apk_built_under_another_label_is_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            os.environ["XDG_STATE_HOME"] = t
+            apk = Path(t) / "app.apk"
+            apk.write_text("x")
+            box.record_built("android", "b", box.worktree_stamp(self.wt))  # before labels counted
+            self.assertTrue(box.is_stale("android", "b", box.android_stamp(self.wt, "b"), apk))
+            box.record_built("android", "b", box.android_stamp(self.wt, "b"))
+            self.assertFalse(box.is_stale("android", "b", box.android_stamp(self.wt, "b"), apk))
+            with mock.patch.object(box, "box_label", return_value="other"):
+                self.assertTrue(box.is_stale("android", "b", box.android_stamp(self.wt, "b"), apk))
 
     def test_is_stale_follows_recorded_stamp(self) -> None:
         with tempfile.TemporaryDirectory() as t:
@@ -1357,7 +1379,7 @@ class ContentKeys(unittest.TestCase):
             self.assertEqual(box.workspace_crates(self.wt), self.crates)
 
 
-class NotificationGrant(unittest.TestCase):
+class NotificationPermission(unittest.TestCase):
     def run_grant(self, out: str, code: int = 0, package: str = "com.atai.arlesh.box.b") -> list[list[str]]:
         calls: list[list[str]] = []
 
@@ -1391,7 +1413,7 @@ class NotificationGrant(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.run_grant("", code=255)
 
-    def test_launch_grants_before_it_starts_the_app(self) -> None:
+    def test_revokes_post_notifications_from_the_box_package(self) -> None:
         calls: list[list[str]] = []
 
         def fake_capture(cmd, cwd=None):  # type: ignore[no-untyped-def]
@@ -1399,9 +1421,53 @@ class NotificationGrant(unittest.TestCase):
             return FakeProc()
 
         with mock.patch.object(box, "capture", fake_capture):
-            box.launch_android("b", "s:1")
+            box.revoke_notifications("s:1", "com.atai.arlesh.box.b")
+        self.assertEqual(
+            calls,
+            [["adb", "-s", "s:1", "shell", "pm", "revoke", "com.atai.arlesh.box.b",
+              "android.permission.POST_NOTIFICATIONS"]],
+        )
+
+    def test_revoke_never_touches_the_release_app_or_a_lookalike(self) -> None:
+        for package in ("com.atai.arlesh", "com.atai.arlesh.boxed", "com.atai.arlesh.box"):
+            with mock.patch.object(box, "capture") as capture, self.assertRaises(box.BoxError):
+                box.revoke_notifications("s:1", package)
+            capture.assert_not_called()
+
+    def test_a_failed_revoke_is_a_note_not_a_failure(self) -> None:
+        err = io.StringIO()
+        with (
+            mock.patch.object(box, "capture", return_value=FakeProc("Unknown permission: x\n")),
+            contextlib.redirect_stderr(err),
+        ):
+            box.revoke_notifications("s:1", "com.atai.arlesh.box.b")
+        self.assertIn("not revoked", err.getvalue())
+
+    def launch_calls(self, **options: bool) -> list[list[str]]:
+        calls: list[list[str]] = []
+
+        def fake_capture(cmd, cwd=None):  # type: ignore[no-untyped-def]
+            calls.append(list(cmd))
+            return FakeProc()
+
+        with mock.patch.object(box, "capture", fake_capture):
+            box.launch_android("b", "s:1", **options)
+        return calls
+
+    def test_launch_takes_the_permission_back_by_default(self) -> None:
+        calls = self.launch_calls()
+        self.assertIn("revoke", calls[0])
+        self.assertNotIn("grant", [word for call in calls for word in call])
+        self.assertIn("monkey", calls[1])
+
+    def test_launch_grants_before_it_starts_the_app_when_asked(self) -> None:
+        calls = self.launch_calls(notifications=True)
         self.assertIn("grant", calls[0])
         self.assertIn("monkey", calls[1])
+
+    def test_run_has_notifications_off_unless_asked(self) -> None:
+        self.assertFalse(box.parse_args(["run", "b", "pixel"]).notifications)
+        self.assertTrue(box.parse_args(["run", "b", "pixel", "--notifications"]).notifications)
 
 
 FAKE_GH = """#!__PY__

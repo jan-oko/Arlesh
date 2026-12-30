@@ -307,7 +307,8 @@ impl HttpBackend {
         let response = match request.send().await {
             Ok(response) => response,
             Err(error) => {
-                tracing::warn!(error = %error, "the server could not be reached");
+                // Without the URL: the server's address belongs in no log.
+                tracing::warn!(error = %error.without_url(), "the server could not be reached");
                 self.record_failure();
                 return Err(unreachable_error());
             }

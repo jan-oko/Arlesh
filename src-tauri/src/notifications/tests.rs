@@ -174,6 +174,7 @@ fn the_capacity_lock_has_words_without_a_task() {
         channel: Channel::CapacityLocked,
         task: None,
         title: None,
+        content: Default::default(),
     };
     assert_eq!(notice_for(&event).text, "Agent capacity lock set");
 }
@@ -225,6 +226,7 @@ fn a_question_notice_knows_its_wait_from_the_fact_key() {
         channel: Channel::AgentQuestion,
         task: Some("task-12".into()),
         title: Some("Ship?".into()),
+        content: Default::default(),
     };
     assert_eq!(notice_for(&event).wait.as_deref(), Some("0190-aaaa"));
 }
@@ -237,6 +239,7 @@ fn only_a_question_notice_carries_a_wait() {
         channel: Channel::TaskOverdue,
         task: Some("task-12".into()),
         title: Some("Ship".into()),
+        content: Default::default(),
     };
     assert_eq!(notice_for(&event).wait, None);
 }

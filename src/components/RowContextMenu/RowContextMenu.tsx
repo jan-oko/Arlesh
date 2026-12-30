@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { ArchiveOffer } from "@/utils/hand-archive";
+import ContextMenuShell from "@/components/ContextMenuShell/ContextMenuShell";
 import styles from "@/components/NodeContextMenu/NodeContextMenu.module.css";
 
 interface Props {
@@ -12,28 +12,22 @@ interface Props {
   onArchive: () => void;
   /** Opens the row's editor (the row is already selected). */
   onEdit: () => void;
+  /** Deletes the row as the Delete key does (the row is already selected). */
+  onDelete: () => void;
   onClose: () => void;
 }
 
 /**
- * The List View's row context menu. It holds Edit — on every row, since full screen hides the action
- * bar's — and the hand archive (Task 269): Archive, or Unarchive on the row archived. Nothing else:
- * every other row gesture already has its key. Drawn in the Mindmap's menu style; a click outside closes it.
+ * The List View's row context menu, on a right-click or a long-press. It holds Edit — on every row,
+ * since full screen hides the action bar's —, the hand archive (Task 269): Archive, or Unarchive on
+ * the row archived, and Delete, set apart at the end as in the Mindmap's menu. Every other row
+ * gesture already has its key. Drawn in the Mindmap's menu style; `ContextMenuShell` closes it.
  */
-export default function RowContextMenu({ x, y, archive, onArchive, onEdit, onClose }: Props) {
+export default function RowContextMenu({ x, y, archive, onArchive, onEdit, onDelete, onClose }: Props) {
   const { t } = useTranslation("contextMenu");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handler = (event: MouseEvent) => {
-      if (ref.current !== null && event.target instanceof Node && !ref.current.contains(event.target)) onClose();
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [onClose]);
 
   return createPortal(
-    <div ref={ref} className={styles.menu} style={{ left: x, top: y }} role="menu">
+    <ContextMenuShell x={x} y={y} onClose={onClose}>
       <button type="button" role="menuitem" className={styles.item} onClick={() => { onEdit(); onClose(); }}>
         {t("edit")}
       </button>
@@ -42,7 +36,11 @@ export default function RowContextMenu({ x, y, archive, onArchive, onEdit, onClo
           {t(archive)}
         </button>
       )}
-    </div>,
+      <div className={styles.separator} role="separator" />
+      <button type="button" role="menuitem" className={styles.item} onClick={() => { onDelete(); onClose(); }}>
+        {t("delete")}
+      </button>
+    </ContextMenuShell>,
     document.body,
   );
 }

@@ -1,0 +1,91 @@
+//! The Tasks in progress a phone mirrors, one notification each, for as long as they are. See
+//! `docs/spec/notifications.md`, *Tasks in progress*.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::{
+    mindmap::model::MindmapLoad,
+    nodes::id::NodeId,
+    tasks::model::{AgenticStatus, Status, Task, TaskStatus},
+};
+
+use super::{
+    super::model::{Channel, Content, PushEvent, WITHDRAWN},
+    actions::{self, Subject},
+    subject,
+};
+
+/// How the key of a Task in progress starts.
+const KEY_PREFIX: &str = "progress:";
+
+/// Whether `key` records a Task in progress.
+pub fn is_progress(key: &str) -> bool {
+    key.starts_with(KEY_PREFIX)
+}
+
+/// The Tasks of `load` that are being worked on and read Live: In Progress, or an Agentic one
+/// Doing. Left out: one that reads so only from its sub-items, which was not set; one with a
+/// sub-task being worked on, which has the notification; and one with no button to press.
+pub fn in_progress(load: &MindmapLoad) -> Vec<PushEvent> {
+    let live: Vec<&Task> = load
+        .tasks
+        .iter()
+        .filter(|task| worked_on(task))
+        .filter(|task| !subject::is_archived(&load.lifecycles, "task", &task.id))
+        .collect();
+    let above = above(load, &live);
+    live.into_iter()
+        .filter(|task| !task.compound && !above.contains(&task.id))
+        .filter(|task| !load.derived_in_progress.contains(&task.id))
+        .filter(|task| {
+            let subject = Subject::Progress(subject::task_state(load, task));
+            !actions::offer(&subject).actions.is_empty()
+        })
+        .map(|task| PushEvent {
+            key: format!("{KEY_PREFIX}{}", task.id),
+            value: String::new(),
+            channel: Channel::TaskProgress,
+            task: Some(format!("task-{}", task.id)),
+            title: Some(task.title.clone()),
+            content: Content::default(),
+        })
+        .collect()
+}
+
+/// Every Task that has one of `working` somewhere beneath it.
+fn above(load: &MindmapLoad, working: &[&Task]) -> HashSet<NodeId> {
+    let tasks: HashMap<&NodeId, &Task> = load.tasks.iter().map(|task| (&task.id, task)).collect();
+    let mut above = HashSet::new();
+    for task in working {
+        let mut current: &Task = task;
+        while current.parent_type == "task" && above.insert(current.parent_id.clone()) {
+            match tasks.get(&current.parent_id) {
+                Some(parent) => current = parent,
+                None => break,
+            }
+        }
+    }
+    above
+}
+
+fn worked_on(task: &Task) -> bool {
+    matches!(
+        task.status,
+        Status::Ordinary(TaskStatus::InProgress) | Status::Agentic(AgenticStatus::Doing)
+    )
+}
+
+/// The message that takes down the notification `key` names.
+pub fn withdrawal(key: &str) -> PushEvent {
+    PushEvent {
+        key: key.to_owned(),
+        value: WITHDRAWN.to_owned(),
+        channel: Channel::TaskProgress,
+        task: None,
+        title: None,
+        content: Content::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

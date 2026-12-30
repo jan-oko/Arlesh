@@ -13,7 +13,6 @@ export interface TouchGestureHandlers {
   /** A finger held still on a node and lifted: the node is selected; its quick action menu is the webview's `contextmenu`. */
   onLongPress: (id: string) => void;
   /** `target` is the element the finger went down on, for a view that asks where it was. */
-  onFlickUp: (id: string | null, target: Element) => void;
   onSwipe: (id: string | null, direction: "left" | "right", target: Element) => void;
   /**
    * Whether a tap on `id` waits out the double-tap window before it counts: the tap that deselects
@@ -70,6 +69,8 @@ interface Press {
   element: HTMLElement | null;
   target: Element;
   held: boolean;
+  /** Whether the webview has raised its own long-press: its delay may be shorter than ours. */
+  asked: boolean;
   dragging: boolean;
   /** Whether the swipe in the direction the finger is going would fly this element out. */
   leaves: boolean;
@@ -276,7 +277,7 @@ export function useTouchGestures(
         start, last: start, id,
         element: nodeElement instanceof HTMLElement ? nodeElement : null,
         target,
-        held: false, dragging: false, leaves: false, axis: null,
+        held: false, asked: false, dragging: false, leaves: false, axis: null,
       };
       clearHold();
       if (id === null) return;
@@ -344,7 +345,10 @@ export function useTouchGestures(
         on.holdDrag?.end(end.x, end.y);
         return;
       }
-      if (current.held && current.id !== null) {
+      // The webview's asking is a hold too, if the finger has stayed where it was: its menu is open,
+      // and this lift must not read as a tap on the node.
+      const hold = current.held || (current.asked && isStill(current.start, end));
+      if (hold && current.id !== null) {
         event.preventDefault();
         on.onLongPress(current.id);
         return;
@@ -354,7 +358,6 @@ export function useTouchGestures(
       // A tap on no node is the control's under it — a path header's segment, a pane's button.
       if (gesture.kind === "tap" && current.id === null) return;
       event.preventDefault();
-      if (gesture.kind === "flickUp") { on.onFlickUp(current.id, current.target); return; }
       if (gesture.kind === "swipe") {
         const { id, target } = current;
         const direction = gesture.direction;
@@ -390,7 +393,9 @@ export function useTouchGestures(
 
     // A long-press makes the webview raise its own context menu; a touch's gestures are ours.
     function onContextMenu(event: Event) {
-      if (event.timeStamp - lastTouchAt < 2000) event.preventDefault();
+      if (event.timeStamp - lastTouchAt >= 2000) return;
+      event.preventDefault();
+      if (press !== null) press.asked = true;
     }
 
     const listeners: ReadonlyArray<[string, (event: Event) => void, AddEventListenerOptions]> = [

@@ -152,6 +152,25 @@ pub fn plan(entries: &[JournalEntry], direction: Replay) -> Result<Vec<Statement
         .collect()
 }
 
+/// A count of the rows at `row_id` that read exactly as `image` does; with no image, of any row
+/// there at all.
+pub fn matching(
+    table: &str,
+    row_id: i64,
+    image: Option<&RowImage>,
+) -> Result<Statement, UndoError> {
+    let mut sql = format!(
+        "SELECT COUNT(*) FROM {} WHERE rowid = ?",
+        identifier(table)?
+    );
+    let mut values = vec![SqlValue::Integer(row_id)];
+    for (column, value) in image.into_iter().flat_map(RowImage::columns) {
+        sql.push_str(&format!(" AND {} IS ?", identifier(column)?));
+        values.push(SqlValue::read(column, value)?);
+    }
+    Ok(Statement { sql, values })
+}
+
 /// The image an entry must carry for the statement being built, or the reason it is unusable.
 ///
 /// The schema's CHECK constraints already pin which image each operation carries, so this only

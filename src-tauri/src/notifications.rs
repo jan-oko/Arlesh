@@ -91,6 +91,9 @@ pub fn notice_for(event: &PushEvent) -> Notice {
         Channel::TaskGenerated => format!("New task: {title}"),
         Channel::CapacityLocked => "Agent capacity lock set".to_owned(),
         Channel::CapacityCleared => "Agent capacity lock cleared".to_owned(),
+        // The phone's only: the desktop's facts never hold one.
+        Channel::CommitmentDue => format!("Kept or broken? {title}"),
+        Channel::TaskProgress => format!("In progress: {title}"),
     };
     Notice {
         channel: event.channel,
@@ -193,7 +196,7 @@ impl SwitchStore {
 
     fn set(&self, channel: Channel, enabled: bool) -> std::io::Result<()> {
         let mut switches = lock(&self.switches);
-        let off: Vec<Channel> = Channel::ALL
+        let off: Vec<Channel> = Channel::ON_DESKTOP
             .into_iter()
             .filter(|each| {
                 if *each == channel {
@@ -298,7 +301,7 @@ impl Notifications {
     /// Every event with whether the user has it switched on.
     pub fn switches(&self) -> Vec<Switch> {
         let switches = self.store.current();
-        Channel::ALL
+        Channel::ON_DESKTOP
             .into_iter()
             .map(|channel| Switch {
                 channel,

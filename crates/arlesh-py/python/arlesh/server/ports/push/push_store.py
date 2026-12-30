@@ -8,6 +8,11 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
+from arlesh.models import ActOutcome, UndoOutcome
+
+WITHDRAWN = "withdraw"
+"""The value of an event that takes a notification down, as the core marks it."""
+
 
 class Channel(StrEnum):
     """The kind of event a notification tells of. Each is one Android notification channel of the
@@ -18,6 +23,8 @@ class Channel(StrEnum):
     task_generated = "task_generated"
     capacity_locked = "capacity_locked"
     capacity_cleared = "capacity_cleared"
+    commitment_due = "commitment_due"
+    task_progress = "task_progress"
 
 
 class ChangeOrigin(StrEnum):
@@ -49,14 +56,41 @@ class PushEvent(BaseModel):
     """The Task it is about, keyed as the board keys it (``task-12``): what a tap opens."""
     title: str | None = None
     """The Task's title."""
+    actions: list[str] = []
+    """The buttons the notification offers, in order. Empty, as the rest below, for a device
+    whose app draws none; the core decides them and cuts the text to fit."""
+    basis: str | None = None
+    """The state the buttons were drawn for, which a press sends back."""
+    kind: str | None = None
+    """``question`` or ``review``, on an agent's wait."""
+    merges: bool = False
+    """Whether the review links a pull request."""
+    body: str | None = None
+    """The question's or review's text."""
+    cut: bool = False
+    """Whether that text was cut to fit."""
 
     def data(self) -> dict[str, str]:
         """The event as an FCM data message's fields, which are all strings."""
         data = {"channel": self.channel.value, "tag": self.key}
+        if self.value == WITHDRAWN:
+            return {**data, "withdraw": "1"}
         if self.task is not None:
             data["task"] = self.task
         if self.title is not None:
             data["title"] = self.title
+        if self.actions:
+            data["actions"] = ",".join(self.actions)
+        if self.basis is not None:
+            data["basis"] = self.basis
+        if self.kind is not None:
+            data["kind"] = self.kind
+        if self.merges:
+            data["merges"] = "1"
+        if self.body is not None:
+            data["body"] = self.body
+        if self.cut:
+            data["cut"] = "1"
         return data
 
 
@@ -79,9 +113,17 @@ class PushStore(ABC):
     event loop."""
 
     @abstractmethod
-    def register(self, client: str, fcm_token: str, *, now: datetime | None = None) -> bool:
+    def register(
+        self,
+        client: str,
+        fcm_token: str,
+        *,
+        supports: list[str] | None = None,
+        now: datetime | None = None,
+    ) -> bool:
         """Registers ``client``'s FCM token, replacing its last, and answers whether the device is
-        new. A new device is taken to have been told everything already true on the board."""
+        new. A new device is taken to have been told everything already true on the board.
+        ``supports`` is what its app understands, replaced by every registration."""
 
     @abstractmethod
     def unregister(self, client: str) -> bool:
@@ -93,12 +135,26 @@ class PushStore(ABC):
 
     @abstractmethod
     def plan(
-        self, *, origin: ChangeOrigin = ChangeOrigin.time, now: datetime | None = None
+        self,
+        *,
+        origin: ChangeOrigin = ChangeOrigin.time,
+        looked_at: datetime | None = None,
+        now: datetime | None = None,
     ) -> list[DevicePlan]:
         """What each device is owed at ``now`` (the local clock by default), from the board
         derived by the core's rules, after changes caused by ``origin``. A device owed nothing is
         left out. After the user's own changes every device is owed nothing: what they made true
-        is recorded as told."""
+        is recorded as told. A Commitment that came due since ``looked_at``, the last look, is
+        owed all the same: time asked for it."""
+
+    @abstractmethod
+    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
+        """**Ask later**: puts the Commitment ``key`` names off for ``client``, or says why it is
+        no longer waiting. It writes the push record only, never the board."""
+
+    @abstractmethod
+    def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:
+        """**Undo** of **Ask later**: no reminder comes for ``key``."""
 
     @abstractmethod
     def record(self, client: str, entries: list[SentEntry], *, now: datetime | None = None) -> None:

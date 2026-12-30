@@ -4,7 +4,8 @@ channel, through a fake push service."""
 from __future__ import annotations
 
 import asyncio
-import sqlite3
+import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from typing import Any
@@ -73,19 +74,46 @@ def server(start: Start, tokens: DatabaseTokenStore, sender: FakeSender) -> Iter
         yield client
 
 
+_HOLD_THE_ROOT = """
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as connection:
+    connection.execute(
+        "INSERT OR IGNORE INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)",
+        (sys.argv[2],),
+    )
+    connection.execute(
+        "INSERT OR IGNORE INTO agents (name, account, session_uuid, token_sha256, claim_kind, "
+        "claim_id, claimed_at, created_at) VALUES ('agent', 'work', 's', 'digest', "
+        "'domain', ?, '2026-11-04T09:00:00', '2026-11-04T09:00:00')",
+        (sys.argv[2],),
+    )
+"""
+
+
+_OPEN_TO_THE_MCP = """
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as connection:
+    connection.execute(
+        "INSERT INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)", (sys.argv[2],)
+    )
+"""
+
+
+def open_to_the_mcp(database: Any, domain: str) -> None:
+    """Opens ``domain`` to the MCP, from a process of its own, as :func:`set_capacity` does."""
+    subprocess.run([sys.executable, "-c", _OPEN_TO_THE_MCP, str(database), domain], check=True)
+
+
 def set_capacity(client: TestClient, database: Any, at_capacity: bool) -> None:
     """Puts an agent holding the root Aspect at capacity, or back in room: the account's lock."""
-    with sqlite3.connect(database) as connection:
-        connection.execute(
-            "INSERT OR IGNORE INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)",
-            (ROOT_ASPECT,),
-        )
-        connection.execute(
-            "INSERT OR IGNORE INTO agents (name, account, session_uuid, token_sha256, claim_kind, "
-            "claim_id, claimed_at, created_at) VALUES ('agent', 'work', 's', 'digest', "
-            "'domain', ?, '2026-11-04T09:00:00', '2026-11-04T09:00:00')",
-            (ROOT_ASPECT,),
-        )
+    # In a process of its own. The sqlite3 module and the core link two SQLite libraries, and a
+    # process's locks are its own: closing one's connection can take the WAL from under the other,
+    # which then answers "disk I/O error".
+    subprocess.run(
+        [sys.executable, "-c", _HOLD_THE_ROOT, str(database), str(ROOT_ASPECT)], check=True
+    )
     locked = client.put("/agent-accounts/lock", json={"label": "work", "locked": at_capacity})
     assert locked.status_code == 204, locked.text
 
@@ -458,10 +486,7 @@ def test_a_question_an_agent_asks_is_still_pushed(
     server_db: Any,
 ) -> None:
     register(server, phone)
-    with sqlite3.connect(server_db) as connection:
-        connection.execute(
-            "INSERT INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)", (domain,)
-        )
+    open_to_the_mcp(server_db, domain)
     pin = server.post("/agents/pins").json()["pin"]
     session = mcp_session(server, connect_token)
     mcp_call(
@@ -482,3 +507,259 @@ def test_a_question_an_agent_asks_is_still_pushed(
 
     assert locked["result"].get("isError") is not True, locked
     assert sender.channels(PHONE_TOKEN) == ["capacity_locked"]
+
+
+# ----- A notification's buttons -----
+
+
+def press(client: TestClient, headers: dict[str, str], **body: Any) -> dict[str, Any]:
+    answered = client.post("/push/actions", json=body, headers=headers)
+    assert answered.status_code == 200, answered.text
+    outcome: dict[str, Any] = answered.json()
+    return outcome
+
+
+def test_a_press_needs_a_device_token(server: TestClient) -> None:
+    refused = server.post(
+        "/push/actions", json={"key": "capacity", "action": "unlock"}, headers={"Authorization": ""}
+    )
+
+    assert refused.status_code == 401
+
+
+def test_a_press_writes_once(
+    server: TestClient, phone: dict[str, str], domain: str, new_task: NewTask
+) -> None:
+    task = new_task(domain, title="Call")
+    key = f"overdue:{task}"
+    stale = press(server, phone, key=key, action="done", basis="stale")
+    assert stale["outcome"] == "changed"
+
+    basis = stale["offer"]["basis"]
+    first = press(server, phone, key=key, action="done", basis=basis)
+    again = press(server, phone, key=key, action="done", basis=basis)
+
+    assert (first["outcome"], again["outcome"]) == ("done", "already")
+    assert server.get(f"/tasks/{task}").json()["task"]["status"]["status"] == "done"
+
+
+def test_a_press_is_the_users_own_write_and_notifies_nobody(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, server_db: Any
+) -> None:
+    set_capacity(server, server_db, True)
+    register(server, phone)
+    basis = press(server, phone, key="capacity", action="unlock", basis="stale")["offer"]["basis"]
+    seen = revision(server)
+
+    outcome = press(server, phone, key="capacity", action="unlock", basis=basis)
+
+    assert outcome["outcome"] == "done"
+    assert look_since(server, seen) == 0
+    assert sender.sent == []
+
+
+def test_a_press_is_one_step_of_the_pressing_devices_undo(
+    server: TestClient, phone: dict[str, str], domain: str, new_task: NewTask
+) -> None:
+    task = new_task(domain, title="Call")
+    key = f"overdue:{task}"
+    basis = press(server, phone, key=key, action="done", basis="stale")["offer"]["basis"]
+    press(server, phone, key=key, action="done", basis=basis)
+
+    undone = server.post("/undo", headers=phone)
+
+    assert undone.status_code == 200, undone.text
+    assert server.get(f"/tasks/{task}").json()["task"]["status"]["status"] == "todo"
+
+
+# ----- What a device supports, and what it is sent -----
+
+
+def question_message(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, supports: list[str] | None
+) -> dict[str, str]:
+    """The data of the message an agent's question sends a phone registered with ``supports``."""
+    body: dict[str, Any] = {"fcm_token": PHONE_TOKEN}
+    if supports is not None:
+        body["supports"] = supports
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    ask(server, domain_of(server))
+    look(server)
+    (sent,) = [event for _, event in sender.sent if event.channel.value == "agent_question"]
+    return sent.data()
+
+
+def test_an_app_without_buttons_is_sent_todays_message(
+    server: TestClient, phone: dict[str, str], sender: FakeSender
+) -> None:
+    data = question_message(server, phone, sender, None)
+
+    assert sorted(data) == ["channel", "tag", "task", "title"]
+
+
+def test_an_app_with_buttons_is_sent_the_buttons_and_the_question(
+    server: TestClient, phone: dict[str, str], sender: FakeSender
+) -> None:
+    data = question_message(server, phone, sender, ["actions"])
+
+    assert data["actions"] == "reply"
+    assert data["kind"] == "question"
+    assert data["body"] == "Which one?"
+
+
+def test_a_field_the_server_does_not_know_is_ignored(
+    server: TestClient, phone: dict[str, str]
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "a_later_field": ["x"]}
+
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+
+
+# ----- Commitments, and Ask later -----
+
+
+def waiting_commitment(server: TestClient, phone: dict[str, str], domain: str) -> str:
+    """Registers a phone that hears of Commitments, then lays one whose day is over, and answers
+    its notification's tag."""
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "commitment_due"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    day = (datetime.now() - timedelta(days=2)).date().isoformat()
+    scope = {"kind": "day", "date": day}
+    made = server.post(
+        "/commitments",
+        json={
+            "title": "No screens",
+            "parent_type": "domain",
+            "parent_id": domain,
+            "time_scope": {"start_id": scope, "end_id": scope},
+        },
+    )
+    assert made.status_code == 201, made.text
+    return f"commitment:{made.json()['id']}"
+
+
+def test_a_waiting_commitment_is_pushed_once_with_its_buttons(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+
+    look(server)
+    look(server)
+
+    (sent,) = [event for _, event in sender.sent if event.channel.value == "commitment_due"]
+    assert sent.data()["tag"] == tag
+    assert sent.data()["actions"] == "kept,broken,ask_later"
+
+
+def test_ask_later_is_no_board_write_and_answers_when(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+    look(server)
+    seen = revision(server)
+
+    answered = server.post("/push/reminders", json={"key": tag}, headers=phone)
+
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["outcome"] == "done"
+    assert answered.json()["note"]["kind"] == "reminder"
+    assert revision(server) == seen
+
+
+def test_ask_later_on_a_judged_commitment_says_it_is_gone(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+    pressed = press(server, phone, key=tag, action="kept")
+    assert pressed["outcome"] == "done", pressed
+
+    answered = server.post("/push/reminders", json={"key": tag}, headers=phone)
+
+    assert answered.json() == {"outcome": "gone", "now": {"what": "judged", "verdict": "kept"}}
+
+
+def test_a_reminder_needs_a_token(server: TestClient) -> None:
+    unsigned = server.post(
+        "/push/reminders", json={"key": "commitment:1"}, headers={"Authorization": ""}
+    )
+
+    assert unsigned.status_code == 401
+
+
+# ----- Tasks in progress -----
+
+
+def test_a_task_the_phone_starts_is_mirrored_and_withdrawn_when_it_is_paused(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, domain: str
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "task_progress"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    made = server.post(
+        "/tasks", json={"title": "Ship", "parent_type": "domain", "parent_id": domain}
+    )
+    seen = revision(server)
+
+    started = server.post(f"/tasks/{made.json()['id']}/status?step=advance", headers=phone)
+    look_since(server, seen)
+
+    assert started.status_code == 200, started.text
+    (shown,) = [event.data() for _, event in sender.sent]
+    assert shown["channel"] == "task_progress"
+    assert shown["actions"] == "done,pause"
+
+    paused = press(server, phone, key=shown["tag"], action="pause", basis=shown["basis"])
+    look(server)
+    look(server)
+
+    assert paused["outcome"] == "done", paused
+    assert [event.data() for _, event in sender.sent][1:] == [
+        {"channel": "task_progress", "tag": shown["tag"], "withdraw": "1"}
+    ]
+
+
+# ----- Undo on a result -----
+
+
+def test_undo_takes_back_that_press_once(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "task_progress"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    made = server.post(
+        "/tasks", json={"title": "Ship", "parent_type": "domain", "parent_id": domain}
+    )
+    seen = revision(server)
+    server.post(f"/tasks/{made.json()['id']}/status?step=advance", headers=phone)
+    look_since(server, seen)
+    tag = f"progress:{made.json()['id']}"
+    offered = press(server, phone, key=tag, action="done", basis="stale")["offer"]
+    done = press(server, phone, key=tag, action="done", basis=offered["basis"])
+
+    undo = {"key": tag, "step": done["step"]}
+    first = server.post("/push/undo", json=undo, headers=phone)
+    second = server.post("/push/undo", json=undo, headers=phone)
+
+    assert first.json() == {"outcome": "undone"}, first.text
+    assert second.json() == {"outcome": "already"}
+    stored = server.get(f"/tasks/{made.json()['id']}").json()["task"]["status"]
+    assert stored["status"] == "in_progress"
+
+
+def test_undo_of_ask_later_cancels_the_reminder(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+    look(server)
+    server.post("/push/reminders", json={"key": tag}, headers=phone)
+
+    cancelled = server.post("/push/undo", json={"key": tag}, headers=phone)
+
+    assert cancelled.json() == {"outcome": "undone"}
+
+
+def test_undo_needs_a_token(server: TestClient) -> None:
+    unsigned = server.post(
+        "/push/undo", json={"key": "commitment:1"}, headers={"Authorization": ""}
+    )
+
+    assert unsigned.status_code == 401
