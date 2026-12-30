@@ -29,8 +29,6 @@ export interface ViewGestureOptions {
   toggleInSelection?: (id: string) => void;
   /** A swipe the view answers itself; returns whether it did. Unanswered, a swipe advances or starts. */
   onSwipe?: (id: string | null, direction: "left" | "right", target: Element) => boolean;
-  /** A hold and flick up the view answers itself; returns whether it did. Unanswered, it opens the editor. */
-  onFlickUp?: (id: string, target: Element) => boolean;
   /** Whether a sideways move slides the row under the finger. */
   slidesRows?: boolean;
   /**
@@ -68,8 +66,7 @@ export function runAfterSelect(ids: readonly string[]): void {
 /**
  * The gestures every view shares (`docs/spec/touch.md`), on whatever touchscreen is present: tap
  * selects and tapping the selection again deselects, double-tap goes into a node with a subtree (and opens a leaf's editor, outside the Mindmap), long-press selects the
- * node for its quick action menu, a long-press then flick up, before the menu shows, opens the editor (not
- * where holding and moving drags), and a swipe right advances while a swipe left sets Started.
+ * node for its quick action menu, and a swipe right advances while a swipe left sets Started.
  * Each acts by selecting the node and running the binding its key would — the same guard and the
  * same refusal — so a gesture can do nothing the keyboard cannot.
  */
@@ -100,14 +97,9 @@ export function useViewGestures(containerRef: RefObject<HTMLElement | SVGElement
       }
       options.goInto(id);
     },
-    // The node's own quick action menu is what the long-press opens (its `contextmenu`,
+    // The node's own quick action menu is what the long-press opens (the webview's `contextmenu`,
     // which the node handles); the palette is the top bar's free square, not a second answer here.
     onLongPress: (id) => selectOnly(id),
-    onFlickUp: (id, target) => {
-      if (options.onFlickUp?.(id, target) === true) return;
-      selectOnly(id);
-      runAfterSelect(OPEN_EDITOR_IDS);
-    },
     onSwipe: (id, direction, target) => {
       if (options.onSwipe?.(id, direction, target) === true || id === null) return;
       selectOnly(id);

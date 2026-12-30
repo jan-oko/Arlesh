@@ -554,8 +554,7 @@ export default function MindmapView() {
 
   // The touch gestures (docs/spec/touch.md): a node's tap, double-tap (enter it), long-press
   // (quick action menu) and swipes, and a node held and then dragged moves it, as the mouse's
-  // drag does (so there is no flick to the editor here: the menu has Edit).
-  // Panning and pinching the canvas are the canvas's own (`usePanZoom`).
+  // drag does. Panning and pinching the canvas are the canvas's own (`usePanZoom`).
   const rootRef = useRef<HTMLDivElement>(null);
   const hasTouch = useHasTouch();
   const ready = !isLoading && error === null;

@@ -443,14 +443,8 @@ Whenever a touchscreen is present, at any width.
   round 5): full screen hides the action bar's Edit, and one consistent menu is simpler than one
   that changes with the mode. Edit selects the node and runs the editor binding. The List's row menu
   now opens on every row (it used to open only where the archive applied).
-  It opens when the finger lifts, or **by itself once the finger has held still for a second** (user,
-  2026-12-30: "don't wait for the finger lift").
-- **Long-press a node, then flick up** without lifting, before the menu has opened (within a second
-  of touching down): its editor opens (user, 2026-12-29: a plain
-  flick up disrupted scrolling). A flick up **without a hold** does nothing on a node, at any speed:
-  the move is the browser's scroll. After a hold, any other move (sideways, down, slow, long, or up
-  and back) opens nothing, and the surface does not scroll. Not in the **Mindmap** or the **Plan
-  View**, where holding and moving drags.
+- A move **up or down** on a node is the list's scroll, at any speed. There is no flick to the editor
+  (user, 2026-12-30, who had found the flick disrupted scrolling); the quick action menu has **Edit**.
 - **Tap a node's status icon** to step its status, exactly as the status-cycle key does (a
   Commitment's icon its verdict, a wait's its release). The tap **selects the node** and steps it,
   and a second quick tap does not open its editor. The icon is a control of its
@@ -488,29 +482,21 @@ button, a tag pill, a collapse dot), is left to that control.
 
 *Decided in implementation, where the grill was silent:*
 
-- **A long-press selects the node and opens its menu at the lift, or 1000 ms after the finger went
-  down** (`MENU_HOLD_MS`), whichever comes first, with a short vibration when the hold registers at
-  500 ms. (An earlier build also opened the palette on lift, so one hold opened two things.) The
-  menu is the node's own `contextmenu`. The webview raises that event while the finger is still
-  down, so `useTouchGestures` holds it back and raises it itself, once, when the menu is due: where
-  the webview asked, or under the finger if it has not asked (and then its late asking is
-  swallowed). A finger that has left the tap slop by then gets no menu: a flick under way wins, and
-  a hold that becomes a flick or a drag opens none. Once the menu is open with the finger down, the
-  lift does nothing and a move opens no editor and scrolls nothing. A webview whose own long-press
-  is shorter than 500 ms still opens the menu on a lift before 500 ms. Where holding and moving
-  drags (the Mindmap), a move after the menu has opened still drags the node, and the menu stays
-  open. A node with no menu (a Plan card) is only selected, at the lift. The node search's rows
-  wait for no timer: theirs is the webview's `contextmenu` as it comes.
-- **The flick up is timed from the first move**, not from the finger going down: at most 250 ms,
-  30 to 160 px, mostly upward. Every move of a held node is cancelled, so the surface does not
-  scroll under it; a move that began without a hold is never cancelled.
+- **A long-press opens the quick action menu with the finger still down**, as the hold registers
+  (a short vibration, at 500 ms): the menu is the webview's own `contextmenu` for that hold, handled
+  by the node. The node is selected, and lifting the finger does nothing more: it does not close the
+  menu, press an item in it or tap what is beneath. A webview whose own long-press is shorter than
+  500 ms has its asking counted as the hold. (An earlier build also opened the palette on lift, so
+  one hold opened two things.) Holding then moving is what lets the Mindmap's hold-and-drag start
+  from the same hold.
 - **The tap that deselects waits out the double-tap window** (300 ms), so a double-tap on the
   selected node goes into it without deselecting it on the way. A tap on an unselected node selects
   at once.
 - **The Zen View's "open in List"** switches to the List View narrowed Under the card, the List
   View's own double-tap.
 - **The Plan View has no scope swipe.** An earlier build stepped the scope with a sideways swipe on
-  the planned pane and climbed to the parent with a swipe up; the header's buttons do that now.
+  the planned pane and climbed to the parent with a swipe up; the header's buttons do that now, and a move
+  up or down on a planned card is the list's scroll.
 - **The two-finger swipe** turns the same way: left to the next preset, right to the previous. In
   the Plan and Zen Views, which lock their preset, it says why.
 - **The Mindmap's collapse dot** is drawn on every node with children on a touchscreen — filled
@@ -592,8 +578,7 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Tap | Selects the node; tapping the selected node again deselects it |
 | Everywhere | Tap a status icon | Selects the node and steps its status, as Enter does |
 | Everywhere | Double-tap | Goes into the node (the Mindmap enters a leaf too; elsewhere a node with nothing beneath it opens its editor); what that means is each view's, below |
-| Everywhere | Long-press | Opens the node's quick action menu, when the finger lifts or by itself after a second |
-| Everywhere | Long-press, then flick up | Opens the node's editor if flicked before the menu shows, except in the Mindmap and the Plan View, where holding and moving drags |
+| Everywhere | Long-press | Opens the node's quick action menu |
 | Everywhere | Swipe right | Advances the status: a Task's, a Commitment's verdict, a wait's release |
 | Everywhere | Swipe left | Sets Started |
 | Everywhere | Two-finger swipe | Left shows the next preset, right the previous |

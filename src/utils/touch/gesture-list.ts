@@ -31,7 +31,6 @@ export const GESTURES: readonly GestureEntry[] = [
   { id: "statusIcon", scope: "all", gestureKey: "gestureStatusIcon", doesKey: "gestureStatusIconDoes" },
   { id: "doubleTap", scope: "all", gestureKey: "gestureDoubleTap", doesKey: "gestureDoubleTapDoes" },
   { id: "longPress", scope: "all", gestureKey: "gestureLongPress", doesKey: "gestureLongPressDoes" },
-  { id: "flickUp", scope: "all", gestureKey: "gestureFlickUp", doesKey: "gestureFlickUpDoes" },
   { id: "swipeRight", scope: "all", gestureKey: "gestureSwipeRight", doesKey: "gestureSwipeRightDoes" },
   { id: "swipeLeft", scope: "all", gestureKey: "gestureSwipeLeft", doesKey: "gestureSwipeLeftDoes" },
   { id: "twoFingerSwipe", scope: "all", gestureKey: "gestureTwoFingerSwipe", doesKey: "gestureTwoFingerSwipeDoes" },
