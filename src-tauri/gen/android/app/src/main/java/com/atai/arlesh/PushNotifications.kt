@@ -128,6 +128,9 @@ object PushNotifications {
     Button.DONE -> R.string.push_button_done
     Button.START -> R.string.push_button_start
     Button.SKIP -> R.string.push_button_skip
+    Button.KEPT -> R.string.push_button_kept
+    Button.BROKEN -> R.string.push_button_broken
+    Button.ASK_LATER -> R.string.push_button_ask_later
     Button.APPROVE ->
       if (notice.merges) R.string.push_button_approve_merge else R.string.push_button_approve
     Button.REQUEST_CHANGES -> R.string.push_button_request_changes
@@ -141,6 +144,9 @@ object PushNotifications {
       Line.DONE -> R.string.push_done
       Line.STARTED -> R.string.push_started
       Line.SKIPPED -> R.string.push_skipped
+      Line.KEPT -> R.string.push_kept
+      Line.BROKEN -> R.string.push_broken
+      Line.ASK_AGAIN_AT -> R.string.push_ask_again_at
       Line.APPROVED -> R.string.push_approved
       Line.CHANGES_REQUESTED -> R.string.push_changes_requested
       Line.REPLIED -> R.string.push_replied

@@ -27,6 +27,7 @@ from datetime import datetime
 
 from loguru import logger
 
+from arlesh.models import ActOutcome
 from arlesh.server.business_logic.board import Board, BoardNotOpen
 from arlesh.server.business_logic.ticks import seconds_until_next_look
 from arlesh.server.ports.push.push_sender import Delivery, PushSender
@@ -60,6 +61,8 @@ class Notifier:
         self._tick = tick
         self._quiet = quiet
         self._lock = asyncio.Lock()
+        self._looked_at = clock()
+        """When the last look that succeeded was, from the server's start on."""
         self._task: asyncio.Task[None] | None = None
 
     @property
@@ -108,6 +111,12 @@ class Notifier:
         async with self._lock:
             return await asyncio.to_thread(self._store.unregister, client)
 
+    async def remind(self, client: str, key: str) -> ActOutcome:
+        """**Ask later** for one device. Serialised with the looks, so a look never overwrites
+        the record it makes."""
+        async with self._lock:
+            return await asyncio.to_thread(self._store.remind, client, key, now=self._clock())
+
     async def look_since(self, seen: int) -> int:
         """Looks at the board after the writes since revision ``seen``, whoever made them."""
         origin = self._board.origin_between(seen, self._board.revision)
@@ -119,7 +128,10 @@ class Notifier:
         if self._sender is None:
             return 0
         async with self._lock:
-            plans = await asyncio.to_thread(self._store.plan, origin=origin, now=self._clock())
+            now = self._clock()
+            plans = await asyncio.to_thread(
+                self._store.plan, origin=origin, looked_at=self._looked_at, now=now
+            )
             accepted = 0
             for plan in plans:
                 told: list[SentEntry] = []
@@ -139,6 +151,7 @@ class Notifier:
                         self._store.record, plan.device.client, told, now=self._clock()
                     )
                     accepted += len(told)
+            self._looked_at = now
             return accepted
 
     async def _run(self) -> None:

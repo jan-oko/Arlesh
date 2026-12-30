@@ -13,7 +13,10 @@ use crate::{
 };
 
 /// What this app's notifications can draw, which the server is told at registration.
-const SUPPORTS: &[&str] = &[arlesh_core::push::model::SUPPORTS_ACTIONS];
+const SUPPORTS: &[&str] = &[
+    arlesh_core::push::model::SUPPORTS_ACTIONS,
+    arlesh_core::push::model::SUPPORTS_COMMITMENT_DUE,
+];
 
 fn server(state: &ClientModeState) -> Result<&Arc<HttpBackend>, WireError> {
     state.server().ok_or_else(|| {

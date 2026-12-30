@@ -13,11 +13,16 @@ use chrono::NaiveDateTime;
 use crate::{
     board::ChangeOrigin,
     database::session::{Db, Transactional},
-    error::AppError,
+    error::{AppError, WireError},
     mindmap::{self, model::MindmapLoad},
+    tasks::model::Verdict,
 };
 
-use model::{DevicePlan, PushDevice, SentEntry, SUPPORTS_ACTIONS, SUPPORTS_KEY};
+use model::{
+    ActNote, ActOutcome, DevicePlan, Gone, PushDevice, SentEntry, SUPPORTS_ACTIONS,
+    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY,
+};
+use rules::{commitments, key::FactKey};
 
 #[derive(sqlx::FromRow)]
 struct DeviceRow {
@@ -197,7 +202,7 @@ fn supports_entry(supports: &[String]) -> SentEntry {
 /// understands, replaced on every registration: left out, the device is sent what an app without
 /// buttons reads. A new device is taken to have been
 /// told everything true on the board at `now`, so it hears only of what happens after it
-/// registers; a known one (a token rotated, the app restarted) keeps its record, and so is still
+/// registers, as is one that newly supports Commitments of those already waiting; a known one (a token rotated, the app restarted) keeps its record, and so is still
 /// owed what happened while it was away.
 #[tracing::instrument(skip(db, fcm_token))]
 pub async fn register_device(
@@ -208,14 +213,29 @@ pub async fn register_device(
     now: NaiveDateTime,
 ) -> Result<bool, AppError> {
     let stamp = now.to_string();
+    let had_commitments =
+        rules::message::supports(&db.push().sent(client).await?, SUPPORTS_COMMITMENT_DUE);
     let new = db.push().register(client, fcm_token, &stamp).await?;
     db.push()
         .record(client, &[supports_entry(supports)], &stamp)
         .await?;
-    if new {
+    let gains_commitments =
+        !had_commitments && supports.iter().any(|one| one == SUPPORTS_COMMITMENT_DUE);
+    if new || gains_commitments {
         let (load, at_capacity) = board_at_capacity(db, now).await?;
-        let baseline = rules::baseline(&rules::observe(&load, at_capacity));
-        db.push().record(client, &baseline, &stamp).await?;
+        if new {
+            let baseline = rules::baseline(&rules::observe(&load, at_capacity));
+            db.push().record(client, &baseline, &stamp).await?;
+        }
+        if gains_commitments {
+            let waiting: Vec<_> = commitments::waiting(&load, now)
+                .into_iter()
+                .map(|one| one.event)
+                .collect();
+            db.push()
+                .record(client, &rules::told(&waiting), &stamp)
+                .await?;
+        }
     }
     Ok(new)
 }
@@ -226,12 +246,14 @@ pub async fn register_device(
 ///
 /// `origin` is who caused what happened since the last look. The user's own changes are sent to
 /// nobody: what they made true is recorded as told here and then, so it is not owed at a later
-/// look either.
+/// look either. A Commitment that came due since `looked_at`, the last look, is sent all the
+/// same: time asked for it, not the user.
 #[tracing::instrument(skip(db))]
 pub async fn plan_all(
     db: &mut Db<Transactional>,
     now: NaiveDateTime,
     origin: ChangeOrigin,
+    looked_at: Option<NaiveDateTime>,
 ) -> Result<Vec<DevicePlan>, AppError> {
     let devices = db.push().devices().await?;
     if devices.is_empty() {
@@ -244,29 +266,90 @@ pub async fn plan_all(
     } else {
         Vec::new()
     };
+    let waiting = commitments::waiting(&load, now);
     let mut plans = Vec::new();
     for device in devices {
         let sent = db.push().sent(&device.client).await?;
-        let plan = rules::plan(&observed, &sent);
+        let mut facts = observed.clone();
+        if rules::message::supports(&sent, SUPPORTS_COMMITMENT_DUE) {
+            facts
+                .facts
+                .extend(waiting.iter().map(|one| one.event.clone()));
+        }
+        let plan = rules::plan(&facts, &commitments::still_told(&sent, now));
         db.push().forget(&device.client, &plan.forget).await?;
+        let mut events = plan.send;
         if !origin.notifies() {
-            let told = rules::told(&plan.send);
+            let (by_time, own): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
+                looked_at
+                    .is_some_and(|since| commitments::made_by_time(event, &waiting, &sent, since))
+            });
             db.push()
-                .record(&device.client, &told, &now.to_string())
+                .record(&device.client, &rules::told(&own), &now.to_string())
                 .await?;
+            events = by_time;
+        }
+        if events.is_empty() {
             continue;
         }
-        if !plan.send.is_empty() {
-            let mut events = plan.send;
-            if rules::message::supports(&sent, SUPPORTS_ACTIONS) {
-                for event in &mut events {
-                    rules::message::dress(event, &load, &locks);
-                }
+        if rules::message::supports(&sent, SUPPORTS_ACTIONS) {
+            for event in &mut events {
+                rules::message::dress(event, &load, &locks);
             }
-            plans.push(DevicePlan { device, events });
         }
+        plans.push(DevicePlan { device, events });
     }
     Ok(plans)
+}
+
+/// **Ask later**: puts the Commitment `key` names off for `client`, an hour from `now`. It writes
+/// the push record only, never the board, so it is no step of anyone's undo history.
+#[tracing::instrument(skip(db))]
+pub async fn remind(
+    db: &mut Db<Transactional>,
+    client: &str,
+    key: &str,
+    now: NaiveDateTime,
+) -> Result<ActOutcome, WireError> {
+    let Some(FactKey::Commitment(id)) = FactKey::parse(key) else {
+        return Err(WireError::invalid_request(
+            "only a Commitment can be asked about later",
+        ));
+    };
+    let (load, _) = board_at_capacity(db, now)
+        .await
+        .map_err(WireError::from_error)?;
+    if commitments::waiting(&load, now)
+        .iter()
+        .any(|one| one.event.key == key)
+    {
+        let at = commitments::asks_again(now);
+        let entry = SentEntry {
+            key: key.to_owned(),
+            value: commitments::put_off(at),
+        };
+        db.push()
+            .record(client, &[entry], &now.to_string())
+            .await
+            .map_err(WireError::from_error)?;
+        return Ok(ActOutcome::Done {
+            note: Some(ActNote::Reminder {
+                at: at.format("%Y-%m-%dT%H:%M:%S").to_string(),
+            }),
+        });
+    }
+    let judged = load
+        .commitments
+        .iter()
+        .find(|commitment| commitment.id == id)
+        .map(|commitment| commitment.verdict)
+        .filter(|verdict| *verdict != Verdict::Unresolved);
+    Ok(ActOutcome::Gone {
+        now: match judged {
+            Some(verdict) => Gone::Judged { verdict },
+            None => Gone::NotThere,
+        },
+    })
 }
 
 #[cfg(test)]

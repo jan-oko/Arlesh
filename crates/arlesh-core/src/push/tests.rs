@@ -78,7 +78,7 @@ async fn a_new_device_is_baselined_and_a_known_one_keeps_its_record() {
     .unwrap());
     let plans = {
         set_capacity(&mut db, false).await;
-        plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
     }
     .await
     .unwrap();
@@ -99,7 +99,7 @@ async fn what_is_recorded_is_not_planned_again() {
 
     let plans = {
         set_capacity(&mut db, true).await;
-        plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
     }
     .await
     .unwrap();
@@ -116,7 +116,7 @@ async fn what_is_recorded_is_not_planned_again() {
 
     assert!({
         set_capacity(&mut db, true).await;
-        plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
     }
     .await
     .unwrap()
@@ -181,8 +181,12 @@ async fn locking_an_account_by_hand_pushes_nothing_now_or_later() {
     phone_on_a_clear_board(&mut db).await;
 
     set_capacity(&mut db, true).await;
-    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User).await.unwrap();
-    let later_by_time = plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
+    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User, None)
+        .await
+        .unwrap();
+    let later_by_time = plan_all(&mut db, noon(), ChangeOrigin::Time, None)
+        .await
+        .unwrap();
 
     assert!(by_the_user.is_empty());
     assert!(later_by_time.is_empty(), "it was recorded as told");
@@ -194,12 +198,16 @@ async fn unlocking_by_hand_pushes_nothing_but_the_same_lock_by_an_agent_does() {
     let mut db = factory.begin().await.unwrap();
     phone_on_a_clear_board(&mut db).await;
     set_capacity(&mut db, true).await;
-    plan_all(&mut db, noon(), ChangeOrigin::User).await.unwrap();
+    plan_all(&mut db, noon(), ChangeOrigin::User, None)
+        .await
+        .unwrap();
 
     set_capacity(&mut db, false).await;
-    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User).await.unwrap();
+    let by_the_user = plan_all(&mut db, noon(), ChangeOrigin::User, None)
+        .await
+        .unwrap();
     set_capacity(&mut db, true).await;
-    let by_an_agent = plan_all(&mut db, noon(), ChangeOrigin::Agent)
+    let by_an_agent = plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
         .await
         .unwrap();
 
@@ -215,7 +223,9 @@ async fn a_lock_found_by_a_look_with_no_write_is_pushed() {
     phone_on_a_clear_board(&mut db).await;
 
     set_capacity(&mut db, true).await;
-    let plans = plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
+    let plans = plan_all(&mut db, noon(), ChangeOrigin::Time, None)
+        .await
+        .unwrap();
 
     assert_eq!(plans.len(), 1);
 }
@@ -265,7 +275,7 @@ async fn events_for(supports: &[String]) -> Vec<crate::push::model::PushEvent> {
     )
     .await
     .unwrap();
-    let plans = plan_all(&mut db, noon(), ChangeOrigin::Agent)
+    let plans = plan_all(&mut db, noon(), ChangeOrigin::Agent, None)
         .await
         .unwrap();
     plans.into_iter().flat_map(|plan| plan.events).collect()
@@ -302,8 +312,142 @@ async fn what_a_device_supports_survives_a_look() {
         .await
         .unwrap();
 
-    plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
+    plan_all(&mut db, noon(), ChangeOrigin::Time, None)
+        .await
+        .unwrap();
 
     let sent = db.push().sent("phone").await.unwrap();
     assert!(rules::message::supports(&sent, "actions"));
+}
+
+/// A registered device that supports `supports`, and a Commitment of 3 November under an Aspect,
+/// made after it registered. It asks at six on the 4th.
+async fn committed(supports: &[String]) -> (crate::database::session::SessionFactory, String) {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let yesterday = crate::scopes::key::ScopeKey::Day {
+        date: noon().date().pred_opt().unwrap(),
+    };
+    let commitment = crate::tasks::create_commitment(
+        &mut db,
+        crate::tasks::model::CreateCommitmentRequest {
+            title: "No screens".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            time_scope: Some(crate::tasks::model::TimeScope::single(yesterday)),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    (factory, format!("commitment:{}", commitment.id))
+}
+
+fn both() -> Vec<String> {
+    vec!["actions".to_owned(), "commitment_due".to_owned()]
+}
+
+async fn owed(
+    factory: &crate::database::session::SessionFactory,
+    now: chrono::NaiveDateTime,
+    origin: ChangeOrigin,
+    looked_at: Option<chrono::NaiveDateTime>,
+) -> Vec<crate::push::model::PushEvent> {
+    let mut db = factory.begin().await.unwrap();
+    let plans = plan_all(&mut db, now, origin, looked_at).await.unwrap();
+    db.commit().await.unwrap();
+    plans.into_iter().flat_map(|plan| plan.events).collect()
+}
+
+#[tokio::test]
+async fn a_waiting_commitment_is_asked_about_with_its_buttons() {
+    let (factory, key) = committed(&both()).await;
+
+    let events = owed(&factory, noon(), ChangeOrigin::Time, None).await;
+
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].key, key);
+    assert_eq!(
+        events[0].content.actions,
+        [Action::Kept, Action::Broken, Action::AskLater]
+    );
+}
+
+#[tokio::test]
+async fn a_device_without_the_channel_is_not_asked() {
+    let (factory, _) = committed(&["actions".to_owned()]).await;
+
+    assert!(owed(&factory, noon(), ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn what_waits_when_a_device_first_supports_commitments_counts_as_told() {
+    let (factory, _) = committed(&["actions".to_owned()]).await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", &both(), noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    assert!(owed(&factory, noon(), ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn the_users_own_write_does_not_swallow_what_time_asked() {
+    let (factory, _) = committed(&both()).await;
+    let before = noon().date().and_hms_opt(5, 59, 0).unwrap();
+
+    let told = owed(&factory, noon(), ChangeOrigin::User, Some(before)).await;
+
+    assert_eq!(told.len(), 1);
+}
+
+#[tokio::test]
+async fn a_commitment_that_was_due_before_the_last_look_is_the_users_own_news() {
+    let (factory, _) = committed(&both()).await;
+
+    let told = owed(&factory, noon(), ChangeOrigin::User, Some(noon())).await;
+
+    assert!(told.is_empty());
+    assert!(owed(&factory, noon(), ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn ask_later_asks_this_device_again_an_hour_on() {
+    let (factory, key) = committed(&both()).await;
+    owed(&factory, noon(), ChangeOrigin::Time, None).await;
+    let mut db = factory.begin().await.unwrap();
+
+    let outcome = remind(&mut db, "phone", &key, noon()).await.unwrap();
+    db.commit().await.unwrap();
+
+    assert!(matches!(
+        outcome,
+        crate::push::model::ActOutcome::Done {
+            note: Some(crate::push::model::ActNote::Reminder { .. })
+        }
+    ));
+    let soon = noon() + chrono::TimeDelta::minutes(59);
+    assert!(owed(&factory, soon, ChangeOrigin::Time, None)
+        .await
+        .is_empty());
+    let due = noon() + chrono::TimeDelta::minutes(61);
+    let again = owed(&factory, due, ChangeOrigin::User, Some(soon)).await;
+    assert_eq!(again.len(), 1);
 }

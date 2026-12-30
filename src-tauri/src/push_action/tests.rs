@@ -228,3 +228,17 @@ fn a_press_that_cannot_be_read_and_a_panic_are_failures() {
         Answer::Failed(Failure::Failed)
     );
 }
+
+#[test]
+fn ask_later_goes_to_the_reminders() {
+    let (url, presses) = serve(arlesh_backend::http::API_VERSION, vec![DONE]);
+    let press = PRESS
+        .replace("overdue:4", "commitment:4")
+        .replace(r#""action":"done""#, r#""action":"ask_later""#);
+
+    send_blocking(&connected(&url, Some(TOKEN)), &press, quick());
+
+    let request = presses.lock().expect("the lock")[0].clone();
+    assert!(request.starts_with("POST /push/reminders"), "{request}");
+    assert!(request.ends_with(r#"{"key":"commitment:4"}"#), "{request}");
+}

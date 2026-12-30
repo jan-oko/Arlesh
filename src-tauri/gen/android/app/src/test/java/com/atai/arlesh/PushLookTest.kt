@@ -91,6 +91,29 @@ class PushLookTest {
     assertTrue(look.buttons.isEmpty())
   }
 
+  private val commitment = Notice(
+    "commitment_due", "commitment:3", "commitment-3", "No screens",
+    listOf("kept", "broken", "ask_later"), null,
+  )
+
+  @Test
+  fun aCommitmentIsJudgedOrPutOffWithoutTheUnlock() {
+    val look = PushLook.of(commitment, State.Fresh)
+
+    assertEquals(listOf(Button.KEPT, Button.BROKEN, Button.ASK_LATER), look.buttons)
+    assertTrue(look.buttons.none { it.needsUnlock })
+  }
+
+  @Test
+  fun askLaterNamesTheTimeItAsksAgain() {
+    val reply = Reply("done", asksAt = "2026-12-30T23:05:00")
+    val look = PushLook.of(commitment, State.Answered(Button.ASK_LATER, reply))
+
+    assertEquals(Line.ASK_AGAIN_AT, look.line)
+    assertEquals("23:05", look.argument)
+    assertTrue(look.buttons.isEmpty())
+  }
+
   @Test
   fun anEmptyTextIsNotSent() {
     val look = PushLook.of(question, State.Empty)

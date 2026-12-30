@@ -14,6 +14,7 @@ use super::model::{
 };
 
 pub mod actions;
+pub mod commitments;
 pub mod desktop;
 pub mod key;
 pub mod message;

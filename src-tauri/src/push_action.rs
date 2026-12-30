@@ -13,7 +13,7 @@ use arlesh_backend::http::{compatibility, Connection, HttpBackend, ReadOnlyReaso
 use arlesh_core::{
     error::{WireError, WireErrorKind},
     nodes::{id::parse_row_id, new_id},
-    push::model::{ActOutcome, ActRequest},
+    push::model::{ActOutcome, ActRequest, Action},
 };
 
 use crate::client_mode::{
@@ -129,6 +129,11 @@ async fn attempt(connection: &Connection, press: &Press) -> Result<Answer, WireE
         Some(ReadOnlyReason::UpdateApp) => return Ok(Answer::Failed(Failure::AppTooOld)),
         Some(_) => return Ok(Answer::Failed(Failure::ServerTooOld)),
         None => {}
+    }
+    // Ask later writes nothing on the board, so it is no act but a reminder.
+    if press.request.action == Action::AskLater {
+        let outcome = backend.remind_push(&press.request.key).await?;
+        return Ok(Answer::Answered(outcome));
     }
     let send = backend.act_push(&press.request);
     let outcome = match parse_row_id(&press.request_id) {

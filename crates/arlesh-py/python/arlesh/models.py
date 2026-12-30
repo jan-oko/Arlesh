@@ -41,11 +41,16 @@ class ActNoteUsageLimit(BaseModel):
     """
 
 
-class ActNote(RootModel[ActNoteUsageLimit]):
-    root: ActNoteUsageLimit
+class ActNoteReminder(BaseModel):
     """
-    Something worth saying about a successful press.
+    **Ask later** was taken: the Commitment is asked about again.
     """
+
+    at: str
+    """
+    When, on the server's clock.
+    """
+    kind: Literal["reminder"]
 
 
 class ActOutcomeDone(BaseModel):
@@ -53,7 +58,7 @@ class ActOutcomeDone(BaseModel):
     Written.
     """
 
-    note: ActNote | None = None
+    note: ActNoteUsageLimit | ActNoteReminder | None = None
     """
     Something worth saying about it.
     """
@@ -65,7 +70,7 @@ class ActOutcomeAlready(BaseModel):
     What the button asks for already holds; nothing was written.
     """
 
-    note: ActNote | None = None
+    note: ActNoteUsageLimit | ActNoteReminder | None = None
     """
     Something worth saying about it.
     """
@@ -6467,6 +6472,7 @@ class MindmapLoad(BaseModel):
 
 
 # The tagged unions, by the names the Rust types have.
+ActNote: TypeAlias = ActNoteUsageLimit | ActNoteReminder
 CapacityCause: TypeAlias = CapacityCauseAgentLocked | CapacityCauseAccountLocked | CapacityCauseUsageLimit
 Dependency: TypeAlias = DependencyTask | DependencyGoal | DependencyExpectation
 FlowHabitResult: TypeAlias = FlowHabitResultLoaded | FlowHabitResultFailed

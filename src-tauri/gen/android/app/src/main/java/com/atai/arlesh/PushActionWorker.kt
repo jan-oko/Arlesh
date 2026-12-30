@@ -62,6 +62,7 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
       actions = actions?.let { list -> List(list.length()) { list.getString(it) } },
       basis = offer?.text("basis"),
       resetsAt = answer.optJSONObject("note")?.text("resets_at"),
+      asksAt = answer.optJSONObject("note")?.text("at"),
     )
   }
 

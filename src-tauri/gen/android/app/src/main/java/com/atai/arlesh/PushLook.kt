@@ -11,6 +11,9 @@ enum class Button(val id: String, val needsUnlock: Boolean, val needsText: Boole
   DONE("done", false),
   START("start", false),
   SKIP("skip", false),
+  KEPT("kept", false),
+  BROKEN("broken", false),
+  ASK_LATER("ask_later", false),
   APPROVE("approve", true),
   REQUEST_CHANGES("request_changes", true, needsText = true),
   REPLY("reply", true, needsText = true),
@@ -85,6 +88,8 @@ data class Reply(
   val actions: List<String>? = null,
   val basis: String? = null,
   val resetsAt: String? = null,
+  /** When **Ask later** asks again. */
+  val asksAt: String? = null,
 )
 
 /** Where a notification is in a press's life. */
@@ -103,7 +108,7 @@ sealed class State {
 
 /** What happened, for `PushNotifications` to word. */
 enum class Line {
-  SENDING, DONE, STARTED, SKIPPED, APPROVED, CHANGES_REQUESTED, REPLIED, NOTHING_TYPED,
+  SENDING, DONE, STARTED, SKIPPED, KEPT, BROKEN, ASK_AGAIN_AT, APPROVED, CHANGES_REQUESTED, REPLIED, NOTHING_TYPED,
   UNLOCKED, UNLOCKED_BUT_LIMITED, CHANGED,
   GONE_NOT_THERE, GONE_ANSWERED, GONE_JUDGED_KEPT, GONE_JUDGED_BROKEN,
   REFUSED_BLOCKED, REFUSED_COMPOUND, REFUSED_OPEN_SUB_ITEMS, REFUSED_HELD_BY_AGENT,
@@ -189,10 +194,18 @@ object PushLook {
     reply.resetsAt?.let {
       return Look(notice, Line.UNLOCKED_BUT_LIMITED, argument = clock(it))
     }
+    reply.asksAt?.let {
+      val time = clock(it).takeLast(5)
+      return Look(notice, Line.ASK_AGAIN_AT, argument = time, goesAfterMillis = DONE_STAYS_MILLIS)
+    }
     val line = when (pressed) {
       Button.DONE -> Line.DONE
       Button.START -> Line.STARTED
       Button.SKIP -> Line.SKIPPED
+      Button.KEPT -> Line.KEPT
+      Button.BROKEN -> Line.BROKEN
+      // Always answered with the time, above.
+      Button.ASK_LATER -> Line.ASK_AGAIN_AT
       Button.APPROVE -> Line.APPROVED
       Button.REQUEST_CHANGES -> Line.CHANGES_REQUESTED
       Button.REPLY -> Line.REPLIED

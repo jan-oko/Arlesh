@@ -53,4 +53,12 @@
     <string name="push_nothing_typed">"Nothing was typed"</string>
     <string name="push_typed">"You wrote: %1$s"</string>
     <string name="push_cut">"Cut short. Open Arlesh to read all of it."</string>
+    <string name="channel_commitment_due">"Commitments to judge"</string>
+    <string name="push_commitment_due">"Kept or broken? %1$s"</string>
+    <string name="push_button_kept">"Kept"</string>
+    <string name="push_button_broken">"Broken"</string>
+    <string name="push_button_ask_later">"Ask later"</string>
+    <string name="push_kept">"Kept"</string>
+    <string name="push_broken">"Broken"</string>
+    <string name="push_ask_again_at">"I'll ask again at %1$s"</string>
 </resources>

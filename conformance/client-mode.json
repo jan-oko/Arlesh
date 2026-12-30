@@ -437,6 +437,9 @@
     "act_push": [
       "POST /push/actions"
     ],
+    "remind_push": [
+      "POST /push/reminders"
+    ],
     "push_state": [
       "GET /push"
     ],

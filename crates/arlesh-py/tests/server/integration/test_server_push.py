@@ -4,7 +4,6 @@ channel, through a fake push service."""
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -90,6 +89,21 @@ with sqlite3.connect(sys.argv[1]) as connection:
         (sys.argv[2],),
     )
 """
+
+
+_OPEN_TO_THE_MCP = """
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as connection:
+    connection.execute(
+        "INSERT INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)", (sys.argv[2],)
+    )
+"""
+
+
+def open_to_the_mcp(database: Any, domain: str) -> None:
+    """Opens ``domain`` to the MCP, from a process of its own, as :func:`set_capacity` does."""
+    subprocess.run([sys.executable, "-c", _OPEN_TO_THE_MCP, str(database), domain], check=True)
 
 
 def set_capacity(client: TestClient, database: Any, at_capacity: bool) -> None:
@@ -472,10 +486,7 @@ def test_a_question_an_agent_asks_is_still_pushed(
     server_db: Any,
 ) -> None:
     register(server, phone)
-    with sqlite3.connect(server_db) as connection:
-        connection.execute(
-            "INSERT INTO mcp_roots (node_kind, node_id) VALUES ('domain', ?)", (domain,)
-        )
+    open_to_the_mcp(server_db, domain)
     pin = server.post("/agents/pins").json()["pin"]
     session = mcp_session(server, connect_token)
     mcp_call(
@@ -602,3 +613,74 @@ def test_a_field_the_server_does_not_know_is_ignored(
     body = {"fcm_token": PHONE_TOKEN, "a_later_field": ["x"]}
 
     assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+
+
+# ----- Commitments, and Ask later -----
+
+
+def waiting_commitment(server: TestClient, phone: dict[str, str], domain: str) -> str:
+    """Registers a phone that hears of Commitments, then lays one whose day is over, and answers
+    its notification's tag."""
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "commitment_due"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    day = (datetime.now() - timedelta(days=2)).date().isoformat()
+    scope = {"kind": "day", "date": day}
+    made = server.post(
+        "/commitments",
+        json={
+            "title": "No screens",
+            "parent_type": "domain",
+            "parent_id": domain,
+            "time_scope": {"start_id": scope, "end_id": scope},
+        },
+    )
+    assert made.status_code == 201, made.text
+    return f"commitment:{made.json()['id']}"
+
+
+def test_a_waiting_commitment_is_pushed_once_with_its_buttons(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+
+    look(server)
+    look(server)
+
+    (sent,) = [event for _, event in sender.sent if event.channel.value == "commitment_due"]
+    assert sent.data()["tag"] == tag
+    assert sent.data()["actions"] == "kept,broken,ask_later"
+
+
+def test_ask_later_is_no_board_write_and_answers_when(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+    look(server)
+    seen = revision(server)
+
+    answered = server.post("/push/reminders", json={"key": tag}, headers=phone)
+
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["outcome"] == "done"
+    assert answered.json()["note"]["kind"] == "reminder"
+    assert revision(server) == seen
+
+
+def test_ask_later_on_a_judged_commitment_says_it_is_gone(
+    server: TestClient, phone: dict[str, str], domain: str
+) -> None:
+    tag = waiting_commitment(server, phone, domain)
+    pressed = press(server, phone, key=tag, action="kept")
+    assert pressed["outcome"] == "done", pressed
+
+    answered = server.post("/push/reminders", json={"key": tag}, headers=phone)
+
+    assert answered.json() == {"outcome": "gone", "now": {"what": "judged", "verdict": "kept"}}
+
+
+def test_a_reminder_needs_a_token(server: TestClient) -> None:
+    unsigned = server.post(
+        "/push/reminders", json={"key": "commitment:1"}, headers={"Authorization": ""}
+    )
+
+    assert unsigned.status_code == 401

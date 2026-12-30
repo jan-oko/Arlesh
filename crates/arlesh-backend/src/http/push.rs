@@ -56,6 +56,15 @@ impl HttpBackend {
             .await
     }
 
+    /// **Ask later** on a Commitment's notification: it is asked about again in an hour. Sent as
+    /// [`Self::act_push`] is.
+    pub async fn remind_push(&self, key: &str) -> Result<ActOutcome, WireError> {
+        self.send(
+            Call::new(Method::POST, "/push/reminders".to_owned()).json(&json!({ "key": key })),
+        )
+        .await
+    }
+
     /// Drops this device's registration.
     pub async fn unregister_push(&self) -> Result<(), WireError> {
         self.write(Call::new(

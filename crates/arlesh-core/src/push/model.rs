@@ -12,6 +12,9 @@ pub const SUPPORTS_KEY: &str = "supports";
 /// What an app says it supports when its notifications can carry buttons.
 pub const SUPPORTS_ACTIONS: &str = "actions";
 
+/// What an app says it supports when it has the Commitments channel.
+pub const SUPPORTS_COMMITMENT_DUE: &str = "commitment_due";
+
 /// The kind of event a notification tells of. Each is one Android notification channel, named by
 /// [`Channel::as_str`], so the user can switch each off in the system settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
@@ -27,11 +30,13 @@ pub enum Channel {
     CapacityLocked,
     /// The agent capacity lock was cleared.
     CapacityCleared,
+    /// A Commitment's window ended with no verdict. The phone's only.
+    CommitmentDue,
 }
 
 impl Channel {
-    /// Every channel, in the order the app lists them.
-    pub const ALL: [Channel; 5] = [
+    /// The channels the desktop notifies on too, in the order the app lists them.
+    pub const ON_DESKTOP: [Channel; 5] = [
         Self::AgentQuestion,
         Self::TaskOverdue,
         Self::TaskGenerated,
@@ -47,6 +52,7 @@ impl Channel {
             Self::TaskGenerated => "task_generated",
             Self::CapacityLocked => "capacity_locked",
             Self::CapacityCleared => "capacity_cleared",
+            Self::CommitmentDue => "commitment_due",
         }
     }
 }
@@ -273,6 +279,11 @@ pub enum ActNote {
     UsageLimit {
         /// When the window resets, as the agent reported it.
         resets_at: String,
+    },
+    /// **Ask later** was taken: the Commitment is asked about again.
+    Reminder {
+        /// When, on the server's clock.
+        at: String,
     },
 }
 

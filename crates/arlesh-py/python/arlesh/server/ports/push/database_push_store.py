@@ -14,6 +14,7 @@ from pydantic import TypeAdapter
 
 from arlesh import _native
 from arlesh.errors import from_native
+from arlesh.models import ActOutcome
 from arlesh.server.ports.push.push_store import (
     ChangeOrigin,
     DevicePlan,
@@ -24,6 +25,7 @@ from arlesh.server.ports.push.push_store import (
 
 _DEVICES = TypeAdapter(list[PushDevice])
 _PLANS = TypeAdapter(list[DevicePlan])
+_OUTCOME: TypeAdapter[ActOutcome] = TypeAdapter(ActOutcome)
 
 
 def _at(moment: datetime | None) -> str | None:
@@ -61,9 +63,18 @@ class DatabasePushStore(PushStore):
         return _DEVICES.validate_python(self._call("devices"))
 
     def plan(
-        self, *, origin: ChangeOrigin = ChangeOrigin.time, now: datetime | None = None
+        self,
+        *,
+        origin: ChangeOrigin = ChangeOrigin.time,
+        looked_at: datetime | None = None,
+        now: datetime | None = None,
     ) -> list[DevicePlan]:
-        return _PLANS.validate_python(self._call("plan", origin=origin.value, now=_at(now)))
+        return _PLANS.validate_python(
+            self._call("plan", origin=origin.value, looked_at=_at(looked_at), now=_at(now))
+        )
+
+    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
+        return _OUTCOME.validate_python(self._call("remind", client=client, key=key, now=_at(now)))
 
     def record(self, client: str, entries: list[SentEntry], *, now: datetime | None = None) -> None:
         self._call(

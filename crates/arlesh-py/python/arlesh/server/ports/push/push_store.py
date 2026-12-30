@@ -8,6 +8,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
+from arlesh.models import ActOutcome
+
 
 class Channel(StrEnum):
     """The kind of event a notification tells of. Each is one Android notification channel of the
@@ -18,6 +20,7 @@ class Channel(StrEnum):
     task_generated = "task_generated"
     capacity_locked = "capacity_locked"
     capacity_cleared = "capacity_cleared"
+    commitment_due = "commitment_due"
 
 
 class ChangeOrigin(StrEnum):
@@ -126,12 +129,22 @@ class PushStore(ABC):
 
     @abstractmethod
     def plan(
-        self, *, origin: ChangeOrigin = ChangeOrigin.time, now: datetime | None = None
+        self,
+        *,
+        origin: ChangeOrigin = ChangeOrigin.time,
+        looked_at: datetime | None = None,
+        now: datetime | None = None,
     ) -> list[DevicePlan]:
         """What each device is owed at ``now`` (the local clock by default), from the board
         derived by the core's rules, after changes caused by ``origin``. A device owed nothing is
         left out. After the user's own changes every device is owed nothing: what they made true
-        is recorded as told."""
+        is recorded as told. A Commitment that came due since ``looked_at``, the last look, is
+        owed all the same: time asked for it."""
+
+    @abstractmethod
+    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
+        """**Ask later**: puts the Commitment ``key`` names off for ``client``, or says why it is
+        no longer waiting. It writes the push record only, never the board."""
 
     @abstractmethod
     def record(self, client: str, entries: list[SentEntry], *, now: datetime | None = None) -> None:

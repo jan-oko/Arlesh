@@ -36,6 +36,13 @@ class PushRegistration(BaseModel):
     as an app without buttons leaves it, it is empty."""
 
 
+class Reminder(BaseModel):
+    """What **Ask later** is pressed on."""
+
+    key: str = Field(min_length=1, max_length=200)
+    """The notification's tag."""
+
+
 class Registered(BaseModel):
     """What registering answers."""
 
@@ -56,6 +63,7 @@ class PushRouter(APIRouter):
         self.put("/devices/current/push")(self._register)
         self.delete("/devices/current/push", status_code=204)(self._unregister)
         self.post("/push/actions")(self._act)
+        self.post("/push/reminders")(self._remind)
 
     async def _state(self) -> PushState:
         """Whether this server can push, and from which Firebase project."""
@@ -75,3 +83,8 @@ class PushRouter(APIRouter):
         undo history. Every outcome, a refusal included, is a ``200`` naming itself."""
         writer = await self._board.writer(self._client.get())
         return await writer.act_push(body)
+
+    async def _remind(self, body: Reminder) -> ActOutcome:
+        """**Ask later**: asks the asking device about a Commitment again in an hour. Nothing on
+        the board is written."""
+        return await self._notifier.remind(self._client.get(), body.key)
