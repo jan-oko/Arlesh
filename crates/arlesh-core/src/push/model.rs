@@ -36,7 +36,7 @@ pub enum Channel {
     CapacityLocked,
     /// The agent capacity lock was cleared.
     CapacityCleared,
-    /// A Commitment's window ended with no verdict. The phone's only.
+    /// A Commitment's window ended with no verdict.
     CommitmentDue,
     /// A Task is in progress. The phone's only, silent, and taken down when it stops being.
     TaskProgress,
@@ -44,10 +44,11 @@ pub enum Channel {
 
 impl Channel {
     /// The channels the desktop notifies on too, in the order the app lists them.
-    pub const ON_DESKTOP: [Channel; 5] = [
+    pub const ON_DESKTOP: [Channel; 6] = [
         Self::AgentQuestion,
         Self::TaskOverdue,
         Self::TaskGenerated,
+        Self::CommitmentDue,
         Self::CapacityLocked,
         Self::CapacityCleared,
     ];

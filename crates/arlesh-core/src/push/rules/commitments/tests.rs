@@ -11,19 +11,19 @@ use crate::{
     },
 };
 
-fn at(day: u32, hour: u32, minute: u32) -> NaiveDateTime {
+pub(in crate::push::rules) fn at(day: u32, hour: u32, minute: u32) -> NaiveDateTime {
     chrono::NaiveDate::from_ymd_opt(2026, 12, day)
         .and_then(|date| date.and_hms_opt(hour, minute, 0))
         .unwrap_or_default()
 }
 
-fn day(day: u32) -> TimeScope {
+pub(in crate::push::rules) fn day(day: u32) -> TimeScope {
     TimeScope::single(ScopeKey::Day {
         date: at(day, 0, 0).date(),
     })
 }
 
-fn commitment(time_scope: Option<TimeScope>) -> Commitment {
+pub(in crate::push::rules) fn commitment(time_scope: Option<TimeScope>) -> Commitment {
     Commitment {
         id: tid(3).into(),
         title: "Sleep by midnight".into(),
@@ -40,7 +40,7 @@ fn commitment(time_scope: Option<TimeScope>) -> Commitment {
     }
 }
 
-fn board(commitment: Commitment, archival: Archival, verdict: Verdict) -> MindmapLoad {
+pub(in crate::push::rules) fn board(commitment: Commitment, archival: Archival, verdict: Verdict) -> MindmapLoad {
     MindmapLoad {
         lifecycles: vec![ItemLifecycle {
             node_type: "commitment".into(),
@@ -58,7 +58,7 @@ fn board(commitment: Commitment, archival: Archival, verdict: Verdict) -> Mindma
     }
 }
 
-fn live(commitment: Commitment) -> MindmapLoad {
+pub(in crate::push::rules) fn live(commitment: Commitment) -> MindmapLoad {
     board(commitment, Archival::Live, Verdict::Unresolved)
 }
 

@@ -5,8 +5,9 @@ use chrono::{NaiveDateTime, NaiveTime, TimeDelta};
 
 use crate::{
     mindmap::model::MindmapLoad,
+    tasks::model::TimeScope,
     tasks::{
-        lifecycle::Archival,
+        lifecycle::{Archival, ItemLifecycle},
         model::{Commitment, Verdict},
     },
 };
@@ -48,31 +49,37 @@ pub fn ask_at(window_end: NaiveDateTime) -> NaiveDateTime {
 pub fn waiting(load: &MindmapLoad, now: NaiveDateTime) -> Vec<Waiting> {
     load.commitments
         .iter()
-        .filter(|commitment| asks(load, commitment))
         .filter_map(|commitment| {
+            let lifecycle = load.lifecycles.iter().find(|lifecycle| {
+                lifecycle.node_type == "commitment" && lifecycle.node_id == commitment.id
+            });
             let inherited = load
                 .facts
                 .get(&format!("commitment-{}", commitment.id))
                 .and_then(|facts| facts.inherited_time_scope.as_ref());
-            let window = commitment.time_scope.as_ref().or(inherited)?;
-            let since = ask_at(window.window().1);
-            (since <= now).then(|| Waiting {
-                event: event(commitment),
-                since,
-            })
+            waits(commitment, lifecycle, inherited, now)
         })
         .collect()
 }
 
-/// Whether `commitment` could still be asked about: it has no verdict and reads Live.
-fn asks(load: &MindmapLoad, commitment: &Commitment) -> bool {
-    load.lifecycles
-        .iter()
-        .find(|lifecycle| lifecycle.node_type == "commitment" && lifecycle.node_id == commitment.id)
-        .is_some_and(|lifecycle| {
-            lifecycle.archival == Archival::Live
-                && lifecycle.verdict.unwrap_or(commitment.verdict) == Verdict::Unresolved
-        })
+/// Whether one Commitment asks at `now`, given its lifecycle on the board and the window it
+/// inherits: what [`waiting`] asks of each, and a view that holds only those parts asks too.
+pub fn waits(
+    commitment: &Commitment,
+    lifecycle: Option<&ItemLifecycle>,
+    inherited: Option<&TimeScope>,
+    now: NaiveDateTime,
+) -> Option<Waiting> {
+    let unjudged = lifecycle.is_some_and(|lifecycle| {
+        lifecycle.archival == Archival::Live
+            && lifecycle.verdict.unwrap_or(commitment.verdict) == Verdict::Unresolved
+    });
+    let window = commitment.time_scope.as_ref().or(inherited)?;
+    let since = ask_at(window.window().1);
+    (unjudged && since <= now).then(|| Waiting {
+        event: event(commitment),
+        since,
+    })
 }
 
 fn event(commitment: &Commitment) -> PushEvent {
@@ -135,4 +142,4 @@ pub fn made_by_time(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -12,15 +12,21 @@
 
 use std::collections::HashSet;
 
+use chrono::NaiveDateTime;
 use serde_json::Value;
 
 use crate::board::ChangeOrigin;
 
+use crate::tasks::model::Verdict;
+
 use super::{
-    super::model::{Channel, PushEvent, SentEntry},
-    baseline, plan, told as told_entries,
+    super::model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome},
+    baseline,
+    commitments::{self, Waiting},
+    plan, told as told_entries,
     view::{BoardView, ViewError},
 };
+use super::super::model::Observed;
 
 /// Which events this device shows: one switch per [`Channel`], all on until the user switches one
 /// off.
@@ -57,6 +63,8 @@ pub struct Change<'a> {
     /// Who caused the publication's changes; `None` for a host that does not say, which is told as
     /// anyone but the user.
     pub origin: Option<ChangeOrigin>,
+    /// The time the event is read at.
+    pub now: NaiveDateTime,
 }
 
 /// What a change event asks of the caller.
@@ -81,12 +89,25 @@ struct Followed {
 pub struct DesktopNotifier {
     followed: Option<Followed>,
     told: Option<Vec<SentEntry>>,
+    /// The Commitments **Ask later** put off in an earlier run, until the first board is in.
+    put_off: Vec<SentEntry>,
+    /// When the board was last looked at: a Commitment that came due since is told even of the
+    /// user's own change.
+    looked_at: Option<NaiveDateTime>,
 }
 
 impl DesktopNotifier {
     /// A notifier that has seen nothing: the first board it is given counts as already told.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A notifier that still owes the reminders `put_off`, as [`Self::put_offs`] gave them.
+    pub fn with_put_offs(put_off: Vec<SentEntry>) -> Self {
+        Self {
+            put_off,
+            ..Self::default()
+        }
     }
 
     /// Takes in a whole board (`GET /board/current` as JSON) at publication `seq` of `epoch`.
@@ -100,6 +121,7 @@ impl DesktopNotifier {
         epoch: &str,
         seq: u64,
         switches: &Switches,
+        now: NaiveDateTime,
     ) -> Result<Vec<PushEvent>, ViewError> {
         let view = BoardView::from_json(board)?;
         self.followed = Some(Followed {
@@ -107,13 +129,11 @@ impl DesktopNotifier {
             epoch: epoch.to_owned(),
             seq,
         });
-        let first = self.told.is_none();
-        if first {
-            let observed = self.observed();
-            self.told = Some(baseline(&observed));
+        if self.told.is_none() {
+            self.start(now);
             return Ok(Vec::new());
         }
-        Ok(self.tell(None, switches))
+        Ok(self.tell(None, switches, now))
     }
 
     /// Follows one change event.
@@ -134,26 +154,124 @@ impl DesktopNotifier {
             return Intake::Resync;
         }
         followed.seq = seq;
-        Intake::Show(self.tell(change.origin, switches))
+        Intake::Show(self.tell(change.origin, switches, change.now))
     }
 
-    fn observed(&self) -> super::super::model::Observed {
-        self.followed
+    /// Looks again with nothing written: a Commitment's window ends, and a reminder comes due, by
+    /// time alone.
+    pub fn tick(&mut self, switches: &Switches, now: NaiveDateTime) -> Vec<PushEvent> {
+        if self.told.is_none() {
+            return Vec::new();
+        }
+        self.tell(None, switches, now)
+    }
+
+    /// **Ask later**: the Commitment `key` names (`commitment:3`) is asked about again. Answers
+    /// when, or what it now is if it no longer waits.
+    pub fn put_off(&mut self, key: &str, now: NaiveDateTime) -> Result<NaiveDateTime, Gone> {
+        let Some(followed) = self.followed.as_ref() else {
+            return Err(Gone::NotThere);
+        };
+        let waits = followed
+            .view
+            .commitments_waiting(now)
+            .iter()
+            .any(|one| one.event.key == key);
+        if !waits {
+            let judged = followed
+                .view
+                .verdict(&key.replacen(':', "-", 1))
+                .filter(|verdict| *verdict != Verdict::Unresolved);
+            return Err(judged.map_or(Gone::NotThere, |verdict| Gone::Judged { verdict }));
+        }
+        let at = commitments::asks_again(now);
+        self.record(SentEntry {
+            key: key.to_owned(),
+            value: commitments::put_off(at),
+        });
+        Ok(at)
+    }
+
+    /// **Undo** of **Ask later**: the Commitment counts as told again, so no reminder comes.
+    pub fn cancel_put_off(&mut self, key: &str) -> UndoOutcome {
+        let held = self
+            .told
             .as_ref()
-            .map(|followed| followed.view.observed(followed.view.capacity_locked()))
-            .unwrap_or_default()
+            .and_then(|told| told.iter().find(|entry| entry.key == key));
+        let Some(entry) = held else {
+            return UndoOutcome::Stale;
+        };
+        if !commitments::is_put_off(&entry.value) {
+            return UndoOutcome::Already;
+        }
+        self.record(SentEntry {
+            key: key.to_owned(),
+            value: String::new(),
+        });
+        UndoOutcome::Undone
+    }
+
+    /// The reminders still owed, to be kept over a restart.
+    pub fn put_offs(&self) -> Vec<SentEntry> {
+        self.told
+            .as_ref()
+            .unwrap_or(&self.put_off)
+            .iter()
+            .filter(|entry| commitments::is_put_off(&entry.value))
+            .cloned()
+            .collect()
+    }
+
+    fn record(&mut self, entry: SentEntry) {
+        let told = self.told.get_or_insert_with(Vec::new);
+        told.retain(|each| each.key != entry.key);
+        told.push(entry);
+    }
+
+    /// Everything true on the first board counts as told, the reminders still owed aside.
+    fn start(&mut self, now: NaiveDateTime) {
+        let (observed, _) = self.observed(now);
+        self.told = Some(baseline(&observed));
+        let holding: HashSet<&str> = observed.facts.iter().map(|fact| fact.key.as_str()).collect();
+        for entry in std::mem::take(&mut self.put_off) {
+            if holding.contains(entry.key.as_str()) {
+                self.record(entry);
+            }
+        }
+        self.looked_at = Some(now);
+    }
+
+    /// What is true on the board followed at `now`, with the Commitments waiting among it.
+    fn observed(&self, now: NaiveDateTime) -> (Observed, Vec<Waiting>) {
+        let Some(followed) = self.followed.as_ref() else {
+            return (Observed::default(), Vec::new());
+        };
+        let mut observed = followed.view.observed(followed.view.capacity_locked());
+        let waiting = followed.view.commitments_waiting(now);
+        observed
+            .facts
+            .extend(waiting.iter().map(|one| one.event.clone()));
+        (observed, waiting)
     }
 
     /// What is new on the board now: recorded as told whether or not it is shown, so a switch
     /// turned on later does not bring back what it missed.
     ///
     /// Nothing is shown of the user's own change: whatever it made true is recorded as told, so it
-    /// is not owed later either.
-    fn tell(&mut self, origin: Option<ChangeOrigin>, switches: &Switches) -> Vec<PushEvent> {
+    /// is not owed later either. A Commitment time asked for since the last look is shown all the
+    /// same.
+    fn tell(
+        &mut self,
+        origin: Option<ChangeOrigin>,
+        switches: &Switches,
+        now: NaiveDateTime,
+    ) -> Vec<PushEvent> {
         let silent = origin.is_some_and(|origin| !origin.notifies());
-        let observed = self.observed();
+        let (observed, waiting) = self.observed(now);
+        let looked_at = self.looked_at.replace(now);
         let told = self.told.get_or_insert_with(Vec::new);
-        let plan = plan(&observed, told);
+        let before = told.clone();
+        let plan = plan(&observed, &commitments::still_told(told, now));
         told.retain(|entry| !plan.forget.contains(&entry.key));
         for entry in told_entries(&plan.send) {
             told.retain(|each| each.key != entry.key);
@@ -161,7 +279,13 @@ impl DesktopNotifier {
         }
         plan.send
             .into_iter()
-            .filter(|event| !silent && switches.is_on(event.channel))
+            .filter(|event| switches.is_on(event.channel))
+            .filter(|event| {
+                !silent
+                    || looked_at.is_some_and(|since| {
+                        commitments::made_by_time(event, &waiting, &before, since)
+                    })
+            })
             .collect()
     }
 }
