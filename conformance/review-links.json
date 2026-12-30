@@ -1,0 +1,19 @@
+{
+  "about": [
+    "Whether a review's link is a pull request, which makes Approve read 'Approve and merge'.",
+    "The frontend's `linksPullRequest` (src/utils/review-links.ts) and Rust's",
+    "`tasks::rules::review::links_pull_request` (the phone's notification) replay it."
+  ],
+  "cases": [
+    { "url": "https://github.com/jan-oko/Arlesh/pull/256", "pullRequest": true },
+    { "url": "https://github.com/jan-oko/Arlesh/pull/256/files", "pullRequest": true },
+    { "url": "https://git.example.org/team/repo/pull/7", "pullRequest": true },
+    { "url": "https://example.org/pull/x/pull/3", "pullRequest": true },
+    { "url": "https://github.com/jan-oko/Arlesh/issues/256", "pullRequest": false },
+    { "url": "https://github.com/jan-oko/Arlesh/pulls", "pullRequest": false },
+    { "url": "https://github.com/jan-oko/Arlesh/pull/", "pullRequest": false },
+    { "url": "https://github.com/jan-oko/Arlesh/pull/new", "pullRequest": false },
+    { "url": "https://example.org/pull-request/4", "pullRequest": false },
+    { "url": "", "pullRequest": false }
+  ]
+}

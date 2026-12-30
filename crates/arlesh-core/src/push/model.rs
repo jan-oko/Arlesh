@@ -6,6 +6,12 @@ use serde::{Deserialize, Serialize};
 /// The key under which the lock state last notified is recorded.
 pub const CAPACITY_KEY: &str = "capacity";
 
+/// The reserved key under which what a device's app supports is recorded. No look forgets it.
+pub const SUPPORTS_KEY: &str = "supports";
+
+/// What an app says it supports when its notifications can carry buttons.
+pub const SUPPORTS_ACTIONS: &str = "actions";
+
 /// The kind of event a notification tells of. Each is one Android notification channel, named by
 /// [`Channel::as_str`], so the user can switch each off in the system settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
@@ -58,6 +64,42 @@ pub struct PushEvent {
     pub task: Option<String>,
     /// The Task's title.
     pub title: Option<String>,
+    /// What a device that supports buttons is told besides; empty for one that does not.
+    #[serde(flatten)]
+    pub content: Content,
+}
+
+/// What a notification with buttons carries. See `docs/spec/notifications.md`, *The message*.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct Content {
+    /// The offered buttons, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<Action>,
+    /// The state the buttons were drawn for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
+    /// Whether an agent's wait is a question or a review.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<WaitShape>,
+    /// Whether the review links a pull request.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub merges: bool,
+    /// The question's or review's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Whether that text was cut to fit.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
+}
+
+/// What an agent's wait asks of the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitShape {
+    /// A question: an answer.
+    Question,
+    /// A review: a verdict.
+    Review,
 }
 
 /// What is true of the board now that a notification could tell of.

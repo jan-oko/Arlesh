@@ -523,10 +523,13 @@ def test_a_press_is_the_users_own_write_and_notifies_nobody(
 ) -> None:
     set_capacity(server, server_db, True)
     register(server, phone)
-    basis = press(server, phone, key="capacity", action="unlock", basis="stale")["offer"]["basis"]
+    # Pressed as the suite's own client, whose writer is already open: a second one opened now
+    # would map the WAL index beside the sqlite3 module that set the agent up.
+    own: dict[str, str] = {}
+    basis = press(server, own, key="capacity", action="unlock", basis="stale")["offer"]["basis"]
     seen = revision(server)
 
-    outcome = press(server, phone, key="capacity", action="unlock", basis=basis)
+    outcome = press(server, own, key="capacity", action="unlock", basis=basis)
 
     assert outcome["outcome"] == "done"
     assert look_since(server, seen) == 0
@@ -545,3 +548,46 @@ def test_a_press_is_one_step_of_the_pressing_devices_undo(
 
     assert undone.status_code == 200, undone.text
     assert server.get(f"/tasks/{task}").json()["task"]["status"]["status"] == "todo"
+
+
+# ----- What a device supports, and what it is sent -----
+
+
+def question_message(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, supports: list[str] | None
+) -> dict[str, str]:
+    """The data of the message an agent's question sends a phone registered with ``supports``."""
+    body: dict[str, Any] = {"fcm_token": PHONE_TOKEN}
+    if supports is not None:
+        body["supports"] = supports
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    ask(server, domain_of(server))
+    look(server)
+    (sent,) = [event for _, event in sender.sent if event.channel.value == "agent_question"]
+    return sent.data()
+
+
+def test_an_app_without_buttons_is_sent_todays_message(
+    server: TestClient, phone: dict[str, str], sender: FakeSender
+) -> None:
+    data = question_message(server, phone, sender, None)
+
+    assert sorted(data) == ["channel", "tag", "task", "title"]
+
+
+def test_an_app_with_buttons_is_sent_the_buttons_and_the_question(
+    server: TestClient, phone: dict[str, str], sender: FakeSender
+) -> None:
+    data = question_message(server, phone, sender, ["actions"])
+
+    assert data["actions"] == "reply"
+    assert data["kind"] == "question"
+    assert data["body"] == "Which one?"
+
+
+def test_a_field_the_server_does_not_know_is_ignored(
+    server: TestClient, phone: dict[str, str]
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "a_later_field": ["x"]}
+
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200

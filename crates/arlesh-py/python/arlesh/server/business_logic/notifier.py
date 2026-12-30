@@ -93,12 +93,14 @@ class Notifier:
         if self._sender is not None:
             await self._sender.aclose()
 
-    async def register(self, client: str, fcm_token: str) -> bool:
+    async def register(
+        self, client: str, fcm_token: str, supports: list[str] | None = None
+    ) -> bool:
         """Registers a device's FCM token, and answers whether the device is new. Serialised with
         the looks, so a look never sees a device half registered."""
         async with self._lock:
             return await asyncio.to_thread(
-                self._store.register, client, fcm_token, now=self._clock()
+                self._store.register, client, fcm_token, supports=supports, now=self._clock()
             )
 
     async def unregister(self, client: str) -> bool:

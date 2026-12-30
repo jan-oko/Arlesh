@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-use super::super::model::{Channel, Observed, PushEvent};
+use super::super::model::{Channel, Content, Observed, PushEvent};
 
 /// Why a change event could not be applied: its entries were not what the board's types say.
 #[derive(Debug, thiserror::Error)]
@@ -227,6 +227,7 @@ impl BoardView {
             channel,
             task: Some(key.to_owned()),
             title: Some(task.title.clone()),
+            content: Content::default(),
         };
         let mut facts = Vec::new();
         for (key, questions) in &self.questions {

@@ -4,6 +4,8 @@ use super::*;
 use crate::access::model::{NodeKey, NodeTable};
 use crate::board::ChangeOrigin;
 use crate::database::session::SessionFactory;
+use crate::nodes::id::RowId;
+use crate::push::model::{Action, WaitShape};
 use chrono::NaiveDate;
 use sqlx::sqlite::SqlitePoolOptions;
 
@@ -58,18 +60,19 @@ async fn a_new_device_is_baselined_and_a_known_one_keeps_its_record() {
 
     assert!({
         set_capacity(&mut db, true).await;
-        register_device(&mut db, "phone", "token-1", noon())
+        register_device(&mut db, "phone", "token-1", &[], noon())
     }
     .await
     .unwrap());
-    let sent = db.push().sent("phone").await.unwrap();
+    let mut sent = db.push().sent("phone").await.unwrap();
+    sent.retain(|entry| entry.key != crate::push::model::SUPPORTS_KEY);
     assert_eq!(sent.len(), 1, "the lock it found is already told");
     assert_eq!(sent[0].value, "locked");
 
     // The lock clears while the app is away, and the app comes back with a new token.
     assert!(!{
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "phone", "token-2", noon())
+        register_device(&mut db, "phone", "token-2", &[], noon())
     }
     .await
     .unwrap());
@@ -89,7 +92,7 @@ async fn what_is_recorded_is_not_planned_again() {
     let mut db = factory.begin().await.unwrap();
     {
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "phone", "t", noon())
+        register_device(&mut db, "phone", "t", &[], noon())
     }
     .await
     .unwrap();
@@ -126,13 +129,13 @@ async fn a_token_belongs_to_one_device() {
     let mut db = factory.begin().await.unwrap();
     {
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "old-name", "shared", noon())
+        register_device(&mut db, "old-name", "shared", &[], noon())
     }
     .await
     .unwrap();
     {
         set_capacity(&mut db, false).await;
-        register_device(&mut db, "new-name", "shared", noon())
+        register_device(&mut db, "new-name", "shared", &[], noon())
     }
     .await
     .unwrap();
@@ -153,7 +156,7 @@ async fn revoking_a_device_takes_its_registration_with_it() {
         .unwrap();
     {
         set_capacity(&mut db, true).await;
-        register_device(&mut db, "phone", "t", noon())
+        register_device(&mut db, "phone", "t", &[], noon())
     }
     .await
     .unwrap();
@@ -166,7 +169,9 @@ async fn revoking_a_device_takes_its_registration_with_it() {
 
 async fn phone_on_a_clear_board(db: &mut Db<Transactional>) {
     set_capacity(db, false).await;
-    register_device(db, "phone", "t", noon()).await.unwrap();
+    register_device(db, "phone", "t", &[], noon())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -213,4 +218,92 @@ async fn a_lock_found_by_a_look_with_no_write_is_pushed() {
     let plans = plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
 
     assert_eq!(plans.len(), 1);
+}
+
+/// Lays an open question on a new agentic Task, and answers the events `supports` is owed for it.
+async fn events_for(supports: &[String]) -> Vec<crate::push::model::PushEvent> {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let task = crate::tasks::create_task(
+        &mut db,
+        crate::tasks::model::CreateTaskRequest {
+            title: "Work".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            agentic: Some(crate::tasks::model::TaskAgentic::Yes),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    crate::tasks::create_expectation(
+        &mut db,
+        crate::tasks::model::CreateExpectationRequest {
+            title: "PR is up".into(),
+            parent_type: "task".into(),
+            parent_id: task.id,
+            agentic: true,
+            agentic_note: Some("Please look".into()),
+            review: Some(crate::tasks::model::ReviewDetails {
+                links: vec![crate::tasks::model::ReviewLink {
+                    label: "PR".into(),
+                    url: "https://example.org/pull/3".into(),
+                }],
+                hand_tests: Vec::new(),
+            }),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let plans = plan_all(&mut db, noon(), ChangeOrigin::Agent)
+        .await
+        .unwrap();
+    plans.into_iter().flat_map(|plan| plan.events).collect()
+}
+
+#[tokio::test]
+async fn an_app_without_buttons_is_sent_exactly_what_it_was_before() {
+    let events = events_for(&[]).await;
+
+    let sent = serde_json::to_value(&events[0]).unwrap();
+    let mut fields: Vec<&String> = sent.as_object().unwrap().keys().collect();
+    fields.sort();
+
+    assert_eq!(fields, ["channel", "key", "task", "title", "value"]);
+}
+
+#[tokio::test]
+async fn an_app_with_buttons_is_sent_them_with_the_reviews_text() {
+    let events = events_for(&["actions".to_owned()]).await;
+
+    let content = &events[0].content;
+
+    assert_eq!(content.actions, [Action::Approve, Action::RequestChanges]);
+    assert_eq!(content.body.as_deref(), Some("PR is up\n\nPlease look"));
+    assert_eq!(content.kind, Some(WaitShape::Review));
+    assert!(content.merges);
+}
+
+#[tokio::test]
+async fn what_a_device_supports_survives_a_look() {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    register_device(&mut db, "phone", "token", &["actions".to_owned()], noon())
+        .await
+        .unwrap();
+
+    plan_all(&mut db, noon(), ChangeOrigin::Time).await.unwrap();
+
+    let sent = db.push().sent("phone").await.unwrap();
+    assert!(rules::message::supports(&sent, "actions"));
 }

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useTouchLayout } from "@/hooks/use-media-query";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { REVIEW_VERDICT } from "@/api/expectations";
-import type { ReviewLink, ReviewVerdict } from "@/api/expectations";
+import type { ReviewVerdict } from "@/api/expectations";
 import type { WaitReply } from "@/hooks/use-answer-question";
 import { useInputCapture } from "@/hooks/use-input-capture";
 import { chordFor, REVIEW_OWNED_CODES, verdictForKey } from "@/utils/hotkeys/review-keys";
@@ -18,6 +18,7 @@ import ActionIcon from "@/components/ActionIcon/ActionIcon";
 import AgentStagedIcon from "@/components/TopBar/AgentStagedIcon";
 import styles from "./AnswerField.module.css";
 import PendingMark from "@/components/PendingMark/PendingMark";
+import { linksPullRequest } from "@/utils/review-links";
 
 interface Props {
   /** The agent's open review: an agentic wait carrying `review`. */
@@ -41,10 +42,6 @@ function isChord(event: KeyboardEvent): boolean {
 
 /** The two verdicts, in the order the switch draws them. */
 const VERDICTS: readonly ReviewVerdict[] = [REVIEW_VERDICT.APPROVED, REVIEW_VERDICT.CHANGES_REQUESTED];
-
-function hasPullRequest(links: readonly ReviewLink[]): boolean {
-  return links.some((link) => /\/pull\/\d+/.test(link.url));
-}
 
 /**
  * An agent's open review, and the controls to answer it in: its title and summary, its links, its
@@ -120,7 +117,7 @@ export default function ReviewAnswer({ review, staged, actions, compact = false 
     return chord === null ? undefined : formatChord(chord);
   };
   const verdictLabel = (option: ReviewVerdict): string =>
-    option === REVIEW_VERDICT.APPROVED ? (hasPullRequest(links) ? t("reviewApproveMerge") : t("reviewApprove")) : t("reviewRequestChanges");
+    option === REVIEW_VERDICT.APPROVED ? (linksPullRequest(links.map((link) => link.url)) ? t("reviewApproveMerge") : t("reviewApprove")) : t("reviewRequestChanges");
   const keyTitle = (option: ReviewVerdict): string | undefined => keyShortcut(option);
 
   /** The answer field keys (Alt+Down, Alt+Up, Escape) and Alt+Y and Alt+N: select a verdict from anywhere in the review. They only select, and a staged

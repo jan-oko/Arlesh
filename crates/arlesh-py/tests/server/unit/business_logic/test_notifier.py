@@ -41,7 +41,14 @@ class FakeStore(PushStore):
         self.succeeded = 0
         self.origins: list[ChangeOrigin] = []
 
-    def register(self, client: str, fcm_token: str, *, now: datetime | None = None) -> bool:
+    def register(
+        self,
+        client: str,
+        fcm_token: str,
+        *,
+        supports: list[str] | None = None,
+        now: datetime | None = None,
+    ) -> bool:
         return True
 
     def unregister(self, client: str) -> bool:

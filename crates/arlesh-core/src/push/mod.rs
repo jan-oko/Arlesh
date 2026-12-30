@@ -17,7 +17,7 @@ use crate::{
     mindmap::{self, model::MindmapLoad},
 };
 
-use model::{DevicePlan, PushDevice, SentEntry};
+use model::{DevicePlan, PushDevice, SentEntry, SUPPORTS_ACTIONS, SUPPORTS_KEY};
 
 #[derive(sqlx::FromRow)]
 struct DeviceRow {
@@ -185,7 +185,17 @@ async fn board_at_capacity(
     Ok((mindmap::board(db, now, blocking).await?, at_capacity))
 }
 
-/// Registers `client` for push, and answers whether it was new. A new device is taken to have been
+/// The reserved record of what `client`'s app supports, as it last registered.
+fn supports_entry(supports: &[String]) -> SentEntry {
+    SentEntry {
+        key: SUPPORTS_KEY.to_owned(),
+        value: supports.join(","),
+    }
+}
+
+/// Registers `client` for push, and answers whether it was new. `supports` is what its app
+/// understands, replaced on every registration: left out, the device is sent what an app without
+/// buttons reads. A new device is taken to have been
 /// told everything true on the board at `now`, so it hears only of what happens after it
 /// registers; a known one (a token rotated, the app restarted) keeps its record, and so is still
 /// owed what happened while it was away.
@@ -194,10 +204,14 @@ pub async fn register_device(
     db: &mut Db<Transactional>,
     client: &str,
     fcm_token: &str,
+    supports: &[String],
     now: NaiveDateTime,
 ) -> Result<bool, AppError> {
     let stamp = now.to_string();
     let new = db.push().register(client, fcm_token, &stamp).await?;
+    db.push()
+        .record(client, &[supports_entry(supports)], &stamp)
+        .await?;
     if new {
         let (load, at_capacity) = board_at_capacity(db, now).await?;
         let baseline = rules::baseline(&rules::observe(&load, at_capacity));
@@ -225,6 +239,11 @@ pub async fn plan_all(
     }
     let (load, at_capacity) = board_at_capacity(db, now).await?;
     let observed = rules::observe(&load, at_capacity);
+    let locks = if observed.capacity_locked {
+        act::hand_locks(&crate::agents::service::capacity_hold(db, now).await?)
+    } else {
+        Vec::new()
+    };
     let mut plans = Vec::new();
     for device in devices {
         let sent = db.push().sent(&device.client).await?;
@@ -238,10 +257,13 @@ pub async fn plan_all(
             continue;
         }
         if !plan.send.is_empty() {
-            plans.push(DevicePlan {
-                device,
-                events: plan.send,
-            });
+            let mut events = plan.send;
+            if rules::message::supports(&sent, SUPPORTS_ACTIONS) {
+                for event in &mut events {
+                    rules::message::dress(event, &load, &locks);
+                }
+            }
+            plans.push(DevicePlan { device, events });
         }
     }
     Ok(plans)

@@ -215,5 +215,16 @@ pub fn derive(tasks: &mut [Task], waits: &[Expectation]) {
     }
 }
 
+/// Whether any of a review's links is a pull request: approving such a review is the user's word
+/// to merge it. The frontend words its button by the same rule; `conformance/review-links.json`
+/// holds the two together.
+pub fn links_pull_request<'link>(urls: impl IntoIterator<Item = &'link str>) -> bool {
+    urls.into_iter().any(|url| {
+        url.match_indices("/pull/").any(|(at, found)| {
+            url[at + found.len()..].starts_with(|next: char| next.is_ascii_digit())
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests;

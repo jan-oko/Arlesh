@@ -22,9 +22,10 @@ use crate::{
 };
 
 use super::{
-    model::{ActNote, ActOutcome, ActRequest, Action, ActionRefusal, Gone, Offer, CAPACITY_KEY},
+    model::{ActNote, ActOutcome, ActRequest, Action, ActionRefusal, Gone, Offer},
     rules::{
         actions::{self, HandLock, Subject},
+        key::{FactKey, TaskNews},
         subject,
     },
 };
@@ -65,49 +66,13 @@ enum Attempt {
     RolledBack { refusal: WireError, offer: Offer },
 }
 
-/// The fact a notification's tag names.
-enum FactKey {
-    Question(NodeId),
-    Task(NodeId, TaskNews),
-    Commitment(NodeId),
-    Capacity,
-}
-
-/// Which of the two things a Task's notification told of it.
-#[derive(Clone, Copy)]
-enum TaskNews {
-    Overdue,
-    Generated,
-}
-
-fn parse_key(key: &str) -> Result<FactKey, WireError> {
-    if key == CAPACITY_KEY {
-        return Ok(FactKey::Capacity);
-    }
-    let unknown = || {
-        WireError::new(
-            WireErrorKind::InvalidRequest,
-            "no notification has this key",
-            None,
-        )
-    };
-    let (kind, id) = key.split_once(':').ok_or_else(unknown)?;
-    let id: NodeId = id.parse().map_err(|_| unknown())?;
-    match kind {
-        "question" => Ok(FactKey::Question(id)),
-        "overdue" => Ok(FactKey::Task(id, TaskNews::Overdue)),
-        "generated" => Ok(FactKey::Task(id, TaskNews::Generated)),
-        "commitment" => Ok(FactKey::Commitment(id)),
-        _ => Err(unknown()),
-    }
-}
-
 async fn act(
     db: &mut Db<Transactional>,
     request: &ActRequest,
     now: NaiveDateTime,
 ) -> Result<Attempt, WireError> {
-    let key = parse_key(&request.key)?;
+    let key = FactKey::parse(&request.key)
+        .ok_or_else(|| WireError::invalid_request("no notification has this key"))?;
     if matches!(key, FactKey::Capacity) {
         return unlock(db, request, now).await;
     }
@@ -189,10 +154,7 @@ async fn on_task(
     }
     let state = subject::task_state(load, task);
     let status = state.status;
-    let subject = match news {
-        TaskNews::Overdue => Subject::Overdue(state),
-        TaskNews::Generated => Subject::Generated(state),
-    };
+    let subject = subject::task_subject(news, state);
     if let Some(outcome) = check(request, &subject, Some(&task.title)) {
         return kept(outcome);
     }
@@ -330,10 +292,7 @@ async fn on_wait(
     if put_away {
         return gone(Gone::NotThere);
     }
-    let subject = match wait.review {
-        Some(_) => Subject::Review,
-        None => Subject::Question,
-    };
+    let subject = subject::wait_subject(wait);
     if let Some(outcome) = check(request, &subject, task.map(|task| task.title.as_str())) {
         return kept(outcome);
     }
@@ -363,7 +322,7 @@ async fn on_wait(
     Ok(attempt)
 }
 
-fn hand_locks(hold: &CapacityHold) -> Vec<HandLock> {
+pub(super) fn hand_locks(hold: &CapacityHold) -> Vec<HandLock> {
     let agents = hold
         .locked_agents
         .iter()

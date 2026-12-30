@@ -31,6 +31,8 @@ enum Request {
     Register {
         client: String,
         fcm_token: String,
+        #[serde(default)]
+        supports: Vec<String>,
         now: Option<NaiveDateTime>,
     },
     /// Removes a device's registration; answers whether it had one.
@@ -77,9 +79,11 @@ async fn dispatch(
         Request::Register {
             client,
             fcm_token,
+            supports,
             now: at,
         } => {
-            let new = push::register_device(db, &client, &fcm_token, at.unwrap_or_else(now))
+            let at = at.unwrap_or_else(now);
+            let new = push::register_device(db, &client, &fcm_token, &supports, at)
                 .await
                 .map_err(WireError::from_error)?;
             json!(new)

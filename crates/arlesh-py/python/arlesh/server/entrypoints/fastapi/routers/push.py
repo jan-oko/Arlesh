@@ -31,6 +31,9 @@ class PushRegistration(BaseModel):
 
     fcm_token: str = Field(min_length=1, max_length=4096)
     """The device's FCM registration token."""
+    supports: list[str] = Field(default_factory=list, max_length=16)
+    """What the installed app understands of a message: ``actions``, ``commitment_due``. Left out,
+    as an app without buttons leaves it, it is empty."""
 
 
 class Registered(BaseModel):
@@ -60,7 +63,8 @@ class PushRouter(APIRouter):
 
     async def _register(self, body: PushRegistration) -> Registered:
         """Registers the asking device's FCM token, replacing its last."""
-        return Registered(new=await self._notifier.register(self._client.get(), body.fcm_token))
+        new = await self._notifier.register(self._client.get(), body.fcm_token, body.supports)
+        return Registered(new=new)
 
     async def _unregister(self) -> None:
         """Drops the asking device's registration; it is sent nothing more."""

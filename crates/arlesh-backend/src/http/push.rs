@@ -32,11 +32,16 @@ impl HttpBackend {
         self.read(Call::new(Method::GET, "/push".to_owned())).await
     }
 
-    /// Registers this device's FCM token with the server, replacing its last.
-    pub async fn register_push(&self, fcm_token: &str) -> Result<Registered, WireError> {
+    /// Registers this device's FCM token with the server, replacing its last. `supports` is what
+    /// this app understands of a message; a server that does not know the field ignores it.
+    pub async fn register_push(
+        &self,
+        fcm_token: &str,
+        supports: &[&str],
+    ) -> Result<Registered, WireError> {
         self.write(
             Call::new(Method::PUT, "/devices/current/push".to_owned())
-                .json(&json!({ "fcm_token": fcm_token })),
+                .json(&json!({ "fcm_token": fcm_token, "supports": supports })),
         )
         .await
     }

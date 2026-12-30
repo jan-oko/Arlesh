@@ -36,8 +36,23 @@ class DatabasePushStore(PushStore):
     def __init__(self, path: Path) -> None:
         self._path = path
 
-    def register(self, client: str, fcm_token: str, *, now: datetime | None = None) -> bool:
-        return bool(self._call("register", client=client, fcm_token=fcm_token, now=_at(now)))
+    def register(
+        self,
+        client: str,
+        fcm_token: str,
+        *,
+        supports: list[str] | None = None,
+        now: datetime | None = None,
+    ) -> bool:
+        return bool(
+            self._call(
+                "register",
+                client=client,
+                fcm_token=fcm_token,
+                supports=supports or [],
+                now=_at(now),
+            )
+        )
 
     def unregister(self, client: str) -> bool:
         return bool(self._call("unregister", client=client))

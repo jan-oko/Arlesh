@@ -9,7 +9,7 @@ use crate::flows::model::{
 };
 use crate::nodes::id::RowId;
 use crate::nodes::origin::Origin;
-use crate::push::model::Action;
+use crate::push::model::{Action, CAPACITY_KEY};
 use crate::scopes::{key::ScopeKey, model::ScopeKind};
 use crate::tasks::model::{
     AgenticStatus, CreateCommitmentRequest, CreateExpectationRequest, CreateTaskRequest,

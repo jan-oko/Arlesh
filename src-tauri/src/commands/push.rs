@@ -12,6 +12,9 @@ use crate::{
     error::WireError,
 };
 
+/// What this app's notifications can draw, which the server is told at registration.
+const SUPPORTS: &[&str] = &[arlesh_core::push::model::SUPPORTS_ACTIONS];
+
 fn server(state: &ClientModeState) -> Result<&Arc<HttpBackend>, WireError> {
     state.server().ok_or_else(|| {
         WireError::new(
@@ -34,7 +37,7 @@ pub async fn register_push(
     state: tauri::State<'_, ClientModeState>,
     fcm_token: String,
 ) -> Result<Registered, WireError> {
-    server(&state)?.register_push(&fcm_token).await
+    server(&state)?.register_push(&fcm_token, SUPPORTS).await
 }
 
 /// Drops this device's push registration.

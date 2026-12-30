@@ -9,10 +9,14 @@ use std::collections::{HashMap, HashSet};
 
 use crate::mindmap::model::MindmapLoad;
 
-use super::model::{Channel, Observed, Plan, PushEvent, SentEntry, CAPACITY_KEY};
+use super::model::{
+    Channel, Content, Observed, Plan, PushEvent, SentEntry, CAPACITY_KEY, SUPPORTS_KEY,
+};
 
 pub mod actions;
 pub mod desktop;
+pub mod key;
+pub mod message;
 pub mod subject;
 pub mod view;
 
@@ -50,7 +54,10 @@ pub fn plan(observed: &Observed, sent: &[SentEntry]) -> Plan {
     }
     let forget = sent
         .iter()
-        .filter(|entry| entry.key != CAPACITY_KEY && !holding.contains(entry.key.as_str()))
+        .filter(|entry| {
+            ![CAPACITY_KEY, SUPPORTS_KEY].contains(&entry.key.as_str())
+                && !holding.contains(entry.key.as_str())
+        })
         .map(|entry| entry.key.clone())
         .collect();
     Plan { send, forget }
@@ -86,6 +93,7 @@ fn lock_change(observed: &Observed, told: &HashMap<&str, &str>) -> Option<PushEv
         },
         task: None,
         title: None,
+        content: Content::default(),
     })
 }
 

@@ -49,6 +49,19 @@ class PushEvent(BaseModel):
     """The Task it is about, keyed as the board keys it (``task-12``): what a tap opens."""
     title: str | None = None
     """The Task's title."""
+    actions: list[str] = []
+    """The buttons the notification offers, in order. Empty, as the rest below, for a device
+    whose app draws none; the core decides them and cuts the text to fit."""
+    basis: str | None = None
+    """The state the buttons were drawn for, which a press sends back."""
+    kind: str | None = None
+    """``question`` or ``review``, on an agent's wait."""
+    merges: bool = False
+    """Whether the review links a pull request."""
+    body: str | None = None
+    """The question's or review's text."""
+    cut: bool = False
+    """Whether that text was cut to fit."""
 
     def data(self) -> dict[str, str]:
         """The event as an FCM data message's fields, which are all strings."""
@@ -57,6 +70,18 @@ class PushEvent(BaseModel):
             data["task"] = self.task
         if self.title is not None:
             data["title"] = self.title
+        if self.actions:
+            data["actions"] = ",".join(self.actions)
+        if self.basis is not None:
+            data["basis"] = self.basis
+        if self.kind is not None:
+            data["kind"] = self.kind
+        if self.merges:
+            data["merges"] = "1"
+        if self.body is not None:
+            data["body"] = self.body
+        if self.cut:
+            data["cut"] = "1"
         return data
 
 
@@ -79,9 +104,17 @@ class PushStore(ABC):
     event loop."""
 
     @abstractmethod
-    def register(self, client: str, fcm_token: str, *, now: datetime | None = None) -> bool:
+    def register(
+        self,
+        client: str,
+        fcm_token: str,
+        *,
+        supports: list[str] | None = None,
+        now: datetime | None = None,
+    ) -> bool:
         """Registers ``client``'s FCM token, replacing its last, and answers whether the device is
-        new. A new device is taken to have been told everything already true on the board."""
+        new. A new device is taken to have been told everything already true on the board.
+        ``supports`` is what its app understands, replaced by every registration."""
 
     @abstractmethod
     def unregister(self, client: str) -> bool:
