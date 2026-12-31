@@ -588,8 +588,10 @@ A kept text comes back with the caret after it. The user's Hyprland config is no
 
 The user's ruling (2026-12-30), where the service has no usable inline reply. **Reply…** or
 **Request changes…** takes the notification down and opens a small window of Arlesh on the
-workspace the user is on, with the cursor in its field. It shows the Task's title and the question,
-or the review's title and summary, scrolling when long, with **Send** and **Cancel**;
+workspace the user is on, with the cursor in its field. Its heading says what the text is sent as,
+*Reply: the Task's title* for a question and *Request changes: the Task's title* for a review (the
+user's ruling, 2026-12-31). Under it are the question, or the review's title and summary, scrolling
+when long, with **Send** and **Cancel**;
 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends and <kbd>Escape</kbd> cancels. Blank text sends nothing.
 
 - **Send** is the press on the notification: the same [checked write](#a-press), one undo step. When

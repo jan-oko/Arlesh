@@ -58,6 +58,25 @@ describe("ReplyWindow", () => {
     expect(keepReplyDraft).toHaveBeenLastCalledWith("the first");
   });
 
+  it.each([
+    [false, "Reply: Fix it"],
+    [true, "Request changes: Fix it"],
+  ])("says what the text is sent as (changes: %s)", async (requestsChanges, heading) => {
+    view = { ...question, requestsChanges };
+    render(<ReplyWindow />);
+
+    expect(await screen.findByRole("heading")).toHaveTextContent(heading);
+  });
+
+  it("isolates a Hebrew title from the English words before it", async () => {
+    view = { ...question, task: "\u05ea\u05e7\u05df <\u05d0\u05ea> \u05d6\u05d4 (2)", requestsChanges: true };
+    render(<ReplyWindow />);
+
+    const heading = await screen.findByRole("heading");
+    expect(heading).toHaveTextContent(`Request changes: ${view.task}`);
+    expect(heading.querySelector("bdi")?.textContent).toBe(view.task);
+  });
+
   it("sends nothing while the text is blank", async () => {
     render(<ReplyWindow />);
     await userEvent.type(await field(), "   {Control>}{Enter}{/Control}");
