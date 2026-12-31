@@ -170,6 +170,46 @@ be gone and still needs a request to check; **the server timing the snooze**, wh
 to report each swipe while it may be offline. The cost: nothing comes back until the server is
 reachable.
 
+### 11. The desktop presses through the same core, from one thread
+
+Task `c13`. The buttons, the basis and the write are the ones above; only delivery differs.
+
+- **One thread, one connection.** The app speaks `org.freedesktop.Notifications` over `zbus` on a
+  thread with a runtime of its own. It holds a table of the notifications on screen and reads one
+  signal stream (`ActionInvoked`, `NotificationReplied`, `NotificationClosed`). `notify-rust` was
+  dropped on Linux: it waits on a thread and a connection per notification, and hears no inline
+  reply. `zbus` was already linked by the tray, so nothing new is compiled.
+- **What a press shows is pure.** A table of states in, what to draw and what to send out. It is
+  the desktop's copy of the phone's `PushLook`: words and buttons only, no rule about the board.
+- **A press.** Client mode reuses `push_action`, the phone's own sender, with its retries and its
+  failure words. Standalone calls `push::act` in-process inside one Gesture. **Ask later** stays on
+  the device, put off by the desktop's own snooze time.
+- **Offering.** The app dresses a notification with `push::rules::message::dress`, from the board
+  its backend serves and the hand locks read off the agents listing. No new endpoint.
+- **Commitments.** The `BoardView` keeps what `commitments::waiting` reads, and the app looks once
+  a minute.
+- **Missed while closed.** The app keeps what it asked about and when what waits last changed, and
+  once per start compares that with a board it may act on: its own database's, or in Client mode
+  the server's `GET /board/current`, never the Replica's cached one. The server's Commitments
+  replace those held, and change events go on applying on top. Rejected: a heartbeat of when the
+  app last ran (a write a minute for what the changes already say); waiting for the Replica to
+  report itself synced (its publisher may still hold the cached board for a moment after).
+
+Rejected: a thread per notification waiting for its press (leaks one for each that is never
+pressed); asking the server to dress the desktop's notifications (a new endpoint for what the app
+already holds).
+
+- **A reply window** where the service has no inline reply (the user's ruling, after opening the
+  app at the wait turned out to change nothing on screen). It is a second, small Tauri window of its
+  own label (`reply-<n>`), which every place that counts or lists board windows leaves out. It
+  holds no board: the shell reads the wait off the board it has, again on each change, and the send
+  is the notification's own press. It has no Stage, links or hand tests, so it is not a second
+  answer box.
+- **Focus.** On Hyprland the shell sends `hl.dsp.focus` over the compositor's socket, since an
+  application's own request is ignored there. Rejected: changing the user's compositor config.
+  Before a window opens, DankMaterialShell's notification menu is asked to close through `dms`,
+  since it draws above the window and gives focus back when it closes.
+
 ## Rejected
 
 - **Kotlin calling HTTP.** Refused in a release build for a plain-HTTP server, unless cleartext is

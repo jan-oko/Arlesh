@@ -135,10 +135,14 @@ pub fn install(app: &AppHandle) {
 /// — but not during a quit, when every window is destroyed in turn and the session was already
 /// saved intact.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    // A reply window is no part of the app's arrangement: closing one is just closing it.
+    if !crate::windows::is_board_label(window.label()) {
+        return;
+    }
     let app = window.app_handle();
     match event {
         WindowEvent::CloseRequested { api, .. } => {
-            let is_last = app.webview_windows().len() <= 1;
+            let is_last = windows::board_windows_of(app).len() <= 1;
             if resolve_close(app, is_last) == CloseAction::HideToTray {
                 api.prevent_close();
                 hide_windows(app);
@@ -165,6 +169,14 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             // One fewer window: down to one, the survivor loses its number and the menu its list.
             // Tauri has already dropped this window from the live set by the time it says so.
             windows::retitle_all(app);
+            // With the last board window gone, a reply window must not keep the app running.
+            if windows::board_windows_of(app).is_empty() {
+                for reply in app.webview_windows().values() {
+                    if let Err(error) = reply.destroy() {
+                        tracing::warn!(error = %error, "could not close a reply window");
+                    }
+                }
+            }
         }
         _ => {}
     }
@@ -570,7 +582,7 @@ fn on_tray_icon_event(app: &AppHandle, event: TrayIconEvent) {
 /// put away with one click has to come back with one click, and there is no window among them that
 /// is more "the app" than the others.
 pub fn show_windows(app: &AppHandle) {
-    for window in app.webview_windows().values() {
+    for window in windows::board_windows_of(app).values() {
         if let Err(error) = show_window(window) {
             tracing::warn!(error = %error, "could not show a window");
         }
@@ -625,7 +637,7 @@ fn toggle_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
 
 /// Hides every window, leaving the process — and the MCP endpoint — running.
 fn hide_windows<R: Runtime>(app: &AppHandle<R>) {
-    for window in app.webview_windows().values() {
+    for window in windows::board_windows_of(app).values() {
         if let Err(error) = window.hide() {
             tracing::warn!(error = %error, "could not hide a window to the tray");
         }
@@ -641,7 +653,7 @@ fn hide_windows<R: Runtime>(app: &AppHandle<R>) {
 /// click never hides one window and shows another.
 fn toggle_windows(app: &AppHandle) {
     let mut any_visible = None;
-    for window in app.webview_windows().values() {
+    for window in windows::board_windows_of(app).values() {
         match on_screen(window) {
             Ok(visible) => any_visible = Some(any_visible.unwrap_or(false) || visible),
             Err(error) => {

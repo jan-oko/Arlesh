@@ -586,6 +586,14 @@ async fn unlock_clears_the_hand_locks_that_hold_and_only_those() {
         ActOutcome::Changed { offer, .. } => offer.basis,
         other => panic!("expected changed, got {other:?}"),
     };
+    // A desktop offers Unlock by the agents listing, and must name the same state.
+    let mut db = board.session().await;
+    let listing = crate::agents::service::overview(&mut db, noon())
+        .await
+        .unwrap();
+    drop(db);
+    let listed = Subject::Capacity(actions::hand_locks_of(&listing));
+    assert_eq!(actions::basis(&listed), basis);
 
     let first = board
         .gesture(CAPACITY_KEY, Action::Unlock, basis.clone(), None)

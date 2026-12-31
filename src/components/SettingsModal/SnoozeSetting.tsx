@@ -4,6 +4,8 @@ import { clampSnoozeMinutes, MAX_SNOOZE_MINUTES, MIN_SNOOZE_MINUTES } from "@/ut
 import styles from "./HabitCollapseSetting.module.css";
 
 interface SnoozeSettingProps {
+  /** What the number is of, where it is not the phone's. */
+  label?: string;
   /** What the device holds; `null` where notifications have no snooze. */
   minutes: number | null;
   onChange: (minutes: number) => void;
@@ -13,7 +15,7 @@ interface SnoozeSettingProps {
  * The device's snooze time, of a swiped "In progress" notification and of **Ask later**. The typed
  * text is local until committed, so a half-typed number is not clamped under the cursor.
  */
-export default function SnoozeSetting({ minutes, onChange }: SnoozeSettingProps) {
+export default function SnoozeSetting({ label, minutes, onChange }: SnoozeSettingProps) {
   const { t } = useTranslation("server");
   const [draft, setDraft] = useState<string | null>(null);
   const inputId = useId();
@@ -28,7 +30,7 @@ export default function SnoozeSetting({ minutes, onChange }: SnoozeSettingProps)
 
   return (
     <div className={styles.row}>
-      <label htmlFor={inputId}>{t("notifications.snooze")}</label>
+      <label htmlFor={inputId}>{label ?? t("notifications.snooze")}</label>
       <span className={styles.field}>
         <input
           id={inputId}
