@@ -46,15 +46,15 @@ export default function ReplyWindow() {
       <div className={`${answer.answer} ${styles.text}`}>
         {view !== null && (
           <>
-            <h1 className={`${answer.label} ${styles.heading}`}>
-              {/* The Task's title keeps its own direction beside the English words. */}
+            <span className={answer.label} dir="auto">{view.task}</span>
+            <h1 className={`${answer.question} ${styles.heading}`}>
+              {/* The wait's title keeps its own direction beside the English words. */}
               <Trans
                 t={t}
                 i18nKey={view.requestsChanges ? "replyWindowChangesHeading" : "replyWindowReplyHeading"}
-                components={{ title: <bdi>{view.task}</bdi> }}
+                components={{ title: <bdi>{view.heading}</bdi> }}
               />
             </h1>
-            <span className={answer.question} dir="auto">{view.heading}</span>
             {view.details !== "" && <span className={answer.note} dir="auto">{view.details}</span>}
           </>
         )}
