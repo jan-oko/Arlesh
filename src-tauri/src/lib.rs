@@ -5,6 +5,7 @@
 pub mod backend;
 pub mod client_mode;
 pub mod commands;
+pub mod compositor;
 pub mod icon;
 mod logging;
 pub mod notifications;
@@ -102,6 +103,10 @@ pub fn run() {
             commands::push::unregister_push,
             commands::notifications::notification_switches,
             commands::notifications::set_notification_enabled,
+            commands::notifications::notification_result_seconds,
+            commands::notifications::set_notification_result_seconds,
+            commands::notifications::notification_snooze_minutes,
+            commands::notifications::set_notification_snooze_minutes,
             commands::undo::open_gesture,
             commands::undo::close_gesture,
             commands::undo::abort_gesture,
@@ -247,6 +252,14 @@ pub fn run() {
             commands::node_gestures::delete_nodes,
             commands::node_gestures::run_gesture,
             commands::windows::open_board_window,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_view,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_draft,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_send,
+            #[cfg(all(desktop, target_os = "linux"))]
+            commands::reply_window::reply_window_cancel,
             commands::windows::board_windows,
             commands::windows::focus_board_window,
         ])
@@ -256,6 +269,7 @@ pub fn run() {
             // A normal quit keeps the board the server last confirmed for the next start.
             if let tauri::RunEvent::Exit = event {
                 commands::client_mode::save_board_on_quit(app);
+                commands::notifications::quit(app);
             }
         });
 }
@@ -334,7 +348,10 @@ fn setup_standalone(
     // Undo and Redo Stacks are one pair for the whole app, in memory inside it.
     // Constructing them here is the whole of "session-scoped" — a restart is an empty
     // history, and nothing has to clear them.
-    app.manage(backend::AppBackend::new(sqlite_backend));
+    // Held twice: a notification's button is written by the backend itself, not through the port.
+    let sqlite_backend = std::sync::Arc::new(sqlite_backend);
+    app.manage(std::sync::Arc::clone(&sqlite_backend));
+    app.manage(backend::AppBackend::shared(sqlite_backend));
     Ok(())
 }
 

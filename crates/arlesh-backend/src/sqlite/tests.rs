@@ -205,3 +205,78 @@ async fn what_an_agent_writes_through_the_mcp_is_published_as_the_agents() {
 
     assert_eq!(origin_of(&events[0]), "agent");
 }
+
+#[tokio::test]
+async fn a_pressed_button_is_one_undo_step_of_the_users_own() {
+    use arlesh_core::push::model::{ActOutcome, ActRequest, Action, UndoOutcome};
+
+    let rig = rig().await;
+    rig.backend.open_gesture().await.expect("open");
+    let id = rig
+        .backend
+        .create_task(task("Pressed"))
+        .await
+        .expect("a write")
+        .id;
+    rig.backend.close_gesture().await.expect("close");
+    let press = |basis| ActRequest {
+        key: format!("overdue:{id}"),
+        action: Action::Done,
+        basis,
+        text: None,
+    };
+    let stale = rig.backend.press_notification(&press(None)).await;
+    let basis = match stale.expect("an outcome") {
+        ActOutcome::Changed { offer, .. } => offer.basis,
+        other => panic!("expected changed, got {other:?}"),
+    };
+
+    let done = rig.backend.press_notification(&press(basis)).await;
+    let step = match done.expect("an outcome") {
+        ActOutcome::Done { step, .. } => step.expect("a step"),
+        other => panic!("expected done, got {other:?}"),
+    };
+    let first = rig.backend.undo_notification_press(step.clone()).await;
+    let again = rig.backend.undo_notification_press(step).await;
+
+    assert_eq!(
+        (first.expect("undo"), again.expect("undo")),
+        (UndoOutcome::Undone, UndoOutcome::Already)
+    );
+}
+
+#[tokio::test]
+async fn a_press_inside_an_open_gesture_names_no_step_to_take_back() {
+    use arlesh_core::push::model::{ActOutcome, ActRequest, Action};
+
+    let rig = rig().await;
+    rig.backend.open_gesture().await.expect("open");
+    let id = rig
+        .backend
+        .create_task(task("Mid gesture"))
+        .await
+        .expect("a write")
+        .id;
+    let mut request = ActRequest {
+        key: format!("overdue:{id}"),
+        action: Action::Done,
+        basis: None,
+        text: None,
+    };
+    if let ActOutcome::Changed { offer, .. } = rig
+        .backend
+        .press_notification(&request)
+        .await
+        .expect("an outcome")
+    {
+        request.basis = offer.basis;
+    }
+
+    let outcome = rig.backend.press_notification(&request).await;
+
+    assert!(
+        matches!(outcome, Ok(ActOutcome::Done { step: None, .. })),
+        "{outcome:?}"
+    );
+    rig.backend.close_gesture().await.expect("close");
+}

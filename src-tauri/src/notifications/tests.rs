@@ -1,6 +1,7 @@
 use super::*;
 use crate::backend::revision::BoardRevision;
 use arlesh_core::nodes::id::{tid, tkey};
+use arlesh_core::{scopes::key::ScopeKey, tasks::model::TimeScope};
 
 use std::sync::atomic::AtomicUsize;
 
@@ -8,9 +9,14 @@ use std::sync::atomic::AtomicUsize;
 struct Recorder {
     shown: Mutex<Vec<Notice>>,
     calls: AtomicUsize,
+    withdrawn: Mutex<Vec<String>>,
 }
 
 impl Deliver for Recorder {
+    fn withdraw(&self, key: &str) {
+        lock(&self.withdrawn).push(key.to_owned());
+    }
+
     fn show(&self, notice: &Notice) {
         self.calls.fetch_add(1, Ordering::Relaxed);
         lock(&self.shown).push(notice.clone());
@@ -135,7 +141,7 @@ fn a_switch_turned_off_is_kept_across_a_restart_and_silences_its_event() {
         .find(|switch| switch.channel == Channel::AgentQuestion)
         .unwrap();
     assert!(!question.enabled);
-    assert!(restarted.switches().iter().filter(|s| s.enabled).count() == 4);
+    assert!(restarted.switches().iter().filter(|s| s.enabled).count() == 5);
 }
 
 #[test]
@@ -186,6 +192,14 @@ fn notice(channel: Channel, task: Option<&str>) -> Notice {
         text: String::new(),
         task: task.map(str::to_owned),
         wait: Some("w-1".to_owned()),
+        event: PushEvent {
+            key: "question:w-1".into(),
+            value: String::new(),
+            channel,
+            task: task.map(str::to_owned),
+            title: None,
+            content: Default::default(),
+        },
     }
 }
 
@@ -327,4 +341,83 @@ async fn notices_keep_their_order_and_one_that_cannot_be_shown_stops_none() {
         [next(&shown), next(&shown), next(&shown)],
         ["first", "second", "third"]
     );
+}
+
+#[test]
+fn how_long_a_result_stays_is_three_seconds_until_said_and_kept_within_bounds() {
+    let dir = app_dir("stays");
+    let service = Notifications::new(&dir, Arc::new(Recorder::default()));
+    assert_eq!(service.result_seconds(), 3);
+
+    service.set_result_seconds(90).unwrap();
+
+    let restarted = Notifications::new(&dir, Arc::new(Recorder::default()));
+    assert_eq!(restarted.result_seconds(), 30);
+    restarted.set_result_seconds(0).unwrap();
+    assert_eq!(restarted.result_seconds(), 1);
+}
+
+#[test]
+fn a_reminder_put_off_is_written_down_and_undone_again() {
+    let dir = app_dir("reminder");
+    let _ = std::fs::remove_file(dir.join(SETTINGS_FILE));
+    std::fs::write(
+        dir.join(SETTINGS_FILE),
+        r#"{"commitments_seen_until":"2025-12-31T00:00:00"}"#,
+    )
+    .unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let service = Notifications::new(&dir, recorder.clone());
+    let commitment = serde_json::json!({
+        "id": tid(3), "title": "Sleep", "parent_type": "project", "parent_id": tid(1),
+        "verdict": "unresolved", "time_scope": null, "tag_ids": [], "position": 1,
+        "is_private": false
+    });
+    // A window long over, inherited from above.
+    let window = serde_json::to_value(TimeScope::single(ScopeKey::Day {
+        date: chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+    }))
+    .unwrap();
+    let load = serde_json::json!({
+        "commitments": [commitment],
+        "lifecycles": [{
+            "node_type": "commitment", "node_id": tid(3), "timing": "lapsed",
+            "resolution": null, "overdue": false, "verdict": "unresolved",
+            "archival": "live", "archival_conflict": false, "plan_timing": null
+        }],
+        "facts": { tkey("commitment", 3): { "inherited_time_scope": window } },
+    });
+    let commitments = CurrentBoard {
+        load: serde_json::value::RawValue::from_string(load.to_string()).unwrap(),
+        ..board("[]", "{}")
+    };
+    service.load(&commitments);
+    service.catch_up(&commitments);
+    let key = format!("commitment:{}", tid(3));
+
+    service.put_off(&key).unwrap();
+
+    let written = || std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
+    assert!(written().contains("later:"), "{}", written());
+    assert_eq!(service.cancel_put_off(&key), UndoOutcome::Undone);
+    assert!(!written().contains("later:"), "{}", written());
+    // The window ended while the app was closed, so it was asked about at the start, and that is
+    // written down for the next one.
+    assert_eq!(recorder.shown.lock().unwrap().len(), 1);
+    assert!(written().contains(&key), "{}", written());
+}
+
+#[test]
+fn the_snooze_time_is_an_hour_until_the_device_says_and_is_kept_within_its_bounds() {
+    let dir = app_dir("snooze");
+    let _ = std::fs::remove_file(dir.join(SETTINGS_FILE));
+    let service = Notifications::new(&dir, Arc::new(Recorder::default()));
+    assert_eq!(service.snooze_minutes(), 60);
+
+    service.set_snooze_minutes(1).unwrap();
+    assert_eq!(service.snooze_minutes(), 5);
+    service.set_snooze_minutes(90).unwrap();
+
+    let restarted = Notifications::new(&dir, Arc::new(Recorder::default()));
+    assert_eq!(restarted.snooze_minutes(), 90);
 }

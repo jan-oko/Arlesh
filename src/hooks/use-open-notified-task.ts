@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { OPEN_TASK_EVENT, pushBridge, readOpenedNotification } from "@/api/push";
-import { onOpenReview } from "@/api/notifications";
+import { onOpenItem, onOpenReview } from "@/api/notifications";
 import { activeTabStores } from "@/stores/tab-stores-context";
 import { openReviewList } from "@/utils/open-review-list";
 
@@ -12,8 +12,9 @@ const QUESTION_CHANNEL = "agent_question";
  *
  * On the phone the activity hands over what a tap named, at a cold start and with an event while
  * running: an agent's question replaces the view with the List View on the Review preset, any
- * other notification selects its Task in the active tab. On the desktop the shell reports a click
- * on a question's notification, which shows a List tab on the Review preset.
+ * other notification selects its Task in the active tab. On the desktop the shell reports what was
+ * opened: a question shows a List tab on the Review preset, any other notification selects its Task
+ * or Commitment in the active tab.
  */
 export function useOpenNotifiedTask(): void {
   useEffect(() => {
@@ -33,14 +34,16 @@ export function useOpenNotifiedTask(): void {
   useEffect(() => {
     if (pushBridge() !== null) return;
     let subscribed = true;
-    let unlisten: (() => void) | null = null;
-    void onOpenReview((question) => { openReviewList(question, "tab"); }).then((stop) => {
-      if (subscribed) unlisten = stop;
+    const stops: (() => void)[] = [];
+    const keep = (stop: () => void): void => {
+      if (subscribed) stops.push(stop);
       else stop();
-    });
+    };
+    void onOpenReview((question) => { openReviewList(question, "tab"); }).then(keep);
+    void onOpenItem((task) => { activeTabStores().mindmap.getState().selectNode(task); }).then(keep);
     return () => {
       subscribed = false;
-      unlisten?.();
+      for (const stop of stops) stop();
     };
   }, []);
 }

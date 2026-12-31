@@ -75,12 +75,12 @@ dependencies = [
  "arlesh-workspace-hack",
  "axum",
  "chrono",
+ "futures-util",
  "gtk",
  "jni 0.21.1",
  "keyring",
  "ksni",
  "libsqlite3-sys",
- "notify-rust",
  "png 0.17.16",
  "rmcp",
  "schemars 1.2.2",
@@ -97,6 +97,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "winreg",
+ "zbus 5.16.0",
 ]
 
 [[package]]
