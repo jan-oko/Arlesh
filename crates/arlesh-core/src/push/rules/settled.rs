@@ -2,18 +2,26 @@
 //! `docs/spec/notifications.md`, *Withdrawal*.
 //!
 //! A wait's notification and a Task in progress's go when their fact stops holding, and the record
-//! is forgotten. A Task's news (Overdue, newly generated) goes when the Task is begun or closed,
-//! which need not end the fact: a Task In Progress may still be Overdue. Its record therefore says
-//! how it stands, and [`review`] is its whole life.
+//! is forgotten; the capacity lock's goes when nothing holds the lock. A Task's news (Overdue,
+//! newly generated) goes when the Task is begun or closed, which need not end the fact: a Task In
+//! Progress may still be Overdue. A Commitment's question goes with its verdict, which must not be
+//! asked for again when the verdict is taken back. The records of these two therefore say how they
+//! stand, and [`review`] is their whole life.
+
+use chrono::NaiveDateTime;
 
 use crate::{
     mindmap::model::MindmapLoad,
     nodes::id::NodeId,
-    tasks::model::{AgenticStatus, Status, TaskStatus},
+    tasks::{
+        lifecycle::{Archival, ItemLifecycle},
+        model::{AgenticStatus, Commitment, Status, TaskStatus, TimeScope, Verdict},
+    },
 };
 
 use super::{
     super::model::{Channel, Content, PushEvent, SETTLED, WITHDRAWN},
+    commitments,
     key::{FactKey, TaskNews},
     subject,
 };
@@ -27,6 +35,9 @@ pub const BEGUN: &str = "begun";
 pub const LAPSED: &str = "lapsed";
 /// [`LAPSED`], the Task still begun as it was when told.
 pub const LAPSED_BEGUN: &str = "lapsed_begun";
+/// The record of a capacity lock the user cleared, whose withdrawal is still to be taken. It
+/// counts as told clear.
+pub const WITHDRAWING: &str = "withdrawing";
 
 /// How a Task stands to its own news.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +80,51 @@ pub fn standing_on(load: &MindmapLoad, id: &NodeId) -> Standing {
         return Standing::Open;
     }
     read
+}
+
+/// Whether a Commitment's asked-for window has ended, and how it stands to its question: closed
+/// once it has a verdict or is archived, skipped or deleted (`None`). One whose window has not
+/// ended has, to its record, no question left: it is asked anew when it does.
+pub fn commitment_standing(
+    commitment: Option<&Commitment>,
+    lifecycle: Option<&ItemLifecycle>,
+    inherited: Option<&TimeScope>,
+    now: NaiveDateTime,
+) -> (bool, Standing) {
+    let Some(commitment) = commitment else {
+        return (false, Standing::Closed);
+    };
+    let ended = commitments::due_since(commitment, inherited).is_some_and(|since| since <= now);
+    let closed = lifecycle.is_some_and(|lifecycle| {
+        lifecycle.archival == Archival::Archived
+            || lifecycle.verdict.unwrap_or(commitment.verdict) != Verdict::Unresolved
+    });
+    let standing = if closed {
+        Standing::Closed
+    } else {
+        Standing::Open
+    };
+    (ended, standing)
+}
+
+/// [`commitment_standing`] of the Commitment `id` on `load`.
+pub fn commitment_on(load: &MindmapLoad, id: &NodeId, now: NaiveDateTime) -> (bool, Standing) {
+    let commitment = load.commitments.iter().find(|one| one.id == *id);
+    let lifecycle = load
+        .lifecycles
+        .iter()
+        .find(|one| one.node_type == "commitment" && one.node_id == *id);
+    let inherited = load
+        .facts
+        .get(&format!("commitment-{id}"))
+        .and_then(|facts| facts.inherited_time_scope.as_ref());
+    commitment_standing(commitment, lifecycle, inherited, now)
+}
+
+/// Whether the record under `key` says how it stands, so that [`review`] decides what becomes of
+/// it, not whether its fact holds.
+pub fn is_reviewed(key: &str) -> bool {
+    matches!(FactKey::parse(key), Some(FactKey::Commitment(_))) || is_task_news(key)
 }
 
 /// Whether `key` records a Task's news: it became Overdue, or was generated.
@@ -117,10 +173,11 @@ pub enum Review {
     },
 }
 
-/// What becomes of the record `value`, whose fact `holds` or not, its Task standing so.
+/// What becomes of the record `value`, its item standing so. `holds` is whether the reason it was
+/// told for is still there: a Task's fact, a Commitment's ended window.
 pub fn review(value: &str, holds: bool, standing: Standing) -> Review {
     // Holding again is news: the look sends it, which replaces what may be showing.
-    if holds && is_lapsed(value) {
+    if holds && is_lapsed(value) && standing != Standing::Closed {
         return Review::Keep;
     }
     if value == SETTLED {
@@ -129,6 +186,10 @@ pub fn review(value: &str, holds: bool, standing: Standing) -> Review {
             Standing::Open => Review::Mark(TOLD),
             Standing::Begun | Standing::Closed => Review::Keep,
         };
+    }
+    // **Ask later** stands until its time or a verdict.
+    if holds && standing == Standing::Open && commitments::is_put_off(value) {
+        return Review::Keep;
     }
     match standing {
         Standing::Closed => Review::Withdraw { keep: holds },
@@ -142,7 +203,7 @@ pub fn review(value: &str, holds: bool, standing: Standing) -> Review {
     }
 }
 
-/// The message that takes down the notification `key` names, for a kind that is withdrawn. `keep`
+/// The message that takes down the notification `key` names; `None` for a key nothing has. `keep`
 /// leaves the record behind, as settled, once the push service has the message.
 pub fn withdrawal(key: &str, keep: bool) -> Option<PushEvent> {
     let channel = match FactKey::parse(key)? {
@@ -150,7 +211,8 @@ pub fn withdrawal(key: &str, keep: bool) -> Option<PushEvent> {
         FactKey::Task(_, TaskNews::Overdue) => Channel::TaskOverdue,
         FactKey::Task(_, TaskNews::Generated) => Channel::TaskGenerated,
         FactKey::Task(_, TaskNews::Progress) => Channel::TaskProgress,
-        FactKey::Commitment(_) | FactKey::Capacity => return None,
+        FactKey::Commitment(_) => Channel::CommitmentDue,
+        FactKey::Capacity => Channel::CapacityLocked,
     };
     Some(PushEvent {
         key: key.to_owned(),

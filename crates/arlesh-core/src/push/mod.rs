@@ -20,8 +20,8 @@ use crate::{
 
 use model::{
     is_withdrawal, ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry,
-    UndoOutcome, SUPPORTS_ACTIONS, SUPPORTS_CLOSED_WITHDRAWAL, SUPPORTS_COMMITMENT_DUE,
-    SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
+    UndoOutcome, CAPACITY_KEY, SUPPORTS_ACTIONS, SUPPORTS_CLOSED_WITHDRAWAL,
+    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
 };
 use rules::{commitments, key::FactKey, progress, settled};
 
@@ -298,7 +298,7 @@ pub async fn plan_all(
         let mut forget = Vec::new();
         for key in plan.forget {
             match FactKey::parse(&key) {
-                _ if closes && settled::is_task_news(&key) => {}
+                _ if closes && settled::is_reviewed(&key) => {}
                 _ if mirrors && progress::is_progress(&key) => {
                     withdraw.extend(settled::withdrawal(&key, false));
                 }
@@ -308,16 +308,27 @@ pub async fn plan_all(
                 _ => forget.push(key),
             }
         }
+        let mut events = plan.send;
         if closes {
-            let news = review_news(&load, &facts, &sent);
-            withdraw.extend(news.withdraw);
-            forget.extend(news.forget);
+            let mut reviewed = review_records(&load, &facts, &sent, now);
+            if !facts.capacity_locked && cleared_in_silence(&sent, origin) {
+                // Not the news that it is clear, which would be news of the user's own act.
+                events.retain(|event| event.key != CAPACITY_KEY);
+                reviewed.mark.push(SentEntry {
+                    key: CAPACITY_KEY.to_owned(),
+                    value: settled::WITHDRAWING.to_owned(),
+                });
+                reviewed
+                    .withdraw
+                    .extend(settled::withdrawal(CAPACITY_KEY, false));
+            }
+            withdraw.extend(reviewed.withdraw);
+            forget.extend(reviewed.forget);
             db.push()
-                .record(&device.client, &news.mark, &now.to_string())
+                .record(&device.client, &reviewed.mark, &now.to_string())
                 .await?;
         }
         db.push().forget(&device.client, &forget).await?;
-        let mut events = plan.send;
         if !origin.notifies() {
             // A Task in progress is a state the phone mirrors, whoever set it.
             let (still_owed, own): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
@@ -348,36 +359,57 @@ pub async fn plan_all(
     Ok(plans)
 }
 
-/// What a look does with a device's records of Tasks' news.
+/// Whether the lock `sent` says the device shows was cleared with nothing to say of it: by the
+/// user's own write, now or at a look whose withdrawal was not taken.
+fn cleared_in_silence(sent: &[SentEntry], origin: ChangeOrigin) -> bool {
+    sent.iter()
+        .filter(|entry| entry.key == CAPACITY_KEY)
+        .any(|entry| {
+            entry.value == settled::WITHDRAWING
+                || (entry.value == rules::LOCKED && !origin.notifies())
+        })
+}
+
+/// What a look does with a device's records that say how they stand.
 #[derive(Default)]
-struct News {
+struct Reviewed {
     mark: Vec<SentEntry>,
     forget: Vec<String>,
     withdraw: Vec<crate::push::model::PushEvent>,
 }
 
-/// Each record of a Task's news in `sent`, against what holds and how its Task stands.
-fn review_news(load: &MindmapLoad, facts: &model::Observed, sent: &[SentEntry]) -> News {
-    let mut news = News::default();
-    for entry in sent {
-        let Some(task) = settled::news_of(&entry.key) else {
-            continue;
+/// Each record of a Task's news or a Commitment's question in `sent`, against the board.
+fn review_records(
+    load: &MindmapLoad,
+    facts: &model::Observed,
+    sent: &[SentEntry],
+    now: NaiveDateTime,
+) -> Reviewed {
+    let mut reviewed = Reviewed::default();
+    for entry in sent.iter().filter(|entry| settled::is_reviewed(&entry.key)) {
+        let (holds, standing) = match FactKey::parse(&entry.key) {
+            Some(FactKey::Commitment(id)) => settled::commitment_on(load, &id, now),
+            Some(FactKey::Task(id, _)) => (
+                facts.facts.iter().any(|fact| fact.key == entry.key),
+                settled::standing_on(load, &id),
+            ),
+            _ => continue,
         };
-        let holds = facts.facts.iter().any(|fact| fact.key == entry.key);
-        let standing = settled::standing_on(load, &task);
         match settled::review(&entry.value, holds, standing) {
             settled::Review::Keep => {}
-            settled::Review::Mark(value) => news.mark.push(SentEntry {
+            settled::Review::Mark(value) => reviewed.mark.push(SentEntry {
                 key: entry.key.clone(),
                 value: value.to_owned(),
             }),
-            settled::Review::Forget => news.forget.push(entry.key.clone()),
+            settled::Review::Forget => reviewed.forget.push(entry.key.clone()),
             settled::Review::Withdraw { keep } => {
-                news.withdraw.extend(settled::withdrawal(&entry.key, keep));
+                reviewed
+                    .withdraw
+                    .extend(settled::withdrawal(&entry.key, keep));
             }
         }
     }
-    news
+    reviewed
 }
 
 /// Records that `client` was told `entries`, the push service having accepted them. A withdrawal

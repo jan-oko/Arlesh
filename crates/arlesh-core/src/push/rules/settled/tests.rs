@@ -103,6 +103,60 @@ fn only_tasks_news_is_reviewed_and_each_withdrawal_names_its_channel() {
         );
     }
     assert_eq!(withdrawal(&key("overdue"), true).unwrap().value, SETTLED);
-    assert!(withdrawal(&key("commitment"), false).is_none());
-    assert!(withdrawal("capacity", false).is_none());
+    for (key, channel) in [
+        (key("commitment"), Channel::CommitmentDue),
+        ("capacity".to_owned(), Channel::CapacityLocked),
+    ] {
+        assert_eq!(withdrawal(&key, false).unwrap().channel, channel);
+    }
+    assert!(is_reviewed(&key("commitment")) && is_reviewed(&key("overdue")));
+    assert!(!is_reviewed(&key("question")) && !is_reviewed("capacity"));
+}
+
+#[test]
+fn a_commitment_is_closed_by_a_verdict_archiving_or_deletion() {
+    use crate::push::rules::commitments::tests::{at, board, commitment, day};
+
+    let now = at(30, 12, 0);
+    let stands = |day_of: u32, archival, verdict| {
+        let load = board(commitment(Some(day(day_of))), archival, verdict);
+        commitment_on(&load, &load.commitments[0].id, now)
+    };
+
+    assert_eq!(
+        stands(29, Archival::Live, Verdict::Unresolved),
+        (true, Standing::Open)
+    );
+    assert_eq!(
+        stands(29, Archival::Live, Verdict::Kept),
+        (true, Standing::Closed)
+    );
+    assert_eq!(
+        stands(29, Archival::Archived, Verdict::Unresolved),
+        (true, Standing::Closed)
+    );
+    assert_eq!(
+        stands(30, Archival::Live, Verdict::Unresolved),
+        (false, Standing::Open)
+    );
+    assert_eq!(
+        commitment_standing(None, None, None, now),
+        (false, Standing::Closed)
+    );
+}
+
+#[test]
+fn ask_later_stands_until_a_verdict_and_a_moved_window_drops_it() {
+    let later = "later:2026-12-30T13:00:00";
+
+    assert_eq!(review(later, true, Standing::Open), Review::Keep);
+    assert_eq!(review(later, false, Standing::Open), Review::Mark(LAPSED));
+    assert_eq!(
+        review(later, true, Standing::Closed),
+        Review::Withdraw { keep: true }
+    );
+    assert_eq!(
+        review(LAPSED, true, Standing::Closed),
+        Review::Withdraw { keep: true }
+    );
 }

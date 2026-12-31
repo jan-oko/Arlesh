@@ -74,12 +74,18 @@ pub fn waits(
         lifecycle.archival == Archival::Live
             && lifecycle.verdict.unwrap_or(commitment.verdict) == Verdict::Unresolved
     });
-    let window = commitment.time_scope.as_ref().or(inherited)?;
-    let since = ask_at(window.window().1);
+    let since = due_since(commitment, inherited)?;
     (unjudged && since <= now).then(|| Waiting {
         event: event(commitment),
         since,
     })
+}
+
+/// When `commitment` came, or comes, due to be asked about: by its own window, or else the one it
+/// inherits. `None` without one.
+pub fn due_since(commitment: &Commitment, inherited: Option<&TimeScope>) -> Option<NaiveDateTime> {
+    let window = commitment.time_scope.as_ref().or(inherited)?;
+    Some(ask_at(window.window().1))
 }
 
 fn event(commitment: &Commitment) -> PushEvent {

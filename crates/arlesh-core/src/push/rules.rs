@@ -26,7 +26,8 @@ pub mod view;
 
 pub use view::BoardView;
 
-const LOCKED: &str = "locked";
+/// The record of a capacity lock the device was told is set.
+pub const LOCKED: &str = "locked";
 const CLEAR: &str = "clear";
 
 /// The facts of `load` a notification could tell of, in key order. `at_capacity` is whether the
@@ -86,7 +87,11 @@ fn lock_change(observed: &Observed, told: &HashMap<&str, &str>) -> Option<PushEv
     } else {
         CLEAR
     };
-    let before = told.get(CAPACITY_KEY).copied().unwrap_or(CLEAR);
+    // Told of no lock, or of one the user has since cleared, counts as told it was clear.
+    let before = match told.get(CAPACITY_KEY) {
+        Some(&LOCKED) => LOCKED,
+        _ => CLEAR,
+    };
     (before != now).then(|| PushEvent {
         key: CAPACITY_KEY.to_owned(),
         value: now.to_owned(),
