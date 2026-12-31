@@ -40,6 +40,8 @@ pub mod bus;
 pub mod compose;
 pub mod desk;
 pub mod look;
+#[cfg(target_os = "linux")]
+pub mod menu;
 pub mod press;
 #[cfg(test)]
 mod tests;

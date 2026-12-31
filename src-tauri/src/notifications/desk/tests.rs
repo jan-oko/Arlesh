@@ -9,11 +9,13 @@ const PLASMA: Capabilities = Capabilities {
     actions: true,
     inline_reply: true,
     markup: false,
+    quickshell: false,
 };
 const PLAIN: Capabilities = Capabilities {
     actions: true,
     inline_reply: false,
     markup: false,
+    quickshell: false,
 };
 const STAYS: Duration = Duration::from_secs(3);
 const SETTING: Setting = Setting {

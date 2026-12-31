@@ -207,6 +207,8 @@ already holds).
   answer box.
 - **Focus.** On Hyprland the shell sends `hl.dsp.focus` over the compositor's socket, since an
   application's own request is ignored there. Rejected: changing the user's compositor config.
+  Before a window opens, DankMaterialShell's notification menu is asked to close through `dms`,
+  since it draws above the window and gives focus back when it closes.
 
 ## Rejected
 

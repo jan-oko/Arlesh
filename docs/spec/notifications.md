@@ -582,7 +582,13 @@ app asks the compositor over its own socket to focus the window, found by its pr
 and falls back to asking for focus (D). A new reply window asks the same way: a notification center
 closing after the press hands focus back to the window that had it. The app asks until the window
 has stayed the active one for half a second, for two seconds at most, and then leaves focus alone.
-A kept text comes back with the caret after it. The user's Hyprland config is not changed.
+A kept text comes back with the caret after it.
+
+A press that is about to show a window of Arlesh (**Reply…**, **Request changes…**, **Open**, a
+click on a notification's body) first closes the desktop's notification menu, which would otherwise
+stay above it (the user's ruling, 2026-12-31): where the service is quickshell's, the app runs `dms
+ipc call notifications close`, waits a second at most, and opens the window whatever comes of it.
+The buttons that act in place leave the menu open, so their result shows there. The user's Hyprland config is not changed.
 
 ### The reply window
 

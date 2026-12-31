@@ -142,6 +142,7 @@ pub(crate) mod linux {
             bus::{Bus, Host},
             desk::{Open, Work},
             look::Setting,
+            menu::{Dms, Menu},
             press::{self, Writer},
             Deliver, Notice, Notifications,
         },
@@ -233,6 +234,10 @@ pub(crate) mod linux {
                 let answer = pressed.await.ok().flatten();
                 bus.answered(entry, answer.unwrap_or(Answer::Failed(Failure::Failed)));
             });
+        }
+
+        fn menu(&self) -> Arc<dyn Menu> {
+            Arc::new(Dms::default())
         }
 
         fn open(&self, open: Open) {

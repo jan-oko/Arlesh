@@ -10,6 +10,7 @@ use arlesh_core::push::model::{ActOutcome, Action, Channel, Content as Dressing}
 use zbus::{interface, object_server::SignalEmitter};
 
 use super::*;
+use crate::notifications::menu::{Dms, MenuError};
 
 /// A bus of the test's own, ended with it.
 struct Daemon {
@@ -48,6 +49,8 @@ enum Called {
 
 #[derive(Clone, Default)]
 struct Service {
+    /// The name it gives itself.
+    name: &'static str,
     calls: Arc<Mutex<Vec<Called>>>,
     /// How many notifications were new: a service never gives an id twice.
     made: Arc<Mutex<u32>>,
@@ -62,7 +65,12 @@ impl Service {
     }
 
     fn get_server_information(&self) -> (String, String, String, String) {
-        ("Plasma".into(), "test".into(), "1".into(), "1.2".into())
+        let name = if self.name.is_empty() {
+            "Plasma"
+        } else {
+            self.name
+        };
+        (name.into(), "test".into(), "1".into(), "1.2".into())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -109,6 +117,10 @@ struct Recorder(mpsc::UnboundedSender<(Option<u64>, Option<Work>, Option<Open>)>
 impl Host for Recorder {
     fn press(&self, entry: u64, work: Work) {
         let _ = self.0.send((Some(entry), Some(work), None));
+    }
+
+    fn menu(&self) -> Arc<dyn Menu> {
+        Arc::new(Dms::default())
     }
 
     fn open(&self, open: Open) {
@@ -241,4 +253,105 @@ async fn a_press_and_a_reply_are_heard_answered_and_taken_down() {
         .await
         .unwrap();
     assert!(calls(&service, 7).await.contains(&Called::Close(2)));
+}
+
+/// What happened, in order: the menu asked to close, and what the host was asked to do.
+type Log = Arc<Mutex<Vec<&'static str>>>;
+
+struct FakeMenu(Log);
+
+impl Menu for FakeMenu {
+    fn close(&self) -> Result<(), MenuError> {
+        self.0.lock().unwrap().push("close menu");
+        // A menu that will not close: the window opens all the same.
+        Err(MenuError::Slow)
+    }
+}
+
+struct Logging(Log);
+
+impl Host for Logging {
+    fn press(&self, _entry: u64, _work: Work) {
+        self.0.lock().unwrap().push("press");
+    }
+
+    fn menu(&self) -> Arc<dyn Menu> {
+        Arc::new(FakeMenu(Arc::clone(&self.0)))
+    }
+
+    fn open(&self, _open: Open) {
+        self.0.lock().unwrap().push("open");
+    }
+
+    fn compose(&self, _event: PushEvent, _action: Action) {
+        self.0.lock().unwrap().push("compose");
+    }
+
+    fn setting(&self) -> Setting {
+        Setting {
+            stays: Duration::from_secs(5),
+            local: true,
+        }
+    }
+
+    fn icon(&self) -> String {
+        String::new()
+    }
+}
+
+/// Presses the body of a task's notification, **Reply** on a question's and **Done** on the task's,
+/// on a service named `name`, and answers what the app did.
+async fn pressed_on(name: &'static str, expected: usize) -> Vec<&'static str> {
+    let daemon = daemon();
+    let service = Service {
+        name,
+        ..Service::default()
+    };
+    let server = zbus::connection::Builder::address(daemon.address.as_str())
+        .unwrap()
+        .serve_at(PATH, service.clone())
+        .unwrap()
+        .name(SERVICE)
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let emitter = server
+        .object_server()
+        .interface::<_, Service>(PATH)
+        .await
+        .unwrap();
+    let emitter = emitter.signal_emitter();
+    let log = Log::default();
+    let host = Logging(Arc::clone(&log));
+    let bus = Bus::spawn_on(Some(daemon.address.clone()), |_| host).unwrap();
+
+    bus.post(event("overdue:1", Channel::TaskOverdue, &[Action::Done]));
+    calls(&service, 1).await;
+    // A service with no text field for a reply, so **Reply** asks for the window.
+    bus.post(event(
+        "question:w",
+        Channel::AgentQuestion,
+        &[Action::Reply],
+    ));
+    calls(&service, 2).await;
+    for (id, key) in [(1, "default"), (2, "arlesh-reply"), (1, "arlesh-done")] {
+        Service::action_invoked(emitter, id, key).await.unwrap();
+    }
+    for _ in 0..500 {
+        if log.lock().unwrap().len() >= expected {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let done = log.lock().unwrap().clone();
+    done
+}
+
+#[tokio::test]
+async fn the_menu_is_closed_before_a_press_opens_a_window_and_for_no_other() {
+    assert_eq!(
+        pressed_on("quickshell", 5).await,
+        ["close menu", "open", "close menu", "compose", "press"]
+    );
 }

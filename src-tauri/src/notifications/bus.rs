@@ -3,7 +3,7 @@
 //! changes. The [`Desk`] decides; this only carries. Any number of notifications wait for a press
 //! at the cost of an entry in its table.
 
-use std::{collections::HashMap, time::Duration, time::Instant};
+use std::{collections::HashMap, sync::Arc, time::Duration, time::Instant};
 
 use arlesh_core::push::model::{Action, PushEvent};
 use futures_util::StreamExt;
@@ -16,6 +16,7 @@ mod tests;
 use super::{
     desk::{Capabilities, Content, Desk, Effect, Open, Work},
     look::Setting,
+    menu::Menu,
 };
 use crate::push_action::Answer;
 
@@ -39,6 +40,8 @@ enum Command {
 pub trait Host: Send + 'static {
     /// Does what a press asks, away from this thread, and answers through [`Bus::answered`].
     fn press(&self, entry: u64, work: Work);
+    /// The desktop's menu of notifications, closed before a window is opened under it.
+    fn menu(&self) -> Arc<dyn Menu>;
     /// Opens something in the app.
     fn open(&self, open: Open);
     /// Opens the reply window for `event`'s text.
@@ -222,6 +225,25 @@ async fn notify(
         .ok()
 }
 
+/// Closes the desktop's notification menu where there may be one, waiting for it to be done. A
+/// failure only means the window may open underneath.
+async fn close_menu(connection: &Connection, host: &impl Host) {
+    if !capabilities(connection).await.quickshell {
+        return;
+    }
+    let menu = host.menu();
+    // Off this thread's runtime, which it would otherwise block.
+    match tokio::task::spawn_blocking(move || menu.close()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::debug!(error = %error, "the notification menu was not closed")
+        }
+        Err(error) => {
+            tracing::warn!(error = %error, "closing the notification menu did not finish")
+        }
+    }
+}
+
 async fn carry<H: Host>(effects: Vec<Effect>, connection: &Connection, desk: &mut Desk, host: &H) {
     for effect in effects {
         match effect {
@@ -237,8 +259,16 @@ async fn carry<H: Host>(effects: Vec<Effect>, connection: &Connection, desk: &mu
                 call(connection, "CloseNotification", &(id,)).await;
             }
             Effect::Press { entry, work } => host.press(entry, work),
-            Effect::Open(open) => host.open(open),
-            Effect::Compose { event, action } => host.compose(event, action),
+            // The menu first: closing after, it would hand the keyboard back to the window that
+            // had it before.
+            Effect::Open(open) => {
+                close_menu(connection, host).await;
+                host.open(open);
+            }
+            Effect::Compose { event, action } => {
+                close_menu(connection, host).await;
+                host.compose(event, action);
+            }
         }
     }
 }

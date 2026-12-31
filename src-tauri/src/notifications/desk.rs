@@ -35,6 +35,8 @@ pub struct Capabilities {
     pub inline_reply: bool,
     /// It reads the body as markup.
     pub markup: bool,
+    /// It is quickshell's, so a shell's menu of notifications may have to be closed.
+    pub quickshell: bool,
 }
 
 impl Capabilities {
@@ -47,6 +49,7 @@ impl Capabilities {
             actions: has("actions"),
             inline_reply: has(INLINE_REPLY_KEY) && server != "quickshell",
             markup: has("body-markup"),
+            quickshell: server == "quickshell",
         }
     }
 }
