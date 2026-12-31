@@ -24,6 +24,13 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   is set in Settings → Notifications on the desktop too (one hour by default).
 
 ### Changed
+- **Notifications you have dealt with elsewhere go away.** On the phone and on the desktop: an
+  agent's review or question once it is answered, released, archived or deleted; an Overdue or new
+  Task once it is in progress, Doing or Done, or is skipped, archived or deleted; a Commitment once
+  it has a verdict, or is archived or deleted; the capacity lock once nothing holds it. Pausing the
+  Task or taking the verdict back does not bring them back. A reply still waiting to be sent from
+  the phone stays, marked "Already answered". On the phone this needs the updated app and server.
+
 - **Swiping an “In progress” notification snoozes it.** It comes back after a while if the Task is
   still in progress, instead of staying away. How long is a new setting on the phone, under
   Settings → Notifications (5 minutes to a day, one hour by default), and **Ask later** on a
