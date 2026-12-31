@@ -244,6 +244,23 @@ fn ask_later_goes_to_the_reminders() {
 }
 
 #[test]
+fn ask_later_says_the_snooze_time() {
+    let (url, presses) = serve(arlesh_backend::http::API_VERSION, vec![DONE]);
+    let press = PRESS.replace("overdue:4", "commitment:4").replace(
+        r#""action":"done""#,
+        r#""action":"ask_later","snooze_minutes":5"#,
+    );
+
+    send_blocking(&connected(&url, Some(TOKEN)), &press, quick());
+
+    let request = presses.lock().expect("the lock")[0].clone();
+    assert!(
+        request.ends_with(r#"{"key":"commitment:4","minutes":5}"#),
+        "{request}"
+    );
+}
+
+#[test]
 fn undo_goes_to_its_own_route_with_the_step_and_reads_the_answer() {
     let (url, presses) = serve(
         arlesh_backend::http::API_VERSION,
@@ -260,4 +277,20 @@ fn undo_goes_to_its_own_route_with_the_step_and_reads_the_answer() {
         request.ends_with(r#"{"key":"overdue:4","step":"abc"}"#),
         "{request}"
     );
+}
+
+#[test]
+fn restore_says_what_the_phone_still_has() {
+    let (url, presses) = serve(
+        arlesh_backend::http::API_VERSION,
+        vec![Reply::With(204, "")],
+    );
+    let press = r#"{"action":"restore","kept":["progress:4"],"request_id":"r"}"#;
+
+    let answer = send_blocking(&connected(&url, Some(TOKEN)), press, quick());
+
+    assert_eq!(answer, r#"{"outcome":"restoring"}"#);
+    let request = presses.lock().expect("the lock")[0].clone();
+    assert!(request.starts_with("POST /push/restore"), "{request}");
+    assert!(request.ends_with(r#"{"kept":["progress:4"]}"#), "{request}");
 }

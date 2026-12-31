@@ -22,8 +22,12 @@ object PushNotifications {
   private const val PROGRESS_GROUP = "arlesh_progress"
   private const val SUMMARY_TAG = "progress-summary"
   private const val PASSING_EXTRA = "arlesh_passing"
+  private const val RESULT_EXTRA = "arlesh_result"
+  private const val TEXT_REQUEST_EXTRA = "arlesh_text_request"
+  private const val NOTICE_EXTRA = "arlesh_notice"
   private const val RESTORED = "restored:"
   private const val STAYS_SECONDS = "result_stays_seconds"
+  private const val SNOOZE_MINUTES = "snooze_minutes"
 
   /** `request` names the press whose typed text `look` shows, if it shows one. */
   fun post(context: Context, look: Look, request: String? = null) {
@@ -47,7 +51,7 @@ object PushNotifications {
       .setAutoCancel(!look.mirrors)
       .setOngoing(look.mirrors)
       .setSilent(look.silent)
-      .addExtras(Bundle().apply { putBoolean(PASSING_EXTRA, look.passing) })
+      .addExtras(remembered(look, request))
     if (look.mirrors) builder.setGroup(PROGRESS_GROUP)
     PushLook.timeout(look.goesAfterMillis, shownTimeout(context, notice.tag))
       ?.let { builder.setTimeoutAfter(it) }
@@ -59,7 +63,11 @@ object PushNotifications {
     }
     if (look.typed != null && request != null) {
       builder.setDeleteIntent(discard(context, request))
+    } else if (look.mirrors) {
+      builder.setDeleteIntent(snooze(context, notice.tag))
     }
+    // Shown again, so its snooze is over.
+    if (notice.channel == PushLook.PROGRESS_CHANNEL) PushSnoozes.end(context, notice.tag)
     // A withdrawal of the state the undo took back may still be on its way.
     if (look.line == Line.UNDONE) {
       withdrawals(context).edit().putLong(RESTORED + notice.tag, System.currentTimeMillis()).apply()
@@ -71,14 +79,34 @@ object PushNotifications {
     }
   }
 
-  /** This device's setting of how long a result stays, read without the app running. */
-  fun resultSeconds(context: Context): Int = PushLook.staysSeconds(
-    try {
-      settings(context).takeIf { it.contains(STAYS_SECONDS) }?.getInt(STAYS_SECONDS, 0)
-    } catch (error: ClassCastException) {
-      null
+  /** What a later withdrawal needs to know of the notification drawn from `look`. */
+  private fun remembered(look: Look, request: String?) = Bundle().apply {
+    putBoolean(PASSING_EXTRA, look.passing)
+    putBoolean(RESULT_EXTRA, look.result)
+    // Only the name of a kept text: the text itself stays in its file.
+    if (look.typed != null && request != null) {
+      putString(TEXT_REQUEST_EXTRA, request)
+      putBundle(NOTICE_EXTRA, Bundle().apply {
+        look.notice.fields().forEach { (name, value) -> putString(name, value) }
+      })
     }
-  )
+  }
+
+  /** This device's setting of how long a result stays, read without the app running. */
+  fun resultSeconds(context: Context): Int = PushLook.staysSeconds(stored(context, STAYS_SECONDS))
+
+  /** This device's snooze time, of a swipe and of **Ask later**, read without the app running. */
+  fun snoozeMinutes(context: Context): Int = PushLook.snoozeMinutes(stored(context, SNOOZE_MINUTES))
+
+  fun setSnoozeMinutes(context: Context, minutes: Int) {
+    settings(context).edit().putInt(SNOOZE_MINUTES, PushLook.snoozeMinutes(minutes)).apply()
+  }
+
+  private fun stored(context: Context, name: String): Int? = try {
+    settings(context).takeIf { it.contains(name) }?.getInt(name, 0)
+  } catch (error: ClassCastException) {
+    null
+  }
 
   fun setResultSeconds(context: Context, seconds: Int) {
     settings(context).edit().putInt(STAYS_SECONDS, PushLook.staysSeconds(seconds)).apply()
@@ -97,17 +125,45 @@ object PushNotifications {
       ?: 0L
 
   /**
-   * The Task left progress elsewhere at `sentAt`: its notification goes, unless it is showing a
-   * press or its result, which goes by itself.
+   * What `tag`'s notification told of was closed elsewhere at `sentAt`: it goes, silently, unless
+   * it is showing a press or its result. A text the server never took is not lost with it.
    */
   fun withdraw(context: Context, tag: String, sentAt: Long) {
     if (PushLook.outdated(sentAt, withdrawals(context).getLong(RESTORED + tag, 0))) return
     withdrawals(context).edit().putLong(tag, sentAt).apply()
+    PushSnoozes.end(context, tag)
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val showing = manager.activeNotifications.firstOrNull { it.tag == tag }
-    if (showing?.notification?.extras?.getBoolean(PASSING_EXTRA) == true) return
+    val extras = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras
+    val request = extras?.getString(TEXT_REQUEST_EXTRA)
+    val typed = request?.let { KeptText.read(context, it) }
+    val does = PushLook.onWithdrawal(
+      passing = extras?.getBoolean(PASSING_EXTRA) == true,
+      result = extras?.getBoolean(RESULT_EXTRA) == true,
+      unsentText = typed != null,
+    )
+    if (does == Withdrawn.KEEP) return
+    if (does == Withdrawn.SAY_ANSWERED && typed != null) {
+      val fields = extras?.getBundle(NOTICE_EXTRA)
+      val notice = fields?.let { kept ->
+        Notice.of(kept.keySet().mapNotNull { name -> kept.getString(name)?.let { name to it } }.toMap())
+      }
+      if (notice != null) {
+        post(context, PushLook.answeredElsewhere(notice, typed), request)
+        return
+      }
+    }
     NotificationManagerCompat.from(context).cancel(tag, 0)
-    group(context, posted = null, left = tag)
+    // Only a Task in progress is grouped: news of the same Task going leaves that one alone.
+    if (PushLook.isProgress(tag)) group(context, posted = null, left = tag)
+  }
+
+  /**
+   * A notification of `tag` sent at `sentAt` is up: a withdrawal sent before it is late, since FCM
+   * does not promise order, and is not for this one.
+   */
+  fun arrived(context: Context, tag: String, sentAt: Long) {
+    val newest = maxOf(sentAt, withdrawals(context).getLong(RESTORED + tag, 0))
+    withdrawals(context).edit().putLong(RESTORED + tag, newest).apply()
   }
 
   /** Whether a message of `tag` sent at `sentAt` was overtaken by its withdrawal. */
@@ -120,10 +176,7 @@ object PushNotifications {
   /** Keeps the summary that groups the Tasks in progress while any of them is shown. */
   private fun group(context: Context, posted: String?, left: String?) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val shown = manager.activeNotifications
-      .filter { it.notification.group == PROGRESS_GROUP && it.tag != SUMMARY_TAG }
-      .mapNotNull { it.tag }
-      .toSet()
+    val shown = grouped(manager)
     val compat = NotificationManagerCompat.from(context)
     if (!PushLook.summaryWanted(shown, posted, left)) {
       compat.cancel(SUMMARY_TAG, 0)
@@ -140,6 +193,12 @@ object PushNotifications {
       .build()
     compat.notify(SUMMARY_TAG, 0, summary)
   }
+
+  /** The tags of the Tasks in progress shown in their group. */
+  private fun grouped(manager: NotificationManager): Set<String> = manager.activeNotifications
+    .filter { it.notification.group == PROGRESS_GROUP && it.tag != SUMMARY_TAG }
+    .mapNotNull { it.tag }
+    .toSet()
 
   private fun canPost(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -209,6 +268,27 @@ object PushNotifications {
     val intent = Intent(context, PushActionReceiver::class.java).apply {
       data = Uri.parse("arlesh-discard:$request")
       putExtra(PushActionWorker.REQUEST_ID, request)
+    }
+    return PendingIntent.getBroadcast(
+      context, intent.data.toString().hashCode(), intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+  }
+
+  /** The user swiped `tag`'s notification of a Task in progress away: it is snoozed. */
+  fun swiped(context: Context, tag: String) {
+    PushSnoozes.start(context, tag)
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    // The group's own summary goes with its last one. Never posted here: it was just swiped.
+    if (!PushLook.summaryWanted(grouped(manager), posted = null, left = tag)) {
+      NotificationManagerCompat.from(context).cancel(SUMMARY_TAG, 0)
+    }
+  }
+
+  private fun snooze(context: Context, tag: String): PendingIntent {
+    val intent = Intent(context, PushActionReceiver::class.java).apply {
+      data = Uri.parse("arlesh-snooze:${Uri.encode(tag)}")
+      putExtra(PushActionReceiver.SWIPED_EXTRA, tag)
     }
     return PendingIntent.getBroadcast(
       context, intent.data.toString().hashCode(), intent,

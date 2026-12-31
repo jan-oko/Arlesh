@@ -443,6 +443,9 @@
     "undo_press": [
       "POST /push/undo"
     ],
+    "restore_push": [
+      "POST /push/restore"
+    ],
     "push_state": [
       "GET /push"
     ],

@@ -109,7 +109,8 @@ class PushLookTest {
   @Test
   fun askLaterNamesTheTimeItAsksAgain() {
     val reply = Reply("done", asksAt = "2026-12-30T23:05:00")
-    val look = PushLook.of(commitment, State.Answered(Button.ASK_LATER, reply))
+    val pressed = State.Answered(Button.ASK_LATER, reply)
+    val look = PushLook.of(commitment, pressed, today = "2026-12-30")
 
     assertEquals(Line.ASK_AGAIN_AT, look.line)
     assertEquals("23:05", look.argument)
@@ -393,5 +394,118 @@ class PushLookTest {
     assertEquals(3_000L, PushLook.timeout(goesAfter = 3_000L, shownTimeout = 0L))
     assertNull(PushLook.timeout(goesAfter = null, shownTimeout = 0L))
     assertEquals(PushLook.OUTLIVES_MILLIS, PushLook.timeout(goesAfter = null, shownTimeout = 3_000L))
+  }
+
+  @Test
+  fun onlyASwipeOfAStandingTaskInProgressSnoozes() {
+    fun after(state: State) = PushLook.of(working, state).mirrors
+
+    assertTrue(after(State.Fresh))
+    assertTrue(after(State.Answered(Button.DONE, Reply("not_reached"))))
+    // A press on its way, its result, and one that leaves by itself go without a snooze.
+    assertEquals(false, after(State.Sending))
+    assertEquals(false, after(State.Answered(Button.PAUSE, Reply("done", step = "a"))))
+    assertEquals(false, after(State.Answered(Button.DONE, Reply("gone"))))
+    assertEquals(false, PushLook.of(task, State.Fresh).mirrors)
+  }
+
+  private val swipedAt = 1_000_000L
+  private val hour = 60L * 60 * 1000
+
+  @Test
+  fun aSwipeHidesForAnHourAndNoLonger() {
+    val until = swipedAt + PushLook.snoozeMinutes(null) * 60_000L
+
+    assertEquals(swipedAt + hour, until)
+    assertTrue(PushLook.snoozing(until, now = swipedAt))
+    assertTrue(PushLook.snoozing(until, now = swipedAt + hour - 1))
+    assertEquals(false, PushLook.snoozing(until, now = swipedAt + hour))
+    // The phone was off when it ended.
+    assertEquals(false, PushLook.snoozing(until, now = swipedAt + 5 * hour))
+  }
+
+  @Test
+  fun aClockSetBackDoesNotStretchASnoozePastTheLongest() {
+    assertEquals(false, PushLook.snoozing(swipedAt + 24 * hour, now = swipedAt - 1))
+  }
+
+  @Test
+  fun whatIsKeptIsTheTasksInProgressShownOrStillSnoozed() {
+    val shown = listOf("progress:4", "overdue:5", "progress-summary")
+    val ends = mapOf("progress:6" to swipedAt + hour, "progress:4" to swipedAt + hour)
+
+    assertEquals(listOf("progress:4", "progress:6"), PushLook.kept(shown, ends, now = swipedAt))
+    assertEquals(listOf("progress:4"), PushLook.kept(shown, ends, now = swipedAt + hour))
+  }
+
+  @Test
+  fun eachTaskIsSnoozedOnItsOwn() {
+    val ends = mapOf("progress:6" to swipedAt + hour, "progress:7" to swipedAt + hour + 60_000)
+
+    assertEquals(listOf("progress:7"), PushLook.kept(emptyList(), ends, now = swipedAt + hour))
+  }
+
+  @Test
+  fun aMissingOrInvalidSnoozeTimeIsAnHour() {
+    assertEquals(60, PushLook.snoozeMinutes(null))
+    assertEquals(60, PushLook.snoozeMinutes(4))
+    assertEquals(60, PushLook.snoozeMinutes(1441))
+    assertEquals(5, PushLook.snoozeMinutes(5))
+    assertEquals(1440, PushLook.snoozeMinutes(1440))
+  }
+
+  @Test
+  fun askLaterSaysTheDayWhenItIsNotToday() {
+    val reply = Reply("done", asksAt = "2026-12-31T14:05:00")
+    fun said(today: String) =
+      PushLook.of(task, State.Answered(Button.ASK_LATER, reply), today = today).argument
+
+    assertEquals("14:05", said("2026-12-31"))
+    assertEquals("12-31 14:05", said("2026-12-30"))
+  }
+
+  @Test
+  fun onlyAServerNotReachedOrFailingIsAskedAgain() {
+    assertTrue(PushLook.asksAgain("not_reached"))
+    assertTrue(PushLook.asksAgain("failed"))
+    for (outcome in listOf("restoring", "rejected", "signed_out", "server_too_old", "app_too_old")) {
+      assertEquals(outcome, false, PushLook.asksAgain(outcome))
+    }
+  }
+
+  @Test
+  fun aWithdrawalTakesDownWhatHoldsNothing() {
+    assertEquals(Withdrawn.TAKE_DOWN, PushLook.onWithdrawal(false, false, false))
+    // A press on its way, or a result that goes by itself.
+    assertEquals(Withdrawn.KEEP, PushLook.onWithdrawal(true, false, false))
+    assertEquals(Withdrawn.SAY_ANSWERED, PushLook.onWithdrawal(false, false, true))
+    assertEquals(Withdrawn.KEEP, PushLook.onWithdrawal(false, true, false))
+  }
+
+  @Test
+  fun aResultThatStaysWithAStagedAnswerIsNotWithdrawn() {
+    val stayed = after(Reply("done", step = "s", unsent = "later"))
+
+    assertEquals(false, stayed.passing)
+    assertEquals(true, stayed.result)
+    assertEquals(false, PushLook.of(question, State.Fresh).result)
+  }
+
+  @Test
+  fun aWaitClosedElsewhereKeepsTheTypedTextOnScreen() {
+    val look = PushLook.answeredElsewhere(question, "Ana")
+
+    assertEquals(Line.GONE_ANSWERED, look.line)
+    assertEquals("Ana", look.typed)
+    assertEquals(emptyList<Button>(), look.buttons)
+    assertNull(look.goesAfterMillis)
+    assertEquals(true, look.silent)
+  }
+
+  @Test
+  fun onlyTheLockClearingEndsWhatItsTagShowed() {
+    assertTrue(PushLook.supersedes("capacity_cleared"))
+    assertEquals(false, PushLook.supersedes("capacity_locked"))
+    assertEquals(false, PushLook.supersedes("agent_question"))
   }
 }

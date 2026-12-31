@@ -5,6 +5,9 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.json.JSONObject
 
 /**
@@ -28,7 +31,9 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
       KeptText.delete(applicationContext, request)
     }
     val stays = PushLook.staysMillis(PushNotifications.resultSeconds(applicationContext))
-    PushNotifications.post(applicationContext, PushLook.of(notice, state, typed, stays), request)
+    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val look = PushLook.of(notice, state, typed, stays, today)
+    PushNotifications.post(applicationContext, look, request)
     return Result.success()
   }
 
@@ -40,6 +45,9 @@ class PushActionWorker(context: Context, params: WorkerParameters) : Worker(cont
     if (button.undoes) notice.step?.let { press.put("step", it) }
     else notice.basis?.let { press.put("basis", it) }
     typed?.let { press.put("text", it) }
+    if (button == Button.ASK_LATER) {
+      press.put("snooze_minutes", PushNotifications.snoozeMinutes(applicationContext))
+    }
     return try {
       val dataDir = applicationContext.dataDir.absolutePath
       PushNative.act(dataDir, press.toString())?.let { reply(JSONObject(it)) } ?: FAILED

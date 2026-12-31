@@ -37,6 +37,16 @@ pub struct ClientModeState {
 }
 
 impl ClientModeState {
+    /// The mode this run started in.
+    pub(crate) fn mode(&self) -> &Mode {
+        &self.mode
+    }
+
+    /// The app's data directory, where the mode and the server's token are kept.
+    pub(crate) fn app_dir(&self) -> &std::path::Path {
+        &self.app_dir
+    }
+
     /// The state of a run started as `startup` says, with `server` in Client mode.
     pub fn new(app_dir: PathBuf, startup: Startup, server: Option<Arc<HttpBackend>>) -> Self {
         Self {

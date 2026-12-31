@@ -22,6 +22,8 @@ pub mod node_gestures;
 pub mod notifications;
 pub mod push;
 pub mod replica;
+#[cfg(all(desktop, target_os = "linux"))]
+pub mod reply_window;
 pub mod rules;
 pub mod scopes;
 pub mod tasks;

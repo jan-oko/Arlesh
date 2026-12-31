@@ -30,6 +30,16 @@ mod tests;
 /// windows existed be read as this window's.
 pub const BOOTSTRAP_LABEL: &str = "main";
 
+/// What the label of a reply window starts with: a small window for one notification's text. It is
+/// not a board window, so it has no tabs, no place in the session or the tray's list, and does not
+/// keep the app open.
+pub const REPLY_LABEL_PREFIX: &str = "reply-";
+
+/// Whether `label` names a board window, one that is a strip of tabs.
+pub fn is_board_label(label: &str) -> bool {
+    !label.starts_with(REPLY_LABEL_PREFIX)
+}
+
 /// How much of a restored window must be on a display, in physical pixels, for its saved position
 /// to be used.
 ///

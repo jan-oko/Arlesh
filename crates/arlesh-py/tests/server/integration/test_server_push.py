@@ -717,6 +717,49 @@ def test_a_task_the_phone_starts_is_mirrored_and_withdrawn_when_it_is_paused(
     ]
 
 
+def test_a_phone_that_lost_its_notifications_is_sent_them_again(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, domain: str
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "task_progress"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    made = server.post(
+        "/tasks", json={"title": "Ship", "parent_type": "domain", "parent_id": domain}
+    )
+    server.post(f"/tasks/{made.json()['id']}/status?step=advance", headers=phone)
+    look(server)
+    ((_, shown),) = sender.sent
+
+    snoozed = server.post("/push/restore", json={"kept": [shown.key]}, headers=phone)
+    look(server)
+    lost = server.post("/push/restore", json={"kept": []}, headers=phone)
+    look(server)
+
+    assert snoozed.status_code == lost.status_code == 204, lost.text
+    assert [event.data() for _, event in sender.sent] == [shown.data(), shown.data()]
+
+
+# ----- Withdrawal -----
+
+
+def test_a_question_answered_elsewhere_is_withdrawn_from_the_phone(
+    server: TestClient, phone: dict[str, str], sender: FakeSender, domain: str
+) -> None:
+    body = {"fcm_token": PHONE_TOKEN, "supports": ["actions", "closed_withdrawal"]}
+    assert server.put("/devices/current/push", json=body, headers=phone).status_code == 200
+    _, wait = ask_wait(server, domain)
+    look(server)
+
+    server.put(f"/waits/{wait}/draft", json={"answer": "This one"})
+    released = server.post("/drafts/send", json={"shown": [wait]})
+    look(server)
+    look(server)
+
+    assert released.status_code == 200, released.text
+    assert [event.data() for _, event in sender.sent][1:] == [
+        {"channel": "agent_question", "tag": f"question:{wait}", "withdraw": "1"}
+    ]
+
+
 # ----- Undo on a result -----
 
 

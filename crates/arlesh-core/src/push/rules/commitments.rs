@@ -5,20 +5,21 @@ use chrono::{NaiveDateTime, NaiveTime, TimeDelta};
 
 use crate::{
     mindmap::model::MindmapLoad,
+    tasks::model::TimeScope,
     tasks::{
-        lifecycle::Archival,
+        lifecycle::{Archival, ItemLifecycle},
         model::{Commitment, Verdict},
     },
 };
 
-use super::super::model::{Channel, Content, PushEvent, SentEntry};
+use super::{
+    super::model::{Channel, Content, PushEvent, SentEntry},
+    snooze,
+};
 
 /// The hour a window that ends in the night waits for: one ending from midnight up to it asks
 /// then.
 const MORNING_HOUR: u32 = 6;
-
-/// How long **Ask later** puts a Commitment off.
-const ASK_LATER_MINUTES: i64 = 60;
 
 /// How a record of the fact reads while it waits to be asked about again.
 const LATER: &str = "later:";
@@ -48,31 +49,43 @@ pub fn ask_at(window_end: NaiveDateTime) -> NaiveDateTime {
 pub fn waiting(load: &MindmapLoad, now: NaiveDateTime) -> Vec<Waiting> {
     load.commitments
         .iter()
-        .filter(|commitment| asks(load, commitment))
         .filter_map(|commitment| {
+            let lifecycle = load.lifecycles.iter().find(|lifecycle| {
+                lifecycle.node_type == "commitment" && lifecycle.node_id == commitment.id
+            });
             let inherited = load
                 .facts
                 .get(&format!("commitment-{}", commitment.id))
                 .and_then(|facts| facts.inherited_time_scope.as_ref());
-            let window = commitment.time_scope.as_ref().or(inherited)?;
-            let since = ask_at(window.window().1);
-            (since <= now).then(|| Waiting {
-                event: event(commitment),
-                since,
-            })
+            waits(commitment, lifecycle, inherited, now)
         })
         .collect()
 }
 
-/// Whether `commitment` could still be asked about: it has no verdict and reads Live.
-fn asks(load: &MindmapLoad, commitment: &Commitment) -> bool {
-    load.lifecycles
-        .iter()
-        .find(|lifecycle| lifecycle.node_type == "commitment" && lifecycle.node_id == commitment.id)
-        .is_some_and(|lifecycle| {
-            lifecycle.archival == Archival::Live
-                && lifecycle.verdict.unwrap_or(commitment.verdict) == Verdict::Unresolved
-        })
+/// Whether one Commitment asks at `now`, given its lifecycle on the board and the window it
+/// inherits: what [`waiting`] asks of each, and a view that holds only those parts asks too.
+pub fn waits(
+    commitment: &Commitment,
+    lifecycle: Option<&ItemLifecycle>,
+    inherited: Option<&TimeScope>,
+    now: NaiveDateTime,
+) -> Option<Waiting> {
+    let unjudged = lifecycle.is_some_and(|lifecycle| {
+        lifecycle.archival == Archival::Live
+            && lifecycle.verdict.unwrap_or(commitment.verdict) == Verdict::Unresolved
+    });
+    let since = due_since(commitment, inherited)?;
+    (unjudged && since <= now).then(|| Waiting {
+        event: event(commitment),
+        since,
+    })
+}
+
+/// When `commitment` came, or comes, due to be asked about: by its own window, or else the one it
+/// inherits. `None` without one.
+pub fn due_since(commitment: &Commitment, inherited: Option<&TimeScope>) -> Option<NaiveDateTime> {
+    let window = commitment.time_scope.as_ref().or(inherited)?;
+    Some(ask_at(window.window().1))
 }
 
 fn event(commitment: &Commitment) -> PushEvent {
@@ -86,9 +99,45 @@ fn event(commitment: &Commitment) -> PushEvent {
     }
 }
 
-/// When a press of **Ask later** at `now` asks again.
-pub fn asks_again(now: NaiveDateTime) -> NaiveDateTime {
-    now + TimeDelta::minutes(ASK_LATER_MINUTES)
+/// The most Commitments missed while the app was closed that are each asked about at its start,
+/// give or take one: with more, the latest are asked and the rest are counted in one notice.
+const MISSED_SHOWN: usize = 3;
+
+/// The key of the notice that counts the missed Commitments not asked about one by one.
+pub const MISSED_KEY: &str = "commitments-missed";
+
+/// What to show of the Commitments to ask about at a start: the latest windows first. Up to one
+/// more than three are all shown; with more, three and a count of the rest.
+pub fn missed(mut due: Vec<Waiting>) -> Vec<PushEvent> {
+    due.sort_by_key(|one| std::cmp::Reverse(one.since));
+    let rest = match due.len() {
+        many if many > MISSED_SHOWN + 1 => many - MISSED_SHOWN,
+        _ => 0,
+    };
+    due.truncate(due.len() - rest);
+    let mut events: Vec<PushEvent> = due.into_iter().map(|one| one.event).collect();
+    if rest > 0 {
+        events.push(PushEvent {
+            key: MISSED_KEY.to_owned(),
+            value: rest.to_string(),
+            channel: Channel::CommitmentDue,
+            task: None,
+            title: None,
+            content: Content::default(),
+        });
+    }
+    events
+}
+
+/// Whether a device that last noted a change of what waits at `seen_until` has yet to hear of one
+/// that came due at `since`. A device that never noted anything has missed nothing: it is new.
+pub fn came_due_unseen(since: NaiveDateTime, seen_until: Option<NaiveDateTime>) -> bool {
+    seen_until.is_some_and(|seen| since > seen)
+}
+
+/// When a press of **Ask later** at `now` asks again, on a device whose snooze time is `minutes`.
+pub fn asks_again(now: NaiveDateTime, minutes: Option<i64>) -> NaiveDateTime {
+    now + TimeDelta::minutes(snooze::minutes(minutes))
 }
 
 /// The record of a fact put off until `at`.
@@ -135,4 +184,4 @@ pub fn made_by_time(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

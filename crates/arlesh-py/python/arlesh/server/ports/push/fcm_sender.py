@@ -127,11 +127,15 @@ def _message(fcm_token: str, event: PushEvent) -> dict[str, Any]:
             "token": fcm_token,
             "data": event.data(),
             # High priority is what lets a data message reach a phone in Doze. A Task in progress
-            # is silent and can wait for the phone to wake, and FCM lowers the priority of an app
-            # whose high-priority messages show nothing.
-            "android": {"priority": "NORMAL" if event.channel is Channel.task_progress else "HIGH"},
+            # and a withdrawal are silent and can wait for the phone to wake, and FCM lowers the
+            # priority of an app whose high-priority messages show nothing.
+            "android": {"priority": _priority(event)},
         }
     }
+
+
+def _priority(event: PushEvent) -> str:
+    return "NORMAL" if event.withdraws or event.channel is Channel.task_progress else "HIGH"
 
 
 def _status(response: httpx.Response) -> str | None:

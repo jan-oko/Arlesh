@@ -170,12 +170,21 @@ fn displays<R: Runtime>(app: &AppHandle<R>) -> Vec<WindowRect> {
         .collect()
 }
 
+/// Every open board window, by label: the reply windows left out.
+pub(crate) fn board_windows_of<R: Runtime>(
+    app: &AppHandle<R>,
+) -> HashMap<String, WebviewWindow<R>> {
+    let mut all = app.webview_windows();
+    all.retain(|label, _| windows::is_board_label(label));
+    all
+}
+
 /// The labels of every window that is open, in the order Tauri holds them, oldest first.
 ///
 /// Tauri's map is unordered, so the session's own order is what puts them back in the order they
 /// were opened; a window the session has never heard of sorts after the ones it has.
 fn open_labels<R: Runtime>(app: &AppHandle<R>, session: &WindowSession) -> Vec<String> {
-    let live: std::collections::HashSet<String> = app.webview_windows().into_keys().collect();
+    let live: std::collections::HashSet<String> = board_windows_of(app).into_keys().collect();
     let mut labels: Vec<String> = session
         .windows
         .iter()
@@ -393,7 +402,7 @@ fn title_of<R: Runtime>(app: &AppHandle<R>, label: &str, open: usize) -> String 
 /// first, and the last but one to close un-numbers the one left. The count is the live window set,
 /// hidden windows included: a window put away in the tray is still open.
 pub fn retitle_all<R: Runtime>(app: &AppHandle<R>) {
-    let live = app.webview_windows();
+    let live = board_windows_of(app);
     let open = live.len();
     for (label, window) in live {
         if let Err(error) = apply_title(&window, &title_of(app, &label, open)) {

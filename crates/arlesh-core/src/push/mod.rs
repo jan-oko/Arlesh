@@ -19,10 +19,11 @@ use crate::{
 };
 
 use model::{
-    ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry, UndoOutcome,
-    SUPPORTS_ACTIONS, SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
+    is_withdrawal, ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry,
+    UndoOutcome, CAPACITY_KEY, SUPPORTS_ACTIONS, SUPPORTS_CLOSED_WITHDRAWAL,
+    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
 };
-use rules::{commitments, key::FactKey, progress};
+use rules::{commitments, key::FactKey, progress, settled};
 
 #[derive(sqlx::FromRow)]
 struct DeviceRow {
@@ -224,7 +225,11 @@ pub async fn register_device(
     if new || gains_commitments {
         let (load, at_capacity) = board_at_capacity(db, now).await?;
         if new {
-            let baseline = rules::baseline(&rules::observe(&load, at_capacity));
+            let mut observed = rules::observe(&load, at_capacity);
+            if supports.iter().any(|one| one == SUPPORTS_CLOSED_WITHDRAWAL) {
+                settled::mark_begun(&mut observed.facts, &load);
+            }
+            let baseline = rules::baseline(&observed);
             db.push().record(client, &baseline, &stamp).await?;
         }
         if gains_commitments {
@@ -281,14 +286,49 @@ pub async fn plan_all(
         if mirrors {
             facts.facts.extend(working.iter().cloned());
         }
-        let plan = rules::plan(&facts, &commitments::still_told(&sent, now));
+        let closes = rules::message::supports(&sent, SUPPORTS_CLOSED_WITHDRAWAL);
+        let mut told = commitments::still_told(&sent, now);
+        if closes {
+            settled::mark_begun(&mut facts.facts, &load);
+            told.retain(|entry| !settled::is_lapsed(&entry.value));
+        }
+        let plan = rules::plan(&facts, &told);
         // A notification to take down keeps its record until the push service has the message.
-        let (withdraw, forget): (Vec<_>, Vec<_>) = plan
-            .forget
-            .into_iter()
-            .partition(|key| mirrors && progress::is_progress(key));
-        db.push().forget(&device.client, &forget).await?;
+        let mut withdraw = Vec::new();
+        let mut forget = Vec::new();
+        for key in plan.forget {
+            match FactKey::parse(&key) {
+                _ if closes && settled::is_reviewed(&key) => {}
+                _ if mirrors && progress::is_progress(&key) => {
+                    withdraw.extend(settled::withdrawal(&key, false));
+                }
+                Some(FactKey::Question(_)) if closes => {
+                    withdraw.extend(settled::withdrawal(&key, false));
+                }
+                _ => forget.push(key),
+            }
+        }
         let mut events = plan.send;
+        if closes {
+            let mut reviewed = review_records(&load, &facts, &sent, now);
+            if !facts.capacity_locked && cleared_in_silence(&sent, origin) {
+                // Not the news that it is clear, which would be news of the user's own act.
+                events.retain(|event| event.key != CAPACITY_KEY);
+                reviewed.mark.push(SentEntry {
+                    key: CAPACITY_KEY.to_owned(),
+                    value: settled::WITHDRAWING.to_owned(),
+                });
+                reviewed
+                    .withdraw
+                    .extend(settled::withdrawal(CAPACITY_KEY, false));
+            }
+            withdraw.extend(reviewed.withdraw);
+            forget.extend(reviewed.forget);
+            db.push()
+                .record(&device.client, &reviewed.mark, &now.to_string())
+                .await?;
+        }
+        db.push().forget(&device.client, &forget).await?;
         if !origin.notifies() {
             // A Task in progress is a state the phone mirrors, whoever set it.
             let (still_owed, own): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
@@ -302,12 +342,15 @@ pub async fn plan_all(
                 .await?;
             events = still_owed;
         }
-        events.extend(withdraw.iter().map(|key| progress::withdrawal(key)));
+        events.extend(withdraw);
         if events.is_empty() {
             continue;
         }
         if rules::message::supports(&sent, SUPPORTS_ACTIONS) {
-            for event in events.iter_mut().filter(|event| event.value != WITHDRAWN) {
+            for event in events
+                .iter_mut()
+                .filter(|event| !is_withdrawal(&event.value))
+            {
                 rules::message::dress(event, &load, &locks);
             }
         }
@@ -316,8 +359,62 @@ pub async fn plan_all(
     Ok(plans)
 }
 
+/// Whether the lock `sent` says the device shows was cleared with nothing to say of it: by the
+/// user's own write, now or at a look whose withdrawal was not taken.
+fn cleared_in_silence(sent: &[SentEntry], origin: ChangeOrigin) -> bool {
+    sent.iter()
+        .filter(|entry| entry.key == CAPACITY_KEY)
+        .any(|entry| {
+            entry.value == settled::WITHDRAWING
+                || (entry.value == rules::LOCKED && !origin.notifies())
+        })
+}
+
+/// What a look does with a device's records that say how they stand.
+#[derive(Default)]
+struct Reviewed {
+    mark: Vec<SentEntry>,
+    forget: Vec<String>,
+    withdraw: Vec<crate::push::model::PushEvent>,
+}
+
+/// Each record of a Task's news or a Commitment's question in `sent`, against the board.
+fn review_records(
+    load: &MindmapLoad,
+    facts: &model::Observed,
+    sent: &[SentEntry],
+    now: NaiveDateTime,
+) -> Reviewed {
+    let mut reviewed = Reviewed::default();
+    for entry in sent.iter().filter(|entry| settled::is_reviewed(&entry.key)) {
+        let (holds, standing) = match FactKey::parse(&entry.key) {
+            Some(FactKey::Commitment(id)) => settled::commitment_on(load, &id, now),
+            Some(FactKey::Task(id, _)) => (
+                facts.facts.iter().any(|fact| fact.key == entry.key),
+                settled::standing_on(load, &id),
+            ),
+            _ => continue,
+        };
+        match settled::review(&entry.value, holds, standing) {
+            settled::Review::Keep => {}
+            settled::Review::Mark(value) => reviewed.mark.push(SentEntry {
+                key: entry.key.clone(),
+                value: value.to_owned(),
+            }),
+            settled::Review::Forget => reviewed.forget.push(entry.key.clone()),
+            settled::Review::Withdraw { keep } => {
+                reviewed
+                    .withdraw
+                    .extend(settled::withdrawal(&entry.key, keep));
+            }
+        }
+    }
+    reviewed
+}
+
 /// Records that `client` was told `entries`, the push service having accepted them. A withdrawal
-/// leaves no record: the next time its fact holds is news.
+/// leaves no record: the next time its fact holds is news. One of a fact that still holds is
+/// recorded as settled.
 #[tracing::instrument(skip(db, entries))]
 pub async fn record(
     db: &mut Db<Transactional>,
@@ -332,6 +429,23 @@ pub async fn record(
     let keys: Vec<String> = withdrawn.into_iter().map(|entry| entry.key).collect();
     db.push().forget(client, &keys).await?;
     db.push().record(client, &told, sent_at).await
+}
+
+/// `client`'s phone is missing notifications: it shows, or has snoozed, only the Tasks in
+/// progress `kept` names. The record of every other one still in progress is forgotten, so the
+/// next look sends it again as the board is then.
+#[tracing::instrument(skip(db, kept))]
+pub async fn restore(
+    db: &mut Db<Transactional>,
+    client: &str,
+    kept: &[String],
+    now: NaiveDateTime,
+) -> Result<(), AppError> {
+    let sent = db.push().sent(client).await?;
+    let (load, _) = board_at_capacity(db, now).await?;
+    let lost = progress::lost(&sent, &progress::in_progress(&load), kept);
+    db.push().forget(client, &lost).await?;
+    Ok(())
 }
 
 impl From<crate::undo::Reversal> for UndoOutcome {
@@ -368,7 +482,8 @@ pub async fn cancel_reminder(
     Ok(UndoOutcome::Undone)
 }
 
-/// **Ask later**: puts the Commitment `key` names off for `client`, an hour from `now`. It writes
+/// **Ask later**: puts the Commitment `key` names off for `client`, from `now` for the `minutes`
+/// its snooze time says ([`rules::snooze::minutes`]). It writes
 /// the push record only, never the board, so it is no step of anyone's undo history.
 #[tracing::instrument(skip(db))]
 pub async fn remind(
@@ -376,6 +491,7 @@ pub async fn remind(
     client: &str,
     key: &str,
     now: NaiveDateTime,
+    minutes: Option<i64>,
 ) -> Result<ActOutcome, WireError> {
     let Some(FactKey::Commitment(id)) = FactKey::parse(key) else {
         return Err(WireError::invalid_request(
@@ -389,7 +505,7 @@ pub async fn remind(
         .iter()
         .any(|one| one.event.key == key)
     {
-        let at = commitments::asks_again(now);
+        let at = commitments::asks_again(now, minutes);
         let entry = SentEntry {
             key: key.to_owned(),
             value: commitments::put_off(at),

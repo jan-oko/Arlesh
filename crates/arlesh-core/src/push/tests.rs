@@ -434,7 +434,7 @@ async fn ask_later_asks_this_device_again_an_hour_on() {
     owed(&factory, noon(), ChangeOrigin::Time, None).await;
     let mut db = factory.begin().await.unwrap();
 
-    let outcome = remind(&mut db, "phone", &key, noon()).await.unwrap();
+    let outcome = remind(&mut db, "phone", &key, noon(), None).await.unwrap();
     db.commit().await.unwrap();
 
     assert!(matches!(
@@ -663,4 +663,449 @@ async fn cancelling_ask_later_leaves_no_reminder() {
 
     assert_eq!(first, UndoOutcome::Undone);
     assert_eq!(second, UndoOutcome::Already);
+}
+
+async fn restore_all_but(factory: &crate::database::session::SessionFactory, kept: &[String]) {
+    let mut db = factory.begin().await.unwrap();
+    restore(&mut db, "phone", kept, noon()).await.unwrap();
+    db.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_notification_the_phone_lost_is_sent_again() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+    // The phone restarted: the server, by itself, has nothing to say.
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    restore_all_but(&factory, &[]).await;
+
+    assert_eq!(sent_after(&factory, ChangeOrigin::User).await, first);
+}
+
+#[tokio::test]
+async fn one_the_phone_keeps_shown_or_snoozed_is_not_sent_again() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let kept: Vec<String> = sent_after(&factory, ChangeOrigin::User)
+        .await
+        .into_iter()
+        .map(|event| event.key)
+        .collect();
+
+    restore_all_but(&factory, &kept).await;
+
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_task_that_left_progress_is_withdrawn_not_restored() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    sent_after(&factory, ChangeOrigin::User).await;
+    set_status(&factory, &task, TaskStatus::Done).await;
+
+    restore_all_but(&factory, &[]).await;
+    let after = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].value, crate::push::model::WITHDRAWN);
+}
+
+#[tokio::test]
+async fn a_snoozed_one_is_sent_once_the_phone_stops_naming_it() {
+    let (factory, task) = mirrored().await;
+    set_status(&factory, &task, crate::tasks::model::TaskStatus::InProgress).await;
+    let first = sent_after(&factory, ChangeOrigin::User).await;
+    let snoozed = vec![first[0].key.clone()];
+    restore_all_but(&factory, &snoozed).await;
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    // The hour is over.
+    restore_all_but(&factory, &[]).await;
+
+    assert_eq!(sent_after(&factory, ChangeOrigin::Time).await, first);
+}
+
+#[tokio::test]
+async fn ask_later_waits_the_devices_own_snooze_time() {
+    let (factory, key) = committed(&both()).await;
+    owed(&factory, noon(), ChangeOrigin::Time, None).await;
+    let mut db = factory.begin().await.unwrap();
+
+    let outcome = remind(&mut db, "phone", &key, noon(), Some(5))
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    let at = (noon() + chrono::TimeDelta::minutes(5))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string();
+    assert_eq!(
+        outcome,
+        crate::push::model::ActOutcome::Done {
+            note: Some(crate::push::model::ActNote::Reminder { at }),
+            step: None,
+        }
+    );
+}
+
+/// A device that takes closed notifications down, and an Agentic Task with an open review.
+async fn reviewing(
+    supports: &[&str],
+) -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+    String,
+) {
+    let (factory, task) = scoped_board(supports, Overdue::No, Agent::Yes).await;
+    let mut db = factory.begin().await.unwrap();
+    let wait = crate::tasks::create_expectation(
+        &mut db,
+        crate::tasks::model::CreateExpectationRequest {
+            title: "PR is up".into(),
+            parent_type: "task".into(),
+            parent_id: task,
+            agentic: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    let key = format!("question:{}", wait.id);
+    (factory, wait.id, key)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Overdue {
+    Yes,
+    No,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Agent {
+    Yes,
+    No,
+}
+
+async fn overdue_board(
+    supports: &[&str],
+) -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+) {
+    scoped_board(supports, Overdue::Yes, Agent::No).await
+}
+
+/// A device supporting `supports`, and then a Task, Overdue at `noon` when asked for.
+async fn scoped_board(
+    supports: &[&str],
+    overdue: Overdue,
+    agent: Agent,
+) -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+) {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    let supports: Vec<String> = supports.iter().map(|one| (*one).to_owned()).collect();
+    register_device(&mut db, "phone", "token", &supports, noon())
+        .await
+        .unwrap();
+    let root: RowId = db
+        .domains()
+        .list(Some(crate::domains::model::DomainSubtype::Aspect))
+        .await
+        .unwrap()[0]
+        .id;
+    let time_scope = (overdue == Overdue::Yes).then(|| {
+        crate::tasks::model::TimeScope::single(crate::scopes::key::ScopeKey::Day {
+            date: noon().date().pred_opt().unwrap(),
+        })
+    });
+    let task = crate::tasks::create_task(
+        &mut db,
+        crate::tasks::model::CreateTaskRequest {
+            title: "Ship".into(),
+            parent_type: "aspect".into(),
+            parent_id: root.into(),
+            agentic: (agent == Agent::Yes).then_some(crate::tasks::model::TaskAgentic::Yes),
+            time_scope,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+    (factory, task.id)
+}
+
+async fn release(
+    factory: &crate::database::session::SessionFactory,
+    wait: &crate::nodes::id::NodeId,
+    released: bool,
+) {
+    let mut db = factory.begin().await.unwrap();
+    crate::nodes::write::update_expectation(
+        &mut db,
+        wait,
+        crate::tasks::model::UpdateExpectationRequest {
+            status: Some(if released {
+                crate::tasks::model::ExpectationStatus::Released
+            } else {
+                crate::tasks::model::ExpectationStatus::Pending
+            }),
+            answer: released.then(|| Some("yes".to_owned())),
+            ..Default::default()
+        },
+        noon(),
+    )
+    .await
+    .unwrap();
+    db.commit().await.unwrap();
+}
+
+fn told_of(events: &[crate::push::model::PushEvent]) -> Vec<(&str, &str)> {
+    events
+        .iter()
+        .map(|event| (event.key.as_str(), event.value.as_str()))
+        .collect()
+}
+
+const CLOSES: &[&str] = &["actions", "task_progress", "closed_withdrawal"];
+
+#[tokio::test]
+async fn closing_a_review_by_hand_withdraws_it_once_and_reopening_notifies_again() {
+    let (factory, wait, key) = reviewing(CLOSES).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    release(&factory, &wait, true).await;
+    let closed = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(told_of(&closed), [(key.as_str(), "withdraw")]);
+    assert_eq!(
+        closed[0].channel,
+        crate::push::model::Channel::AgentQuestion
+    );
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    release(&factory, &wait, false).await;
+    let again = sent_after(&factory, ChangeOrigin::Agent).await;
+    assert_eq!(told_of(&again), [(key.as_str(), "")]);
+}
+
+#[tokio::test]
+async fn an_app_that_cannot_take_it_down_is_sent_nothing_when_a_review_closes() {
+    let (factory, wait, _) = reviewing(&["actions", "task_progress"]).await;
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    release(&factory, &wait, true).await;
+
+    assert!(sent_after(&factory, ChangeOrigin::Agent).await.is_empty());
+}
+
+#[tokio::test]
+async fn beginning_an_overdue_task_withdraws_it_and_pausing_announces_nothing() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = overdue_board(CLOSES).await;
+    let key = format!("overdue:{task}");
+    sent_after(&factory, ChangeOrigin::Agent).await;
+
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+    let begun = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert!(told_of(&begun).contains(&(key.as_str(), "settled")));
+    assert!(told_of(&begun).contains(&(format!("progress:{task}").as_str(), "")));
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    set_status(&factory, &task, TaskStatus::Todo).await;
+    let paused = sent_after(&factory, ChangeOrigin::Agent).await;
+    assert_eq!(
+        told_of(&paused),
+        [(format!("progress:{task}").as_str(), "withdraw")]
+    );
+
+    set_status(&factory, &task, TaskStatus::Done).await;
+    let done = sent_after(&factory, ChangeOrigin::User).await;
+    assert_eq!(told_of(&done), [(key.as_str(), "withdraw")]);
+}
+
+#[tokio::test]
+async fn one_that_becomes_overdue_while_in_progress_is_told_and_stays() {
+    use crate::tasks::model::TaskStatus;
+    let (factory, task) = overdue_board(CLOSES).await;
+    set_status(&factory, &task, TaskStatus::InProgress).await;
+
+    let first = sent_after(&factory, ChangeOrigin::Agent).await;
+
+    assert!(told_of(&first).contains(&(format!("overdue:{task}").as_str(), "begun")));
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+}
+
+/// A device that takes closed notifications down, told of a waiting Commitment.
+async fn asked_of() -> (
+    crate::database::session::SessionFactory,
+    crate::nodes::id::NodeId,
+    String,
+) {
+    let supports: Vec<String> = ["actions", "commitment_due", "closed_withdrawal"]
+        .map(str::to_owned)
+        .to_vec();
+    let (factory, key) = committed(&supports).await;
+    let first = sent_after(&factory, ChangeOrigin::Time).await;
+    assert_eq!(told_of(&first), [(key.as_str(), "")]);
+    let id = key.trim_start_matches("commitment:").parse().unwrap();
+    (factory, id, key)
+}
+
+async fn amend(
+    factory: &crate::database::session::SessionFactory,
+    commitment: &crate::nodes::id::NodeId,
+    request: crate::tasks::model::UpdateCommitmentRequest,
+) {
+    let mut db = factory.begin().await.unwrap();
+    crate::nodes::write::update_commitment(&mut db, commitment, request, noon())
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+}
+
+fn judged(verdict: crate::tasks::model::Verdict) -> crate::tasks::model::UpdateCommitmentRequest {
+    crate::tasks::model::UpdateCommitmentRequest {
+        verdict: Some(verdict),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_verdict_elsewhere_withdraws_it_once_and_clearing_it_announces_nothing() {
+    use crate::tasks::model::Verdict;
+    let (factory, id, key) = asked_of().await;
+
+    amend(&factory, &id, judged(Verdict::Broken)).await;
+    let closed = sent_after(&factory, ChangeOrigin::User).await;
+
+    assert_eq!(told_of(&closed), [(key.as_str(), "settled")]);
+    assert_eq!(
+        closed[0].channel,
+        crate::push::model::Channel::CommitmentDue
+    );
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    amend(&factory, &id, judged(Verdict::Unresolved)).await;
+    assert!(sent_after(&factory, ChangeOrigin::Agent).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_snoozed_commitment_that_got_a_verdict_does_not_come_back() {
+    use crate::tasks::model::Verdict;
+    let (factory, id, key) = asked_of().await;
+    let mut db = factory.begin().await.unwrap();
+    remind(&mut db, "phone", &key, noon(), Some(60))
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    amend(&factory, &id, judged(Verdict::Kept)).await;
+    sent_after(&factory, ChangeOrigin::User).await;
+    let later = noon() + chrono::TimeDelta::hours(3);
+
+    assert!(owed(&factory, later, ChangeOrigin::Time, Some(noon()))
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn a_snooze_outlasts_a_look_while_the_commitment_still_waits() {
+    let (factory, _, key) = asked_of().await;
+    let mut db = factory.begin().await.unwrap();
+    remind(&mut db, "phone", &key, noon(), Some(60))
+        .await
+        .unwrap();
+    db.commit().await.unwrap();
+
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+    let later = noon() + chrono::TimeDelta::hours(2);
+
+    assert_eq!(
+        told_of(&owed(&factory, later, ChangeOrigin::Time, Some(noon())).await),
+        [(key.as_str(), "")]
+    );
+}
+
+#[tokio::test]
+async fn a_window_moved_ahead_asks_again_when_it_ends() {
+    use crate::tasks::model::{TimeScope, UpdateCommitmentRequest, Verdict};
+    let (factory, id, key) = asked_of().await;
+    amend(&factory, &id, judged(Verdict::Kept)).await;
+    sent_after(&factory, ChangeOrigin::User).await;
+
+    let today = crate::scopes::key::ScopeKey::Day {
+        date: noon().date(),
+    };
+    let moved = UpdateCommitmentRequest {
+        verdict: Some(Verdict::Unresolved),
+        time_scope: Some(Some(TimeScope::single(today))),
+        ..Default::default()
+    };
+    amend(&factory, &id, moved).await;
+    assert!(sent_after(&factory, ChangeOrigin::User).await.is_empty());
+    let tomorrow = noon() + chrono::TimeDelta::days(1);
+
+    assert_eq!(
+        told_of(&owed(&factory, tomorrow, ChangeOrigin::Time, Some(noon())).await),
+        [(key.as_str(), "")]
+    );
+}
+
+/// A device told the capacity lock is set.
+async fn told_locked() -> crate::database::session::SessionFactory {
+    let factory = factory().await;
+    let mut db = factory.begin().await.unwrap();
+    set_capacity(&mut db, false).await;
+    let supports = vec!["closed_withdrawal".to_owned()];
+    register_device(&mut db, "phone", "t", &supports, noon())
+        .await
+        .unwrap();
+    set_capacity(&mut db, true).await;
+    db.commit().await.unwrap();
+    let locked = sent_after(&factory, ChangeOrigin::Agent).await;
+    assert_eq!(told_of(&locked), [("capacity", "locked")]);
+    factory
+}
+
+async fn lock(factory: &crate::database::session::SessionFactory, locked: bool) {
+    let mut db = factory.begin().await.unwrap();
+    set_capacity(&mut db, locked).await;
+    db.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn unlocking_by_hand_withdraws_the_lock_until_the_push_service_takes_it() {
+    let factory = told_locked().await;
+    lock(&factory, false).await;
+
+    let unsent = owed(&factory, noon(), ChangeOrigin::User, None).await;
+    let retried = sent_after(&factory, ChangeOrigin::Time).await;
+
+    assert_eq!(told_of(&unsent), [("capacity", "withdraw")]);
+    assert_eq!(unsent, retried, "the user's own unlock is never announced");
+    assert!(sent_after(&factory, ChangeOrigin::Time).await.is_empty());
+
+    lock(&factory, true).await;
+    let again = sent_after(&factory, ChangeOrigin::Agent).await;
+    assert_eq!(told_of(&again), [("capacity", "locked")]);
+}
+
+#[tokio::test]
+async fn a_lock_that_ends_by_itself_says_so_in_place_of_the_lock() {
+    let factory = told_locked().await;
+    lock(&factory, false).await;
+
+    let cleared = sent_after(&factory, ChangeOrigin::Time).await;
+
+    assert_eq!(told_of(&cleared), [("capacity", "clear")]);
 }

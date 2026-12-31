@@ -4,8 +4,11 @@
 //! not refuse, so what is offered when the message is sent and what is accepted when a button is
 //! pressed cannot drift apart. See `docs/spec/notifications.md`, *Buttons*.
 
+use std::collections::BTreeSet;
+
 use sha2::{Digest, Sha256};
 
+use crate::agents::model::{AgentStanding, AgentsOverview};
 use crate::tasks::{
     model::{AgenticStatus, Status, TaskStatus, Verdict},
     rules::gestures::{self, StatusBlock, SubItems},
@@ -40,6 +43,33 @@ pub enum HandLock {
     Agent(String),
     /// A lock on every agent of an account, by its label.
     Account(String),
+}
+
+/// The hand locks holding the capacity lock set, read off the agents listing: what a host that has
+/// the listing and no database offers **Unlock** by. The same locks, spelled the same, as the
+/// press reads off the database.
+pub fn hand_locks_of(overview: &AgentsOverview) -> Vec<HandLock> {
+    let holding = overview.agents.iter().filter(|summary| {
+        summary.agent.parent_id.is_none()
+            && summary.agent.claim.is_some()
+            && summary.standing == AgentStanding::Active
+    });
+    let mut agents = Vec::new();
+    let mut accounts = BTreeSet::new();
+    for summary in holding {
+        if summary.agent.locked {
+            agents.push(HandLock::Agent(format!("{:?}", summary.agent.id)));
+        }
+        let account_locked = overview
+            .accounts
+            .iter()
+            .any(|account| account.label == summary.agent.account && account.locked);
+        if account_locked {
+            accounts.insert(summary.agent.account.clone());
+        }
+    }
+    agents.extend(accounts.into_iter().map(HandLock::Account));
+    agents
 }
 
 /// What a notification tells of, as far as its buttons care.

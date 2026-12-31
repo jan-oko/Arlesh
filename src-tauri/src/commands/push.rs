@@ -17,6 +17,7 @@ const SUPPORTS: &[&str] = &[
     arlesh_core::push::model::SUPPORTS_ACTIONS,
     arlesh_core::push::model::SUPPORTS_COMMITMENT_DUE,
     arlesh_core::push::model::SUPPORTS_TASK_PROGRESS,
+    arlesh_core::push::model::SUPPORTS_CLOSED_WITHDRAWAL,
 ];
 
 fn server(state: &ClientModeState) -> Result<&Arc<HttpBackend>, WireError> {

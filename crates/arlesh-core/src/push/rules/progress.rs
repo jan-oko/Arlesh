@@ -10,7 +10,7 @@ use crate::{
 };
 
 use super::{
-    super::model::{Channel, Content, PushEvent, WITHDRAWN},
+    super::model::{Channel, Content, PushEvent, SentEntry},
     actions::{self, Subject},
     subject,
 };
@@ -75,16 +75,17 @@ fn worked_on(task: &Task) -> bool {
     )
 }
 
-/// The message that takes down the notification `key` names.
-pub fn withdrawal(key: &str) -> PushEvent {
-    PushEvent {
-        key: key.to_owned(),
-        value: WITHDRAWN.to_owned(),
-        channel: Channel::TaskProgress,
-        task: None,
-        title: None,
-        content: Content::default(),
-    }
+/// The records to forget for a phone that lost its notifications, so the next look sends them
+/// again: of the Tasks `working` now, those in `sent` that are not in `kept`, the ones it still
+/// shows or has snoozed. One of a Task no longer in progress stays, for the look to withdraw.
+pub fn lost(sent: &[SentEntry], working: &[PushEvent], kept: &[String]) -> Vec<String> {
+    let working: HashSet<&str> = working.iter().map(|event| event.key.as_str()).collect();
+    let kept: HashSet<&str> = kept.iter().map(String::as_str).collect();
+    sent.iter()
+        .map(|entry| &entry.key)
+        .filter(|key| working.contains(key.as_str()) && !kept.contains(key.as_str()))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

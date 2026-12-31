@@ -9,6 +9,41 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-31
+
+### Added
+- **Buttons on the desktop's notifications.** On Linux, the laptop's notifications now have the
+  phone's buttons: Done, Start and Skip on tasks, Approve and Request changes on reviews, Reply on
+  questions and Unlock on the capacity lock, each with its result shown in the notification and an
+  Undo. A Commitment whose window ends with no verdict now asks on the desktop too, with Kept,
+  Broken and Ask later, and has its own switch; one whose window ended while Arlesh was closed is
+  asked about when it starts. Settings → Notifications sets how long a result
+  stays. Where the notification service has no text field for a reply, Reply and Request changes
+  open a small window to type in. On Hyprland, opening a notification goes to Arlesh's workspace, and on DankMaterialShell the
+  notification menu closes first.
+  A question's or review's notification goes when it is closed anywhere, and a task's when it is set
+  in progress or done. How long Ask later waits
+  is set in Settings → Notifications on the desktop too (one hour by default).
+
+### Changed
+- **Notifications you have dealt with elsewhere go away.** On the phone and on the desktop: an
+  agent's review or question once it is answered, released, archived or deleted; an Overdue or new
+  Task once it is in progress, Doing or Done, or is skipped, archived or deleted; a Commitment once
+  it has a verdict, or is archived or deleted; the capacity lock once nothing holds it. Pausing the
+  Task or taking the verdict back does not bring them back. A reply still waiting to be sent from
+  the phone stays, marked "Already answered". On the phone this needs the updated app and server.
+
+- **Swiping an “In progress” notification snoozes it.** It comes back after a while if the Task is
+  still in progress, instead of staying away. How long is a new setting on the phone, under
+  Settings → Notifications (5 minutes to a day, one hour by default), and **Ask later** on a
+  Commitment uses it too.
+
+### Fixed
+- **Task-in-progress notifications come back.** The phone's notifications for Tasks in progress
+  no longer stay gone after a phone restart, an app update or a force stop: they return once the
+  phone can reach the server, and after a force stop once the app is opened. It needs the server
+  updated too.
+
 ## [1.3.0] — 2026-12-30
 
 ### Added

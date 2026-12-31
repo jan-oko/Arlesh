@@ -1,6 +1,7 @@
 //! What a notification can tell of, held as the board's changed nodes arrive.
 //!
-//! A [`BoardView`] keeps only the few fields of the board the push rules read: each Task's title,
+//! A [`BoardView`] keeps only what of the board the push rules read: each Commitment with its
+//! lifecycle and the window it inherits, each Task's title,
 //! whether it is generated and whether it is done; each Task's Overdue and archival state; the
 //! open questions under each Task; and which nodes the agent capacity lock blocks. It is built from
 //! a whole board ([`BoardView::from_load`], or [`BoardView::from_json`] for a board as a host
@@ -10,6 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::NaiveDateTime;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -17,13 +19,27 @@ use crate::{
     block_reasons::model::{BlockReason, DerivedBlock},
     mindmap::model::{MindmapLoad, NodeFacts},
     nodes::origin::Origin,
+    tasks::model::TimeScope,
     tasks::{
         lifecycle::{Archival, ItemLifecycle},
-        model::{AgenticStatus, Status, Task, TaskStatus},
+        model::{AgenticStatus, Commitment, Status, Task, TaskStatus, Verdict},
     },
 };
 
-use super::super::model::{Channel, Content, Observed, PushEvent};
+use super::{
+    super::model::{Channel, Content, Observed, PushEvent},
+    commitments::{self, Waiting},
+    settled::{self, Standing},
+};
+
+/// The collections of the board the view reads.
+const COLLECTIONS: [&str; 5] = [
+    "tasks",
+    "commitments",
+    "lifecycles",
+    "facts",
+    "block_reasons",
+];
 
 /// Why a change event could not be applied: its entries were not what the board's types say.
 #[derive(Debug, thiserror::Error)]
@@ -43,6 +59,7 @@ struct TaskRow {
     title: String,
     generated: bool,
     done: bool,
+    underway: bool,
 }
 
 impl From<&Task> for TaskRow {
@@ -50,6 +67,13 @@ impl From<&Task> for TaskRow {
         Self {
             title: task.title.clone(),
             generated: matches!(task.origin, Origin::Habit(_) | Origin::Check(_)),
+            // A Compound Task's status is its sub-items', not one set on it.
+            underway: !task.compound
+                && matches!(
+                    task.status,
+                    Status::Ordinary(TaskStatus::InProgress)
+                        | Status::Agentic(AgenticStatus::Doing)
+                ),
             done: matches!(
                 task.status,
                 Status::Ordinary(TaskStatus::Done) | Status::Agentic(AgenticStatus::Done)
@@ -65,13 +89,29 @@ struct LifecycleRow {
     archived: bool,
 }
 
+/// How far a Task has got: news of it being Overdue or new is dealt with once it moves up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Progressed {
+    /// Nothing done about it yet, Started included.
+    Waiting,
+    /// In Progress, or an agentic Task Doing.
+    Underway,
+    /// Done, archived (skipped included), or gone from the board.
+    Over,
+}
+
 /// The slice of a board the push rules read. See the module's documentation.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BoardView {
     tasks: HashMap<String, TaskRow>,
     lifecycles: HashMap<String, LifecycleRow>,
     questions: HashMap<String, Vec<String>>,
     capacity_blocked: HashSet<String>,
+    /// The Tasks that read In Progress only from their sub-items.
+    derived_underway: HashSet<String>,
+    commitments: HashMap<String, Commitment>,
+    commitment_lifecycles: HashMap<String, ItemLifecycle>,
+    inherited: HashMap<String, TimeScope>,
 }
 
 fn task_key(lifecycle: &ItemLifecycle) -> Option<String> {
@@ -112,13 +152,15 @@ impl BoardView {
             view.tasks
                 .insert(format!("task-{}", task.id), TaskRow::from(task));
         }
+        for commitment in &load.commitments {
+            view.commitments
+                .insert(format!("commitment-{}", commitment.id), commitment.clone());
+        }
         for lifecycle in &load.lifecycles {
-            if let Some(key) = task_key(lifecycle) {
-                view.lifecycles.insert(key, lifecycle_row(lifecycle));
-            }
+            view.hold_lifecycle(lifecycle);
         }
         for (key, facts) in &load.facts {
-            view.ask(key, facts);
+            view.hold_facts(key, facts);
         }
         for reason in &load.block_reasons {
             if reason.derived == Some(DerivedBlock::AgentCapacity) {
@@ -133,7 +175,7 @@ impl BoardView {
     pub fn from_json(board: &Value) -> Result<Self, ViewError> {
         let mut view = Self::default();
         let mut changes = serde_json::Map::new();
-        for collection in ["tasks", "lifecycles", "facts", "block_reasons"] {
+        for collection in COLLECTIONS {
             changes.insert(collection.to_owned(), whole_collection(board, collection));
         }
         view.apply(&Value::Object(changes))?;
@@ -165,8 +207,16 @@ impl BoardView {
     fn remove(&mut self, collection: &str, key: &str) {
         match collection {
             "tasks" => self.tasks.remove(key).is_some(),
-            "lifecycles" => self.lifecycles.remove(key).is_some(),
-            "facts" => self.questions.remove(key).is_some(),
+            "commitments" => self.commitments.remove(key).is_some(),
+            "lifecycles" => {
+                self.commitment_lifecycles.remove(key);
+                self.lifecycles.remove(key).is_some()
+            }
+            "facts" => {
+                self.inherited.remove(key);
+                self.derived_underway.remove(key);
+                self.questions.remove(key).is_some()
+            }
             "block_reasons" => self.capacity_blocked.remove(key),
             _ => false,
         };
@@ -178,16 +228,17 @@ impl BoardView {
                 let task: Task = entry("tasks", key, value)?;
                 self.tasks.insert(key.to_owned(), TaskRow::from(&task));
             }
+            "commitments" => {
+                let commitment: Commitment = entry("commitments", key, value)?;
+                self.commitments.insert(key.to_owned(), commitment);
+            }
             "lifecycles" => {
                 let lifecycle: ItemLifecycle = entry("lifecycles", key, value)?;
-                if task_key(&lifecycle).is_some() {
-                    self.lifecycles
-                        .insert(key.to_owned(), lifecycle_row(&lifecycle));
-                }
+                self.hold_lifecycle(&lifecycle);
             }
             "facts" => {
                 let facts: NodeFacts = entry("facts", key, value)?;
-                self.ask(key, &facts);
+                self.hold_facts(key, &facts);
             }
             "block_reasons" => {
                 let reasons: Vec<BlockReason> = entry("block_reasons", key, value)?;
@@ -200,6 +251,100 @@ impl BoardView {
             _ => {}
         }
         Ok(())
+    }
+
+    fn hold_lifecycle(&mut self, lifecycle: &ItemLifecycle) {
+        if let Some(key) = task_key(lifecycle) {
+            self.lifecycles.insert(key, lifecycle_row(lifecycle));
+        }
+        if lifecycle.node_type == "commitment" {
+            let key = format!("commitment-{}", lifecycle.node_id);
+            self.commitment_lifecycles.insert(key, lifecycle.clone());
+        }
+    }
+
+    /// Holds what the rules read of `key`'s facts: the window it inherits, and the open questions
+    /// under it.
+    fn hold_facts(&mut self, key: &str, facts: &NodeFacts) {
+        if facts.derived_in_progress {
+            self.derived_underway.insert(key.to_owned());
+        } else {
+            self.derived_underway.remove(key);
+        }
+        match &facts.inherited_time_scope {
+            Some(window) => self.inherited.insert(key.to_owned(), window.clone()),
+            None => self.inherited.remove(key),
+        };
+        self.ask(key, facts);
+    }
+
+    /// How far each Task on the board has got, as a notification of it cares.
+    pub fn task_progress(&self) -> HashMap<String, Progressed> {
+        self.tasks
+            .iter()
+            .map(|(key, task)| {
+                let archived = self.lifecycles.get(key).is_some_and(|row| row.archived);
+                let progressed = if task.done || archived {
+                    Progressed::Over
+                } else if task.underway && !self.derived_underway.contains(key) {
+                    Progressed::Underway
+                } else {
+                    Progressed::Waiting
+                };
+                (key.clone(), progressed)
+            })
+            .collect()
+    }
+
+    /// Takes what `board` says of its Commitments in place of what is held: their rows, their
+    /// lifecycles and the windows they inherit. Change events go on applying on top.
+    pub fn adopt_commitments(&mut self, board: Self) {
+        let commitment = |key: &str| key.starts_with("commitment-");
+        self.commitments = board.commitments;
+        self.commitment_lifecycles = board.commitment_lifecycles;
+        self.inherited.retain(|key, _| !commitment(key));
+        self.inherited.extend(
+            board
+                .inherited
+                .into_iter()
+                .filter(|(key, _)| commitment(key)),
+        );
+    }
+
+    /// The Commitments asking for a verdict at `now`, in key order.
+    pub fn commitments_waiting(&self, now: NaiveDateTime) -> Vec<Waiting> {
+        let mut waiting: Vec<Waiting> = self
+            .commitments
+            .iter()
+            .filter_map(|(key, commitment)| {
+                commitments::waits(
+                    commitment,
+                    self.commitment_lifecycles.get(key),
+                    self.inherited.get(key),
+                    now,
+                )
+            })
+            .collect();
+        waiting.sort_by(|a, b| a.event.key.cmp(&b.event.key));
+        waiting
+    }
+
+    /// The verdict of the Commitment keyed `key` (`commitment-3`), when the board holds it.
+    pub fn verdict(&self, key: &str) -> Option<Verdict> {
+        self.commitments
+            .get(key)
+            .map(|commitment| commitment.verdict)
+    }
+
+    /// Whether the window of the Commitment keyed `key` (`commitment-3`) has ended at `now`, and
+    /// how it stands to its question ([`settled::commitment_standing`]).
+    pub fn commitment_standing(&self, key: &str, now: NaiveDateTime) -> (bool, Standing) {
+        settled::commitment_standing(
+            self.commitments.get(key),
+            self.commitment_lifecycles.get(key),
+            self.inherited.get(key),
+            now,
+        )
     }
 
     /// Holds the open questions under `key`'s node as its facts now say them.
@@ -274,7 +419,7 @@ struct CollectionChanges {
 /// The collections of `changes` the view reads, with their entries. A malformed shape reads as no
 /// change: the entries inside are what is checked.
 fn sets_and_dels(changes: &Value) -> Vec<(&'static str, CollectionChanges)> {
-    ["tasks", "lifecycles", "facts", "block_reasons"]
+    COLLECTIONS
         .into_iter()
         .filter_map(|name| {
             let body = changes.get(name)?;
@@ -334,6 +479,7 @@ fn whole_collection(board: &Value, collection: &str) -> Value {
 fn row_key(collection: &str, row: &Value) -> Option<String> {
     match collection {
         "tasks" => Some(format!("task-{}", id_text(row.get("id")?)?)),
+        "commitments" => Some(format!("commitment-{}", id_text(row.get("id")?)?)),
         "lifecycles" => Some(format!(
             "{}-{}",
             row.get("node_type")?.as_str()?,

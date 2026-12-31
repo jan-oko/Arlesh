@@ -18,7 +18,12 @@ class PushService : FirebaseMessagingService() {
       return
     }
     if (PushNotifications.outdated(this, notice.tag, message.sentTime)) return
+    // The news that the lock is over takes the lock's place, its own channel switched off or not.
+    if (PushLook.supersedes(notice.channel)) {
+      PushNotifications.withdraw(this, notice.tag, message.sentTime)
+    }
     PushNotifications.post(this, PushLook.of(notice, State.Fresh))
+    PushNotifications.arrived(this, notice.tag, message.sentTime)
   }
 
   /** A rotated token is kept for the next start, which registers it; a running page hears at once. */

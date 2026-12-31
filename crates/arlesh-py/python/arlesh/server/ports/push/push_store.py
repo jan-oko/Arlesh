@@ -10,8 +10,9 @@ from pydantic import BaseModel
 
 from arlesh.models import ActOutcome, UndoOutcome
 
-WITHDRAWN = "withdraw"
-"""The value of an event that takes a notification down, as the core marks it."""
+WITHDRAWALS = frozenset({"withdraw", "settled"})
+"""The values of an event that takes a notification down, as the core marks it: ``settled`` keeps
+its record."""
 
 
 class Channel(StrEnum):
@@ -70,10 +71,15 @@ class PushEvent(BaseModel):
     cut: bool = False
     """Whether that text was cut to fit."""
 
+    @property
+    def withdraws(self) -> bool:
+        """Whether this takes a notification down and shows nothing."""
+        return self.value in WITHDRAWALS
+
     def data(self) -> dict[str, str]:
         """The event as an FCM data message's fields, which are all strings."""
         data = {"channel": self.channel.value, "tag": self.key}
-        if self.value == WITHDRAWN:
+        if self.withdraws:
             return {**data, "withdraw": "1"}
         if self.task is not None:
             data["task"] = self.task
@@ -130,6 +136,11 @@ class PushStore(ABC):
         """Removes ``client``'s registration and record. Answers whether it had one."""
 
     @abstractmethod
+    def restore(self, client: str, kept: list[str], *, now: datetime | None = None) -> None:
+        """``client``'s phone is missing notifications: it shows, or has snoozed, only the Tasks in
+        progress ``kept`` names. The others still in progress are owed to it again."""
+
+    @abstractmethod
     def devices(self) -> list[PushDevice]:
         """Every registered device."""
 
@@ -148,9 +159,12 @@ class PushStore(ABC):
         owed all the same: time asked for it."""
 
     @abstractmethod
-    def remind(self, client: str, key: str, *, now: datetime | None = None) -> ActOutcome:
-        """**Ask later**: puts the Commitment ``key`` names off for ``client``, or says why it is
-        no longer waiting. It writes the push record only, never the board."""
+    def remind(
+        self, client: str, key: str, *, minutes: int | None = None, now: datetime | None = None
+    ) -> ActOutcome:
+        """**Ask later**: puts the Commitment ``key`` names off for ``client`` for ``minutes``,
+        its snooze time (an hour when left out or out of range), or says why it is no longer
+        waiting. It writes the push record only, never the board."""
 
     @abstractmethod
     def cancel_reminder(self, client: str, key: str, *, now: datetime | None = None) -> UndoOutcome:

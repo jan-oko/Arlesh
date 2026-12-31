@@ -97,7 +97,7 @@ The fact is `commitment:<id>`, compared and recorded like the others. Two additi
 ### 5. "Ask later" is a value in `push_sent`
 
 `POST /push/reminders` `{key}` sets the calling device's row for the fact to `later:<instant>`, one
-hour ahead. A look treats such a row as told until the instant and as untold after it. If the
+snooze time ahead (an hour unless the phone says otherwise, decision 10). A look treats such a row as told until the instant and as untold after it. If the
 Commitment is judged meanwhile the fact stops holding, the row is forgotten and nothing is sent. It
 is not a board write, so it goes through the push store under the notifier's lock, and undo does
 not see it.
@@ -151,6 +151,81 @@ unlocking.
 
 `push_sent` already holds a key and a free text value per device.
 
+### 10. A notification the phone is missing is asked for again, not redrawn from a copy
+
+Task `a6bc`. The server records `progress:<task>` once FCM has the message and never sends it again.
+A restart or force stop takes notifications down, and a stopped app is delivered nothing. And a
+swipe is a **snooze** (the user's ruling, 2026-12-31: "I'd rather treat it as a snooze, so in
+progress state doesn't become stale", in place of "gone until the Task restarts").
+
+The phone posts `kept` (showing, or snoozed) to `POST /push/restore`; the server forgets the record
+of every other Task still in progress and looks
+([behaviour](../spec/notifications.md#lost-notifications)). The phone keeps only each snooze's end:
+Android tells a swipe (`deleteIntent`) but not a clearing by the system, and delayed work, which
+needs no exact-alarm permission and outlives a restart, asks when it ends. The snooze time is the
+phone's own [setting](../spec/notifications.md#snooze-time), sent with **Ask later**.
+
+Rejected: **redrawing from a copy on the phone**, which shows titles and buttons of a state that may
+be gone and still needs a request to check; **the server timing the snooze**, which needs the phone
+to report each swipe while it may be offline. The cost: nothing comes back until the server is
+reachable.
+
+### 11. The desktop presses through the same core, from one thread
+
+Task `c13`. The buttons, the basis and the write are the ones above; only delivery differs.
+
+- **One thread, one connection.** The app speaks `org.freedesktop.Notifications` over `zbus` on a
+  thread with a runtime of its own. It holds a table of the notifications on screen and reads one
+  signal stream (`ActionInvoked`, `NotificationReplied`, `NotificationClosed`). `notify-rust` was
+  dropped on Linux: it waits on a thread and a connection per notification, and hears no inline
+  reply. `zbus` was already linked by the tray, so nothing new is compiled.
+- **What a press shows is pure.** A table of states in, what to draw and what to send out. It is
+  the desktop's copy of the phone's `PushLook`: words and buttons only, no rule about the board.
+- **A press.** Client mode reuses `push_action`, the phone's own sender, with its retries and its
+  failure words. Standalone calls `push::act` in-process inside one Gesture. **Ask later** stays on
+  the device, put off by the desktop's own snooze time.
+- **Offering.** The app dresses a notification with `push::rules::message::dress`, from the board
+  its backend serves and the hand locks read off the agents listing. No new endpoint.
+- **Commitments.** The `BoardView` keeps what `commitments::waiting` reads, and the app looks once
+  a minute.
+- **Missed while closed.** The app keeps what it asked about and when what waits last changed, and
+  once per start compares that with a board it may act on: its own database's, or in Client mode
+  the server's `GET /board/current`, never the Replica's cached one. The server's Commitments
+  replace those held, and change events go on applying on top. Rejected: a heartbeat of when the
+  app last ran (a write a minute for what the changes already say); waiting for the Replica to
+  report itself synced (its publisher may still hold the cached board for a moment after).
+
+Rejected: a thread per notification waiting for its press (leaks one for each that is never
+pressed); asking the server to dress the desktop's notifications (a new endpoint for what the app
+already holds).
+
+- **A reply window** where the service has no inline reply (the user's ruling, after opening the
+  app at the wait turned out to change nothing on screen). It is a second, small Tauri window of its
+  own label (`reply-<n>`), which every place that counts or lists board windows leaves out. It
+  holds no board: the shell reads the wait off the board it has, again on each change, and the send
+  is the notification's own press. It has no Stage, links or hand tests, so it is not a second
+  answer box.
+- **Focus.** On Hyprland the shell sends `hl.dsp.focus` over the compositor's socket, since an
+  application's own request is ignored there. Rejected: changing the user's compositor config.
+  Before a window opens, DankMaterialShell's notification menu is asked to close through `dms`,
+  since it draws above the window and gives focus back when it closes.
+
+### 12. A notification dealt with elsewhere is withdrawn, and a Task's news keeps its record
+
+Task `406d` ([behaviour](../spec/notifications.md#withdrawal)). An agent's wait is forgotten on
+withdrawal like a Task in progress. A Task that is begun may still be Overdue, so forgetting there
+would announce it again: the record's value says how the Task stands instead (`begun`, `settled`,
+`lapsed`), in `push::rules::settled`, with no migration. The phone, not the server, decides what a
+withdrawal leaves: only it knows whether it is showing a result or holds an unsent text. The press
+that closed something is therefore not told apart on the server, and gets a withdrawal it ignores.
+A new `supports` word, `closed_withdrawal`, because an app without it cancels whatever is showing.
+
+A Commitment's record says the same way how it stands (`settled`, `lapsed`, or put off until a
+time), so a verdict taken back asks nothing for the same window. The lock keeps its one record: a
+withdrawal of a lock the user cleared is marked `withdrawing` until FCM takes it, and counts as
+clear, so a failed send is retried without becoming news of the user's own act. Still no migration.
+The desktop keeps its own records and runs the same `review` over them.
+
 ## Rejected
 
 - **Kotlin calling HTTP.** Refused in a release build for a plain-HTTP server, unless cleartext is
@@ -179,5 +254,5 @@ unlocking.
   reaches only a plain-`http` server today, buttons or not. The entry catches the panic and answers
   a failure; giving the verifier what it needs is a change to the app as a whole, not to this.
 - A question's or review's text now passes through Google's servers, as Task titles already do.
-- A notification handled elsewhere is not withdrawn (designed as a separable step, not built), a
-  Task in progress excepted. The buttons do not depend on it.
+- The buttons do not depend on withdrawal (decision 12): a press on a stale notification still
+  answers what became of it.
