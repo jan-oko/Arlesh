@@ -162,6 +162,20 @@ data class Look(
     get() = notice.channel == PushLook.PROGRESS_CHANNEL && !passing && buttons.none { it.undoes }
   /** Whether the text shown under the line is only part of it. */
   val cut: Boolean get() = notice.cut
+  /**
+   * Whether it says what a press came to and still has something to give: **Undo**, or a staged
+   * answer nobody sent. A withdrawal leaves such a one.
+   */
+  val result: Boolean get() = buttons.any { it.undoes } || unsent != null
+}
+
+/** What a withdrawal does to the notification showing under its tag. */
+enum class Withdrawn {
+  /** It is a press on its way or what one came to, which goes in its own time. */
+  KEEP,
+  /** It holds a text the server never took: it now says the wait is closed, beside that text. */
+  SAY_ANSWERED,
+  TAKE_DOWN,
 }
 
 object PushLook {
@@ -234,6 +248,24 @@ object PushLook {
 
   /** Whether asking for lost notifications is tried again after `outcome`. */
   fun asksAgain(outcome: String): Boolean = outcome == "not_reached" || outcome == "failed"
+
+  /** Whether `tag` is a Task in progress's: the news of a Task has a tag of its own. */
+  fun isProgress(tag: String): Boolean = tag.startsWith(PROGRESS_TAG)
+
+  /** Whether news on `channel` ends what its tag showed: the lock cleared, after the lock set. */
+  fun supersedes(channel: String): Boolean = channel == "capacity_cleared"
+
+  /** What a withdrawal does, from how the notification showing was drawn. */
+  fun onWithdrawal(passing: Boolean, result: Boolean, unsentText: Boolean): Withdrawn = when {
+    passing -> Withdrawn.KEEP
+    unsentText -> Withdrawn.SAY_ANSWERED
+    result -> Withdrawn.KEEP
+    else -> Withdrawn.TAKE_DOWN
+  }
+
+  /** A wait closed elsewhere while `typed` was not yet taken: it stays until read, to be copied. */
+  fun answeredElsewhere(notice: Notice, typed: String): Look =
+    Look(notice, Line.GONE_ANSWERED, typed = typed)
 
   /** Whether a typed text is still the phone's to keep after `reply`: the server took none. */
   fun keepsText(reply: Reply): Boolean = reply.outcome != "done" && reply.outcome != "already"

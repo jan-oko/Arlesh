@@ -29,6 +29,7 @@ use crate::{
 use super::{
     super::model::{Channel, Content, Observed, PushEvent},
     commitments::{self, Waiting},
+    settled::{self, Standing},
 };
 
 /// The collections of the board the view reads.
@@ -333,6 +334,17 @@ impl BoardView {
         self.commitments
             .get(key)
             .map(|commitment| commitment.verdict)
+    }
+
+    /// Whether the window of the Commitment keyed `key` (`commitment-3`) has ended at `now`, and
+    /// how it stands to its question ([`settled::commitment_standing`]).
+    pub fn commitment_standing(&self, key: &str, now: NaiveDateTime) -> (bool, Standing) {
+        settled::commitment_standing(
+            self.commitments.get(key),
+            self.commitment_lifecycles.get(key),
+            self.inherited.get(key),
+            now,
+        )
     }
 
     /// Holds the open questions under `key`'s node as its facts now say them.

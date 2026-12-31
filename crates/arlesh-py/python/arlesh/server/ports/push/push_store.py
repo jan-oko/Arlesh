@@ -10,8 +10,9 @@ from pydantic import BaseModel
 
 from arlesh.models import ActOutcome, UndoOutcome
 
-WITHDRAWN = "withdraw"
-"""The value of an event that takes a notification down, as the core marks it."""
+WITHDRAWALS = frozenset({"withdraw", "settled"})
+"""The values of an event that takes a notification down, as the core marks it: ``settled`` keeps
+its record."""
 
 
 class Channel(StrEnum):
@@ -70,10 +71,15 @@ class PushEvent(BaseModel):
     cut: bool = False
     """Whether that text was cut to fit."""
 
+    @property
+    def withdraws(self) -> bool:
+        """Whether this takes a notification down and shows nothing."""
+        return self.value in WITHDRAWALS
+
     def data(self) -> dict[str, str]:
         """The event as an FCM data message's fields, which are all strings."""
         data = {"channel": self.channel.value, "tag": self.key}
-        if self.value == WITHDRAWN:
+        if self.withdraws:
             return {**data, "withdraw": "1"}
         if self.task is not None:
             data["task"] = self.task

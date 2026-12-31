@@ -210,6 +210,22 @@ already holds).
   Before a window opens, DankMaterialShell's notification menu is asked to close through `dms`,
   since it draws above the window and gives focus back when it closes.
 
+### 12. A notification dealt with elsewhere is withdrawn, and a Task's news keeps its record
+
+Task `406d` ([behaviour](../spec/notifications.md#withdrawal)). An agent's wait is forgotten on
+withdrawal like a Task in progress. A Task that is begun may still be Overdue, so forgetting there
+would announce it again: the record's value says how the Task stands instead (`begun`, `settled`,
+`lapsed`), in `push::rules::settled`, with no migration. The phone, not the server, decides what a
+withdrawal leaves: only it knows whether it is showing a result or holds an unsent text. The press
+that closed something is therefore not told apart on the server, and gets a withdrawal it ignores.
+A new `supports` word, `closed_withdrawal`, because an app without it cancels whatever is showing.
+
+A Commitment's record says the same way how it stands (`settled`, `lapsed`, or put off until a
+time), so a verdict taken back asks nothing for the same window. The lock keeps its one record: a
+withdrawal of a lock the user cleared is marked `withdrawing` until FCM takes it, and counts as
+clear, so a failed send is retried without becoming news of the user's own act. Still no migration.
+The desktop keeps its own records and runs the same `review` over them.
+
 ## Rejected
 
 - **Kotlin calling HTTP.** Refused in a release build for a plain-HTTP server, unless cleartext is
@@ -238,5 +254,5 @@ already holds).
   reaches only a plain-`http` server today, buttons or not. The entry catches the panic and answers
   a failure; giving the verifier what it needs is a change to the app as a whole, not to this.
 - A question's or review's text now passes through Google's servers, as Task titles already do.
-- A notification handled elsewhere is not withdrawn (designed as a separable step, not built), a
-  Task in progress excepted. The buttons do not depend on it.
+- The buttons do not depend on withdrawal (decision 12): a press on a stale notification still
+  answers what became of it.

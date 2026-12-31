@@ -472,4 +472,40 @@ class PushLookTest {
       assertEquals(outcome, false, PushLook.asksAgain(outcome))
     }
   }
+
+  @Test
+  fun aWithdrawalTakesDownWhatHoldsNothing() {
+    assertEquals(Withdrawn.TAKE_DOWN, PushLook.onWithdrawal(false, false, false))
+    // A press on its way, or a result that goes by itself.
+    assertEquals(Withdrawn.KEEP, PushLook.onWithdrawal(true, false, false))
+    assertEquals(Withdrawn.SAY_ANSWERED, PushLook.onWithdrawal(false, false, true))
+    assertEquals(Withdrawn.KEEP, PushLook.onWithdrawal(false, true, false))
+  }
+
+  @Test
+  fun aResultThatStaysWithAStagedAnswerIsNotWithdrawn() {
+    val stayed = after(Reply("done", step = "s", unsent = "later"))
+
+    assertEquals(false, stayed.passing)
+    assertEquals(true, stayed.result)
+    assertEquals(false, PushLook.of(question, State.Fresh).result)
+  }
+
+  @Test
+  fun aWaitClosedElsewhereKeepsTheTypedTextOnScreen() {
+    val look = PushLook.answeredElsewhere(question, "Ana")
+
+    assertEquals(Line.GONE_ANSWERED, look.line)
+    assertEquals("Ana", look.typed)
+    assertEquals(emptyList<Button>(), look.buttons)
+    assertNull(look.goesAfterMillis)
+    assertEquals(true, look.silent)
+  }
+
+  @Test
+  fun onlyTheLockClearingEndsWhatItsTagShowed() {
+    assertTrue(PushLook.supersedes("capacity_cleared"))
+    assertEquals(false, PushLook.supersedes("capacity_locked"))
+    assertEquals(false, PushLook.supersedes("agent_question"))
+  }
 }

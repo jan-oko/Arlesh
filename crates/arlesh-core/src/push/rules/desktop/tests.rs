@@ -658,3 +658,148 @@ fn a_task_in_progress_only_from_its_sub_items_keeps_its_news_up() {
 
     assert!(notifier.take_withdrawn().is_empty());
 }
+
+/// The quiet board with Task 1 blocked by the capacity lock.
+fn locked_board() -> MindmapLoad {
+    let mut load = quiet();
+    load.block_reasons = vec![serde_json::from_value(serde_json::json!({
+        "owner_type": "task", "owner_id": tid(1), "reason": "Agents at capacity",
+        "position": 0, "derived": "agent_capacity" }))
+    .unwrap()];
+    load
+}
+
+fn judged_board(verdict: Verdict) -> MindmapLoad {
+    board(commitment(Some(day(29))), Archival::Live, verdict)
+}
+
+/// A notifier that has asked about the Commitment as its window ended.
+fn asking_about_it() -> DesktopNotifier {
+    let mut notifier = started_at(&committed(), "2026-12-30T01:00:00");
+    let due = notifier.tick(&Switches::default(), at("2026-12-30T06:00:00"));
+    assert_eq!(keys(due), [asked_about()]);
+    notifier
+}
+
+#[test]
+fn a_verdict_given_elsewhere_takes_the_question_down_once_and_clearing_it_asks_nothing() {
+    for after in [
+        judged_board(Verdict::Kept),
+        board(
+            commitment(Some(day(29))),
+            Archival::Archived,
+            Verdict::Unresolved,
+        ),
+        MindmapLoad::default(),
+    ] {
+        let mut notifier = asking_about_it();
+        let switches = Switches::default();
+        let forth = changes(&committed(), &after);
+
+        notifier.follow(&by(ChangeOrigin::User, event(2, &forth)), &switches);
+
+        assert_eq!(notifier.take_withdrawn(), [asked_about()]);
+        assert!(notifier.tick(&switches, noon()).is_empty());
+        assert!(notifier.take_withdrawn().is_empty());
+        let back = changes(&after, &committed());
+        let intake = notifier.follow(&event(3, &back), &switches);
+        // A deleted one brought back by an agent is news; a verdict taken back is not.
+        if !after.commitments.is_empty() {
+            assert!(shown(intake).is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_put_off_commitment_that_gets_a_verdict_does_not_come_back() {
+    let mut notifier = asking_about_it();
+    let switches = Switches::default();
+    notifier
+        .put_off(&asked_about(), at("2026-12-30T06:00:00"), Some(60))
+        .unwrap();
+    notifier.tick(&switches, at("2026-12-30T06:01:00"));
+
+    let forth = changes(&committed(), &judged_board(Verdict::Broken));
+    notifier.follow(&event(2, &forth), &switches);
+
+    assert!(notifier.tick(&switches, noon()).is_empty());
+    assert!(notifier.memory().reminders.is_empty());
+}
+
+#[test]
+fn a_put_off_commitment_still_waiting_is_asked_again() {
+    let mut notifier = asking_about_it();
+    let switches = Switches::default();
+    notifier
+        .put_off(&asked_about(), at("2026-12-30T06:00:00"), Some(60))
+        .unwrap();
+
+    assert!(notifier
+        .tick(&switches, at("2026-12-30T06:30:00"))
+        .is_empty());
+    let due = notifier.tick(&switches, at("2026-12-30T07:01:00"));
+
+    assert_eq!(keys(due), [asked_about()]);
+}
+
+#[test]
+fn the_count_of_missed_commitments_goes_when_none_it_counted_still_waits() {
+    let missed = several(&[21, 22, 23, 24, 25]);
+    let mut notifier = DesktopNotifier::resuming(closed_at("2026-12-01T00:00:00"));
+    let switches = Switches::default();
+    let json = serde_json::to_value(&missed).unwrap();
+    notifier.load(&json, EPOCH, 1, &switches, noon()).unwrap();
+    let asked = notifier.catch_up(&json, &switches, noon()).unwrap();
+    assert!(keys(asked).contains(&commitments::MISSED_KEY.to_owned()));
+
+    let mut judged = missed.clone();
+    for lifecycle in &mut judged.lifecycles {
+        lifecycle.verdict = Some(Verdict::Kept);
+    }
+    notifier.follow(&event(2, &changes(&missed, &judged)), &switches);
+
+    assert!(notifier
+        .take_withdrawn()
+        .contains(&commitments::MISSED_KEY.to_owned()));
+}
+
+#[test]
+fn the_lock_goes_when_the_user_unlocks_or_its_end_is_not_to_be_shown() {
+    let free = quiet();
+    let locked = locked_board();
+    for (origin, switches) in [
+        (ChangeOrigin::User, Switches::default()),
+        (
+            ChangeOrigin::Time,
+            Switches::with_off([Channel::CapacityCleared]),
+        ),
+    ] {
+        let mut notifier = started(&free);
+        notifier.follow(&event(2, &changes(&free, &locked)), &switches);
+        assert!(notifier.take_withdrawn().is_empty());
+
+        let forth = changes(&locked, &free);
+        let intake = notifier.follow(&by(origin, event(3, &forth)), &switches);
+
+        assert!(shown(intake).is_empty());
+        assert_eq!(
+            notifier.take_withdrawn(),
+            [crate::push::model::CAPACITY_KEY]
+        );
+    }
+}
+
+#[test]
+fn a_lock_that_ends_by_itself_is_replaced_by_the_news_of_it() {
+    let free = quiet();
+    let locked = locked_board();
+    let mut notifier = started(&free);
+    let switches = Switches::default();
+    notifier.follow(&event(2, &changes(&free, &locked)), &switches);
+
+    let forth = changes(&locked, &free);
+    let intake = notifier.follow(&by(ChangeOrigin::Time, event(3, &forth)), &switches);
+
+    assert_eq!(shown(intake), [crate::push::model::CAPACITY_KEY]);
+    assert!(notifier.take_withdrawn().is_empty());
+}

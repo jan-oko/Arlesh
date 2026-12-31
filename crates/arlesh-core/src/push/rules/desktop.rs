@@ -7,6 +7,9 @@
 //! [`BoardView`] kept true by those events, and each event is the same two steps the server's
 //! look is, [`observed`](BoardView::observed) and [`plan`], against a record of its own.
 //!
+//! A notification the board has overtaken is named by [`DesktopNotifier::take_withdrawn`]. For a
+//! Commitment that is the phone's rule, [`settled::review`], over the record kept here.
+//!
 //! Commitments wait for [`DesktopNotifier::catch_up`]: a board the app may act on, against which
 //! it asks about what came due while it was closed, out of the [`Memory`] it kept.
 //!
@@ -25,10 +28,10 @@ use crate::tasks::model::Verdict;
 
 use super::super::model::Observed;
 use super::{
-    super::model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome},
+    super::model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome, CAPACITY_KEY, SETTLED},
     baseline,
     commitments::{self, Waiting},
-    plan, told as told_entries,
+    plan, settled, told as told_entries,
     view::{BoardView, Progressed, ViewError},
 };
 
@@ -115,6 +118,8 @@ pub struct DesktopNotifier {
     caught_up: bool,
     /// The keys whose notifications are to be taken down, until taken.
     withdrawn: Vec<String>,
+    /// The missed Commitments the count at the start stands for, while any of them still waits.
+    counted: BTreeSet<String>,
     /// How far each Task had got at the last look.
     progressed: HashMap<String, Progressed>,
     /// When the board was last looked at: a Commitment that came due since is told even of the
@@ -184,8 +189,10 @@ impl DesktopNotifier {
     }
 
     /// The keys of the notifications overtaken since this was last asked, whoever did it: a
-    /// question or review no longer open (answered, released, archived or deleted), and a Task's
-    /// *Overdue* or *new* once it was set In Progress or Done, skipped, archived or deleted.
+    /// question or review no longer open (answered, released, archived or deleted), a Task's
+    /// *Overdue* or *new* once it was set In Progress or Done, skipped, archived or deleted, a
+    /// Commitment's once it has a verdict or is archived or deleted, and the capacity lock's once
+    /// nothing holds it, unless news of that takes its place.
     pub fn take_withdrawn(&mut self) -> Vec<String> {
         std::mem::take(&mut self.withdrawn)
     }
@@ -333,7 +340,13 @@ impl DesktopNotifier {
         self.memory.asked = still_asked.into_iter().collect();
         self.memory.commitments_seen_until = Some(now);
         self.looked_at = Some(now);
-        Ok(commitments::missed(due))
+        let due_keys: Vec<String> = due.iter().map(|one| one.event.key.clone()).collect();
+        let events = commitments::missed(due);
+        self.counted = due_keys
+            .into_iter()
+            .filter(|key| events.iter().all(|event| event.key != *key))
+            .collect();
+        Ok(events)
     }
 
     /// What is to be kept over a restart.
@@ -357,12 +370,13 @@ impl DesktopNotifier {
             .collect()
     }
 
-    /// The Commitments recorded as told: those that wait.
+    /// The Commitments recorded as told and still asking: those that wait.
     fn told_commitments(&self) -> BTreeSet<String> {
         self.told
             .iter()
             .flatten()
-            .filter(|entry| entry.key.starts_with("commitment:"))
+            .filter(|entry| is_commitment(&entry.key))
+            .filter(|entry| entry.value != SETTLED && !settled::is_lapsed(&entry.value))
             .map(|entry| entry.key.clone())
             .collect()
     }
@@ -377,6 +391,43 @@ impl DesktopNotifier {
         asked.extend(events.iter().map(|event| event.key.clone()));
         asked.retain(|key| held.contains(key));
         self.memory.asked = asked.into_iter().collect();
+    }
+
+    /// Takes down the question of each Commitment that has its answer, or is gone, keeping the
+    /// record so that taking the verdict back asks nothing again.
+    fn settle_commitments(&mut self, now: NaiveDateTime) {
+        let Some(followed) = self.followed.as_ref().filter(|_| self.caught_up) else {
+            return;
+        };
+        let withdrawn = &mut self.withdrawn;
+        self.told.get_or_insert_with(Vec::new).retain_mut(|entry| {
+            if !is_commitment(&entry.key) {
+                return true;
+            }
+            let key = entry.key.replacen(':', "-", 1);
+            let (ended, standing) = followed.view.commitment_standing(&key, now);
+            match settled::review(&entry.value, ended, standing) {
+                settled::Review::Keep => true,
+                settled::Review::Mark(value) => {
+                    entry.value = value.to_owned();
+                    true
+                }
+                settled::Review::Forget => false,
+                settled::Review::Withdraw { keep } => {
+                    withdrawn.push(entry.key.clone());
+                    entry.value = SETTLED.to_owned();
+                    keep
+                }
+            }
+        });
+        if self.counted.is_empty() {
+            return;
+        }
+        let waiting = self.told_commitments();
+        self.counted.retain(|key| waiting.contains(key));
+        if self.counted.is_empty() {
+            self.withdrawn.push(commitments::MISSED_KEY.to_owned());
+        }
     }
 
     fn record(&mut self, entry: SentEntry) {
@@ -428,13 +479,16 @@ impl DesktopNotifier {
         let (observed, waiting) = self.observed(now);
         let looked_at = self.looked_at.replace(now);
         let waited = self.told_commitments();
+        self.settle_commitments(now);
         let told = self.told.get_or_insert_with(Vec::new);
         let before = told.clone();
-        let plan = plan(&observed, &commitments::still_told(told, now));
+        let mut counted_as_told = commitments::still_told(told, now);
+        counted_as_told.retain(|entry| !settled::is_lapsed(&entry.value));
+        let plan = plan(&observed, &counted_as_told);
         let forget: Vec<String> = plan
             .forget
             .iter()
-            .filter(|key| !self.moved_on(key))
+            .filter(|key| !is_commitment(key) && !self.moved_on(key))
             .cloned()
             .collect();
         let waits = forget.iter().filter(|key| key.starts_with("question:"));
@@ -445,6 +499,10 @@ impl DesktopNotifier {
             told.retain(|each| each.key != entry.key);
             told.push(entry);
         }
+        let cleared_now = plan
+            .send
+            .iter()
+            .any(|event| event.channel == Channel::CapacityCleared);
         let events: Vec<PushEvent> = plan
             .send
             .into_iter()
@@ -456,6 +514,11 @@ impl DesktopNotifier {
                     })
             })
             .collect();
+        // News that the lock cleared takes the lock's place; unshown, the lock's has to go.
+        let cleared = |event: &PushEvent| event.channel == Channel::CapacityCleared;
+        if cleared_now && !events.iter().any(cleared) {
+            self.withdrawn.push(CAPACITY_KEY.to_owned());
+        }
         if self.caught_up {
             let asked: Vec<PushEvent> = events
                 .iter()
@@ -466,6 +529,11 @@ impl DesktopNotifier {
         }
         events
     }
+}
+
+/// Whether `key` records a Commitment.
+fn is_commitment(key: &str) -> bool {
+    key.starts_with("commitment:")
 }
 
 #[cfg(test)]
