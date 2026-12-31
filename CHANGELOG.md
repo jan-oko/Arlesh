@@ -9,6 +9,8 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-31
+
 ### Added
 - **Buttons on the desktop's notifications.** On Linux, the laptop's notifications now have the
   phone's buttons: Done, Start and Skip on tasks, Approve and Request changes on reviews, Reply on
