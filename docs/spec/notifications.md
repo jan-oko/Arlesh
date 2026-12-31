@@ -355,8 +355,8 @@ A notification that no longer asks anything is taken down by a second, silent me
 | --- | --- |
 | Agent's question or review | It is answered, released, archived or deleted, its Task's archiving or deletion included |
 | Overdue Task, new Task | The Task is set In Progress or Doing, or Done; or skipped, archived or deleted (its buttons would do nothing). Started, On Agent and Review leave it |
-
-Commitments and the capacity lock are not withdrawn.
+| Commitment | It has a verdict, Kept or Broken; or it is skipped, archived (an Expired one included) or deleted |
+| Capacity lock set | Nothing holds the lock any more: unlocked by hand, a usage window reset, or the agent gone |
 
 - **Whoever closed it**, the user's own devices included: [Own actions](#own-actions) keeps a *new*
   notification from them, not a withdrawal. Several closed at once are withdrawn in the same look.
@@ -374,6 +374,19 @@ Commitments and the capacity lock are not withdrawn.
 - **A fact that ends some other way** (a new Time Scope, so no longer Overdue) leaves the
   notification, which is still withdrawn if the Task is begun or closed later. Overdue again is
   news.
+- **A Commitment is not asked again for the same window** (the user's ruling). Its record is kept,
+  marked `settled`, so clearing the verdict or undoing it announces nothing. One put off with **Ask
+  later** that gets a verdict does not come back. A window moved ahead is a new question, asked as
+  it ends; a new occurrence is a new Commitment. One moved ahead while unjudged keeps its
+  notification, which a later verdict still takes down.
+- **The lock is one notification** however many hand locks, accounts and usage windows hold it, so
+  it goes only when none of them does. A second lock set meanwhile is not news. A lock set after it
+  cleared is.
+  - Cleared **by the user**, nothing is said of it, so the phone is sent a withdrawal, again at
+    each look until FCM takes it.
+  - Cleared **by an agent or by time**, the *Capacity lock cleared* notification takes its place,
+    under the same tag. With that channel switched off the phone only takes the lock's down.
+  - A reset time that passes is noticed at the next look, so up to five minutes later.
 - **The pure rule** is `push::rules::settled`.
 - **A notification with buttons pressed** keeps its result until
   [its time](#how-long-a-result-stays), **Undo** included, and one that stays by itself with an
@@ -384,6 +397,7 @@ Commitments and the capacity lock are not withdrawn.
   until it is dismissed ([Long questions and reviews](#long-questions-and-reviews)).
 - **Delivery** is at **normal** priority. A send that fails is tried at the next look. The phone
   ignores a notification sent before the last withdrawal it saw, since FCM does not promise order.
+- **A withdrawal older than what is showing** (a review reopened, a lock set again) is ignored.
 - **Never told, never withdrawn.** Only a fact this device has a record of is withdrawn. A record
   can be of something it was never shown (the user's own change, or what was already true when it
   registered); that withdrawal finds nothing and shows nothing.
@@ -691,11 +705,16 @@ notification is closed, silently, including one that has moved into the service'
 showing what a press on it came to stays its own time. An open [reply window](#the-reply-window)
 says so and keeps what was typed. A review reopened, or a new one, notifies as before.
 
+The same goes for a Commitment's question (the phone's [rule](#withdrawal), the count of missed
+Commitments going once none it counted still waits) and for the capacity lock's, which the news
+that it cleared replaces, and which is closed when that news is not shown: the user's own unlock,
+or *Capacity lock cleared* switched off.
+
 The same goes for a Task's *Overdue* and *new* notifications (the user's ruling, 2026-12-31) once
 the Task is set **In Progress** (an agentic one **Doing**) or **Done** anywhere but in that
 notification, or is skipped, archived or deleted. Started, On Agent and Review leave it, and so does a Task that reads In Progress only from its sub-items. It is not
 told again for the same reason: a Task In Progress may still be Overdue, and pausing it, or undoing
-the change, announces nothing. Commitments and the capacity lock are left as they are.
+the change, announces nothing.
 
 Linux only: elsewhere the app cannot take a notification down.
 

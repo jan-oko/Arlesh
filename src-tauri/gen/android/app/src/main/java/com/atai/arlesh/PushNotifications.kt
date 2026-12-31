@@ -157,6 +157,15 @@ object PushNotifications {
     if (PushLook.isProgress(tag)) group(context, posted = null, left = tag)
   }
 
+  /**
+   * A notification of `tag` sent at `sentAt` is up: a withdrawal sent before it is late, since FCM
+   * does not promise order, and is not for this one.
+   */
+  fun arrived(context: Context, tag: String, sentAt: Long) {
+    val newest = maxOf(sentAt, withdrawals(context).getLong(RESTORED + tag, 0))
+    withdrawals(context).edit().putLong(RESTORED + tag, newest).apply()
+  }
+
   /** Whether a message of `tag` sent at `sentAt` was overtaken by its withdrawal. */
   fun outdated(context: Context, tag: String, sentAt: Long): Boolean =
     PushLook.outdated(sentAt, withdrawals(context).getLong(tag, 0))

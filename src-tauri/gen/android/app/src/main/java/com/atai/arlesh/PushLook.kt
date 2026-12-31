@@ -252,6 +252,9 @@ object PushLook {
   /** Whether `tag` is a Task in progress's: the news of a Task has a tag of its own. */
   fun isProgress(tag: String): Boolean = tag.startsWith(PROGRESS_TAG)
 
+  /** Whether news on `channel` ends what its tag showed: the lock cleared, after the lock set. */
+  fun supersedes(channel: String): Boolean = channel == "capacity_cleared"
+
   /** What a withdrawal does, from how the notification showing was drawn. */
   fun onWithdrawal(passing: Boolean, result: Boolean, unsentText: Boolean): Withdrawn = when {
     passing -> Withdrawn.KEEP

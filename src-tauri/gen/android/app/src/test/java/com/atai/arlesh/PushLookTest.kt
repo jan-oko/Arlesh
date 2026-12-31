@@ -501,4 +501,11 @@ class PushLookTest {
     assertNull(look.goesAfterMillis)
     assertEquals(true, look.silent)
   }
+
+  @Test
+  fun onlyTheLockClearingEndsWhatItsTagShowed() {
+    assertTrue(PushLook.supersedes("capacity_cleared"))
+    assertEquals(false, PushLook.supersedes("capacity_locked"))
+    assertEquals(false, PushLook.supersedes("agent_question"))
+  }
 }
