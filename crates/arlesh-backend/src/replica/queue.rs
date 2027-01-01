@@ -153,7 +153,7 @@ pub enum DropReason {
 }
 
 /// Writes that were not made, said once per settle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dropped {
     /// How many writes were taken back and not made.
     pub count: usize,
@@ -162,6 +162,8 @@ pub struct Dropped {
     pub maybe_saved: usize,
     /// Why.
     pub reason: DropReason,
+    /// The nodes of the writes that were not made, or may not have been.
+    pub nodes: BTreeSet<String>,
 }
 
 /// Told when writes were dropped: the shell turns it into one toast.
@@ -217,6 +219,8 @@ pub struct Queue {
     differed: usize,
     /// Undos cancelled locally, whose Redo the server cannot know of.
     cancelled: usize,
+    /// The nodes of the write being made on the Replica, when they were shown before it.
+    running: BTreeSet<String>,
 }
 
 impl Queue {
@@ -257,12 +261,14 @@ fn cancelled_summary() -> GestureSummary {
 }
 
 /// How many writes were taken back when the Replica gave up on them.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone)]
 pub struct Abandoned {
     /// Writes never sent.
     pub not_sent: usize,
     /// Writes that were on their way when the connection went: the server may have saved them.
     pub in_flight: usize,
+    /// The nodes of both.
+    pub nodes: BTreeSet<String>,
 }
 
 impl Abandoned {
@@ -360,6 +366,7 @@ impl Syncer {
             .pending
             .iter()
             .flat_map(|item| item.subjects.iter().cloned())
+            .chain(self.queue.running.iter().cloned())
             .chain(parked)
             .collect();
         let publisher = local.publisher();
@@ -403,6 +410,7 @@ impl Syncer {
                             count: count.not_sent,
                             maybe_saved: count.in_flight,
                             reason: DropReason::Suspended,
+                            nodes: count.nodes,
                         });
                     }
                 }
@@ -532,10 +540,13 @@ impl Syncer {
             self.queue.buffer = self.fresh_buffer();
         }
         let queue_wait = op.submitted.elapsed();
+        let ahead = self.show_ahead(&backend, &op);
+        let shown_after = ahead.as_ref().map(|_| op.submitted.elapsed());
         let written = std::time::Instant::now();
         let seed = arlesh_core::nodes::new_id::new_row_id();
         let outcome = super::seeded(seed, local(Arc::clone(&backend) as Arc<dyn Backend>)).await;
         let write = written.elapsed();
+        self.queue.running.clear();
         let Ok(through) = replica::journal_mark(&self.factory).await else {
             return;
         };
@@ -547,6 +558,10 @@ impl Syncer {
                 // whatever it half-wrote is taken back.
                 if let Some(range) = range {
                     let _ = replica::cancel(&self.factory, range).await;
+                }
+                if let Some(mut shown) = ahead {
+                    shown.withdrawn = true;
+                    (self.on_item)(&shown);
                 }
                 if !self.queue.holding() {
                     self.apply_held().await;
@@ -565,7 +580,7 @@ impl Syncer {
             Some(range) => self.paint(&backend, range, &op.args, &ran.answer).await,
             None => false,
         };
-        let asked = item.then(|| op.submitted.elapsed());
+        let asked = shown_after.or_else(|| item.then(|| op.submitted.elapsed()));
         super::press::announce(&self.shared, &backend, queue_wait, write, asked);
         // Answered once the window has the item and the write is counted, so a caller that asks for
         // the fence next is told this write's.
@@ -602,8 +617,33 @@ impl Syncer {
             // The revision the write is about to be counted at.
             revision: fence.revision + 1,
             items,
+            withdrawn: false,
         });
         true
+    }
+
+    /// Shows what can be told of `op` before it is written ([`super::paint::moved`]), its nodes
+    /// marked unfinished, and answers what was shown.
+    fn show_ahead(&mut self, backend: &SqliteBackend, op: &Op) -> Option<super::paint::ItemPaint> {
+        if op.name != "run_gesture" {
+            return None;
+        }
+        let items = super::paint::moved(&op.args);
+        if items.is_empty() {
+            return None;
+        }
+        let fence = backend.publisher().fence();
+        let shown = super::paint::ItemPaint {
+            epoch: fence.epoch.to_string(),
+            // The revision the write will be counted at.
+            revision: fence.revision + 1,
+            items,
+            withdrawn: false,
+        };
+        self.queue.running = super::subjects::subjects(op.name, &op.args, &Value::Null);
+        (self.on_item)(&shown);
+        self.publish_pending();
+        Some(shown)
     }
 
     /// What the board will serve as the status of each Task `named` names in `answer`, for those
@@ -860,6 +900,7 @@ impl Syncer {
         self.queue.waiting_since = None;
         let items: Vec<Pending> = self.queue.pending.drain(..).collect();
         let mut refused = 0usize;
+        let mut lost = BTreeSet::new();
         let mut queued = Vec::new();
         for mut item in items {
             match item.state {
@@ -870,6 +911,7 @@ impl Syncer {
                 }
                 State::Refused => {
                     refused += 1;
+                    lost.extend(item.subjects.iter().cloned());
                     if let (Some(fail), Some(error)) = (item.op.fail.take(), item.refusal.take()) {
                         fail(error);
                     }
@@ -882,8 +924,10 @@ impl Syncer {
         let mut dropped = refused;
         let replayed = !queued.is_empty();
         for item in queued {
+            let subjects = item.subjects.clone();
             if !self.replay(item).await {
                 dropped += 1;
+                lost.extend(subjects);
             }
         }
         // Rows that are as the prediction left them are a board already derived, or about to be.
@@ -896,6 +940,7 @@ impl Syncer {
                 count: dropped,
                 maybe_saved: 0,
                 reason: DropReason::Refused,
+                nodes: lost,
             });
         }
         let differed = std::mem::take(&mut self.queue.differed);
@@ -904,6 +949,7 @@ impl Syncer {
                 count: differed,
                 maybe_saved: 0,
                 reason: DropReason::Differed,
+                nodes: BTreeSet::new(),
             });
         }
         self.send_next();
@@ -1001,6 +1047,7 @@ impl Syncer {
                 count: count.not_sent,
                 maybe_saved: count.in_flight,
                 reason: DropReason::Unreachable,
+                nodes: count.nodes,
             });
         }
         self.publish_pending();
@@ -1036,6 +1083,9 @@ impl Syncer {
                 State::Queued => count.not_sent += 1,
                 State::InFlight => count.in_flight += 1,
                 State::Answered | State::Refused => {}
+            }
+            if matches!(item.state, State::Queued | State::InFlight) {
+                count.nodes.extend(item.subjects.iter().cloned());
             }
             if let Some(fail) = item.op.fail.take() {
                 fail(error.clone());

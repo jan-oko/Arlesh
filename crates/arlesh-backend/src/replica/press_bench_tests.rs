@@ -8,7 +8,11 @@ use std::time::{Duration, Instant};
 
 use arlesh_core::{
     database::open::{open, OpenMode},
-    nodes::id::NodeId,
+    error::WireError,
+    nodes::{
+        gestures::GestureName,
+        id::{NodeId, RowId},
+    },
     tasks::rules::{gestures::StatusStep, leaf::reads_as_stored},
 };
 
@@ -17,7 +21,7 @@ use super::{
     sync::Timings,
     tests::{fast, Rig},
 };
-use crate::gestures::GesturesPort;
+use crate::{gestures::GesturesPort, node_gestures::NodeGesturesPort};
 
 async fn quiet(rig: &Rig) {
     let mut seen = rig.published.lock().expect("lock").len();
@@ -269,4 +273,144 @@ async fn busy_press_bench() {
             .filter(|took| **took > Duration::from_millis(100))
             .count()
     );
+}
+
+/// How long a cut-paste takes to show and to land, one subtree and then twenty leaves.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs ARLESH_BENCH_DB, a copy of a database"]
+async fn paste_bench() {
+    let path = std::env::var("ARLESH_BENCH_DB").expect("ARLESH_BENCH_DB names a copy");
+    let factory = open(
+        std::path::Path::new(&path),
+        OpenMode::Write {
+            client: "press-bench".parse().expect("a client name"),
+            force: false,
+        },
+    )
+    .await
+    .expect("the copy opens");
+    let timings = Timings {
+        settle_wait: Duration::from_secs(120),
+        ahead_limit: Duration::from_secs(120),
+        ..fast()
+    };
+    let server = ServerRig::over(factory).await;
+    let rig = Rig::over(server, |_| Vec::new(), None, false, timings).await;
+    rig.local().await;
+    quiet(&rig).await;
+    let load = rig
+        .local()
+        .await
+        .publisher()
+        .latest()
+        .expect("a board")
+        .load
+        .clone();
+    println!(
+        "{} tasks, {} goals on the board",
+        load.tasks.len(),
+        load.goals.len()
+    );
+    let beneath = |id: &NodeId| {
+        let mut found = vec![id.clone()];
+        let mut next = 0;
+        while next < found.len() {
+            let parent = found[next].clone();
+            found.extend(
+                load.tasks
+                    .iter()
+                    .filter(|task| task.parent_id == parent)
+                    .map(|task| task.id.clone()),
+            );
+            next += 1;
+        }
+        found.len()
+    };
+    let mut stored: Vec<_> = load
+        .tasks
+        .iter()
+        .filter(|task| task.id.stored().is_some())
+        .collect();
+    stored.sort_by_key(|task| std::cmp::Reverse(beneath(&task.id)));
+    let targets: Vec<_> = load
+        .domains
+        .iter()
+        .filter(|domain| domain.subtype == "project")
+        .map(|domain| domain.id)
+        .collect();
+    let leaves: Vec<_> = stored
+        .iter()
+        .rev()
+        .filter(|task| beneath(&task.id) == 1)
+        .map(|task| task.id.clone())
+        .collect();
+    let subtrees: Vec<_> = stored.iter().take(6).map(|task| task.id.clone()).collect();
+    for (label, nodes, wanted) in [("one subtree", subtrees, 1), ("leaves", leaves, 20)] {
+        let mut chosen: Vec<NodeId> = Vec::new();
+        'nodes: for node in nodes {
+            if chosen.len() == wanted {
+                break;
+            }
+            // Only a node that may go there: tried alone and taken back.
+            for target in &targets {
+                if paste(&rig, std::slice::from_ref(&node), *target)
+                    .await
+                    .is_ok()
+                {
+                    chosen.push(node);
+                    quiet(&rig).await;
+                    continue 'nodes;
+                }
+            }
+        }
+        for target in targets.iter().skip(1) {
+            let items = rig.items.lock().expect("lock").len();
+            let published = rig.published.lock().expect("lock").len();
+            let started = Instant::now();
+            let pasting = paste(&rig, &chosen, *target);
+            let item = async {
+                while rig.items.lock().expect("lock").len() == items {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                started.elapsed()
+            };
+            let (answered, item) =
+                tokio::join!(async { (pasting.await, started.elapsed()) }, async {
+                    tokio::time::timeout(Duration::from_secs(30), item).await
+                });
+            if answered.0.is_err() {
+                continue;
+            }
+            while rig.published.lock().expect("lock").len() == published {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            println!(
+                "{label}: {} node(s), subtree {}: item {item:?} answered {:?} board {:?}",
+                chosen.len(),
+                chosen.first().map(&beneath).unwrap_or_default(),
+                answered.1,
+                started.elapsed()
+            );
+            quiet(&rig).await;
+            break;
+        }
+    }
+}
+
+async fn paste(rig: &Rig, nodes: &[NodeId], target: RowId) -> Result<(), WireError> {
+    let steps = nodes
+        .iter()
+        .enumerate()
+        .map(|(position, id)| {
+            serde_json::from_value(serde_json::json!({
+                "op": "move", "kind": "task", "id": id,
+                "parent_kind": "project", "parent": target, "position": position,
+            }))
+            .expect("a step")
+        })
+        .collect();
+    rig.replica
+        .run_gesture(GestureName::Paste, steps)
+        .await
+        .map(|_| ())
 }

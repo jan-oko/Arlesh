@@ -648,7 +648,7 @@ fn wire<T: Serialize, E: Into<crate::error::AppError>>(
 /// writes it: a Task-like node names a Goal, Task or Commitment by its kind and any domains-table
 /// row as `project`; an Info names any board node; a Flow hangs from an Aspect, Domain, Project
 /// or Goal; a Flow item from its Flow or another item.
-fn parent_type(kind: &str, parent_kind: &str) -> Result<String, WireError> {
+pub fn parent_type(kind: &str, parent_kind: &str) -> Result<String, WireError> {
     let refused =
         || WireError::invalid_request(format!("a {kind} cannot hang from a {parent_kind}"));
     match kind {
