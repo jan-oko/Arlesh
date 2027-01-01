@@ -305,7 +305,7 @@ impl<'session> CommitmentOperator<'session> {
         parent_type: &str,
         parent_id: RowId,
     ) -> Result<RowId, TaskError> {
-        let copy_id = crate::nodes::new_id::new_row_id();
+        let copy_id = crate::nodes::new_id::copy_id(id.0);
         let copy = sqlx::query(
             "INSERT INTO commitments
                 (id, title, parent_type, parent_id, verdict, time_scope_start_id, time_scope_end_id,

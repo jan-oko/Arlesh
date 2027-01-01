@@ -49,6 +49,7 @@
 //! It also makes the paste, Flows included, a single undo step: one command, one Gesture.
 
 use crate::nodes::id::RowId;
+use crate::nodes::new_id::copy_id;
 use std::collections::{HashSet, VecDeque};
 
 use serde::Serialize;
@@ -476,7 +477,7 @@ async fn clone_domain(
     let created = db
         .domains()
         .create(CreateDomainRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             title: original.title.clone(),
             description: original.description.clone(),
             subtype,
@@ -510,7 +511,7 @@ async fn clone_goal(
     let created = crate::tasks::create_goal(
         db,
         CreateGoalRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             title: original.title.clone(),
             parent_type: stored_reference(&item.new_parent_kind).to_string(),
             parent_id: item.new_parent_id.into(),
@@ -550,7 +551,7 @@ async fn clone_task(
     let created = crate::tasks::create_task(
         db,
         CreateTaskRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             title: original.title.clone(),
             parent_type: stored_reference(&item.new_parent_kind).to_string(),
             parent_id: item.new_parent_id.into(),
@@ -658,7 +659,7 @@ async fn clone_info(
     let created = db
         .infos()
         .create(CreateInfoRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             body: original.body.clone(),
             details: original.details.clone(),
             parent_type: stored_reference(&item.new_parent_kind).to_string(),

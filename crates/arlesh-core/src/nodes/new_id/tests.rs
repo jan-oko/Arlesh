@@ -109,3 +109,36 @@ fn an_unseeded_write_is_stamped_with_the_readers_own_clock() {
 fn now_milliseconds() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
+
+#[tokio::test]
+async fn a_copys_id_is_told_from_the_seed_and_the_original_alone() {
+    let seed = Uuid::now_v7().hyphenated();
+    let original = Uuid::now_v7().hyphenated();
+
+    let minted = with_seed(seed, async {
+        new_row_id();
+        copy_id(original)
+    })
+    .await;
+
+    assert_eq!(minted, copy_id_under(seed, original));
+}
+
+#[tokio::test]
+async fn copies_differ_by_seed_by_original_and_when_one_original_is_copied_again() {
+    let (seed, other) = (Uuid::now_v7().hyphenated(), Uuid::now_v7().hyphenated());
+    let (a, b) = (Uuid::now_v7().hyphenated(), Uuid::now_v7().hyphenated());
+
+    let (first, second) = with_seed(seed, async { (copy_id(a), copy_id(a)) }).await;
+
+    assert_ne!(first, second);
+    assert_ne!(first, copy_id_under(seed, b));
+    assert_ne!(first, copy_id_under(other, a));
+}
+
+#[tokio::test]
+async fn without_a_seed_a_copys_id_is_random() {
+    let original = Uuid::now_v7().hyphenated();
+
+    assert_ne!(copy_id(original), copy_id(original));
+}

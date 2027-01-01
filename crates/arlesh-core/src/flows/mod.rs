@@ -1989,7 +1989,7 @@ impl<'session> FlowOperator<'session> {
                  verdict_window_n, verdict_window_kind, position)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
-        .bind(crate::nodes::new_id::new_row_id())
+        .bind(crate::nodes::new_id::copy_id(flow_id.0))
         .bind(&flow.title)
         .bind(&flow.instance_type)
         .bind(stored_reference(&parent_type))
@@ -2308,7 +2308,7 @@ impl<'session> FlowOperator<'session> {
                     CASE WHEN ? THEN is_private ELSE 0 END{own}
              FROM {table} WHERE id = ? RETURNING id"
         ))
-        .bind(crate::nodes::new_id::new_row_id())
+        .bind(crate::nodes::new_id::copy_id(item_id))
         .bind(landing.flow_id)
         .bind(landing.parent.0)
         .bind(landing.parent.1)
