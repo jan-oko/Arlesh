@@ -19,6 +19,7 @@
   "habitLoadFailedBanner": "Habit iterations could not be loaded for:",
   "commitmentHabitHoldsGoalsBanner": "These Habits repeat a Commitment, but their templates hold Goals, which a Commitment cannot. No repetitions are shown for:",
   "cutFoldRefused": "Folded Habit history can't be cut.",
+  "copyFoldRefused": "Folded Habit history can't be copied.",
   "createFailed": "Couldn't create it: {{message}}",
   "typedChildRefused": "{{child}} can't sit under {{parent}} — only under {{parents}}.",
   "goalItemInCommitmentFlowRefused": "A Commitment Flow holds no Goal items — a Commitment can't hold a Goal.",

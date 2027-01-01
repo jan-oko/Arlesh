@@ -1,4 +1,5 @@
 import { useDrawnNode } from "@/hooks/use-drawn-node";
+import type { ClipboardOperation } from "@/stores/use-clipboard-store";
 import { useCallback, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MindmapNode as MindmapNodeData, NodeKind, Position } from "@/utils/tree-layout";
@@ -25,8 +26,8 @@ interface Props {
   isSelected: boolean;
   /** On screen only because it is focused: the filter would have dropped it, so it renders dimmed. */
   isFocusExempt: boolean;
-  /** Cut, or beneath a cut node: faded, with a dashed outline. */
-  isCut?: boolean;
+  /** Cut or copied, or beneath such a node: a dashed outline, and for a cut faded too. */
+  mark?: ClipboardOperation | null;
   isCollapsed: boolean;
   isDragTarget: boolean;
   isDragSource?: boolean;
@@ -43,7 +44,7 @@ interface Props {
   onStatusClick?: (id: string) => void;
 }
 
-export default function MindmapNode({ node: held, parentKind, position, isSelected, isFocusExempt, isCut = false, isCollapsed, isDragTarget, isDragSource, hasClipboard, isEditing, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
+export default function MindmapNode({ node: held, parentKind, position, isSelected, isFocusExempt, mark = null, isCollapsed, isDragTarget, isDragSource, hasClipboard, isEditing, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
   const node = useDrawnNode(held);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -77,10 +78,11 @@ export default function MindmapNode({ node: held, parentKind, position, isSelect
   // Held on screen by the focus exemption: dimmed like an archived node, so it reads as something the
   // filter no longer wants rather than as an ordinary match. Its status badges already say why.
   // A cut node fades to the same strength and no further: the dashes are what tells it apart.
-  const opacity = isFocusExempt || isCut ? DIMMED_OPACITY : nodeOpacity;
+  // A copied one keeps its colours, since its origin stays.
+  const opacity = isFocusExempt || mark === "cut" ? DIMMED_OPACITY : nodeOpacity;
   const isRtl = isRtlText(node.title);
   const iconCx = isRtl ? width - iconWidth / 2 : iconWidth / 2;
-  const strokeColor = nodeStrokeColor({ isSelected, isDragTarget, overdue, isCut });
+  const strokeColor = nodeStrokeColor({ isSelected, isDragTarget, overdue, isMarked: mark !== null });
   // A Commitment — stored or a Habit iteration — has no status to cycle here: its verdict is
   // recorded through the two controls in List View, never through one cycling click.
   // A wait's control releases it (a delegated Task's wait is released by the Task, and refuses out
@@ -131,7 +133,7 @@ export default function MindmapNode({ node: held, parentKind, position, isSelect
           card's hover. Answering is done from the Task's editor (double click). */}
       {openWaitsText !== "" && <title>{openWaitsText}</title>}
       {overdue && <OverdueNote id={overdueNoteId} svg />}
-      <NodeRect node={node} width={width} height={activeHeight} iconWidth={iconWidth} iconCx={iconCx} iconCy={activeHeight / 2} iconR={iconR} fillColor={fillColor} fillOpacity={fillOpacity} strokeColor={strokeColor} isSelected={isSelected} isCut={isCut} isCollapsed={isCollapsed} iconColor={iconColor} iconOpacity={iconOpacity} isBlocked={isBlocked} canClickStatus={canClickStatus} isRtl={isRtl} onStatusIconClick={handleStatusIconClick} />
+      <NodeRect node={node} width={width} height={activeHeight} iconWidth={iconWidth} iconCx={iconCx} iconCy={activeHeight / 2} iconR={iconR} fillColor={fillColor} fillOpacity={fillOpacity} strokeColor={strokeColor} isSelected={isSelected} isMarked={mark !== null} isCollapsed={isCollapsed} iconColor={iconColor} iconOpacity={iconOpacity} isBlocked={isBlocked} canClickStatus={canClickStatus} isRtl={isRtl} onStatusIconClick={handleStatusIconClick} />
       <NodeLabel node={node} isEditing={isEditing} iconWidth={iconWidth} width={width} height={activeHeight} fontSize={fontSize} lineHeight={lineHeight} displayLineCount={displayLineCount} editLineCount={editLineCount} onEditLineCountChange={setEditLineCount} label={label} textFill={textFill} isRtl={isRtl} onCommitEdit={onCommitEdit} onCancelEdit={onCancelEdit} />
       {/* On the top corner away from the status glyph. */}
       <PendingMark rowId={node.rowId} at={{ x: isRtl ? 0 : width, y: 0 }} />

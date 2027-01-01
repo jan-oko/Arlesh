@@ -61,18 +61,18 @@
   box-shadow: inset 0 0 0 1px var(--card-selection, var(--node-border-selected));
 }
 
-/* Cut, or beneath a cut node: a dashed outline, in the text colour unless the selection or Overdue
-   gives it one. The selection's inset shadow is solid and would fill the gaps, so a selected cut
+/* Cut or copied, or beneath such a node: a dashed outline, in the text colour unless the selection or Overdue
+   gives it one. The selection's inset shadow is solid and would fill the gaps, so a selected marked
    card draws its 2px as the dashed border itself. */
-.cut {
+.marked {
   border-style: dashed;
 }
 
-.cut:not(.selected, .overdue) {
+.marked:not(.selected, .overdue) {
   border-color: var(--node-text);
 }
 
-.cut.selected {
+.marked.selected {
   border-width: 2px;
   box-shadow: none;
 }

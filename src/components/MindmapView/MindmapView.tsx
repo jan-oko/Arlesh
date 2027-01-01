@@ -49,9 +49,9 @@ import { startFlow, convertToFlow } from "@/api/flows";
 import ConvertToFlowModal from "@/components/ConvertToFlowModal/ConvertToFlowModal";
 import UnfinishedChildrenModal from "@/components/UnfinishedChildrenModal/UnfinishedChildrenModal";
 import BacklogConfirmModal from "@/components/BacklogConfirmModal/BacklogConfirmModal";
-import { useCutMarks } from "@/hooks/use-cut-marks";
+import { useClipboardMarks } from "@/hooks/use-clipboard-marks";
 import { useRevealRequest } from "@/hooks/use-reveal-request";
-import { splitCuttable } from "@/utils/cuttable";
+import { splitHoldable } from "@/utils/holdable";
 import { useTaskBacklog } from "@/hooks/use-task-backlog";
 import { useHandArchive } from "@/hooks/use-hand-archive";
 import { useTouchBoardCommands } from "@/hooks/use-touch-board-commands";
@@ -275,8 +275,8 @@ export default function MindmapView() {
     displayRoot, tree, collapsedNodeIds: collapsedWithGroups, dragSourceId, dragSourceIds, dragTargetId, orientation: mindmapOrientation,
   });
 
-  const cutMarkIds = useCutMarks(tree, displayRoot);
-  // A node asked for from the cut chip: selected and brought into view.
+  const clipboardMarks = useClipboardMarks(tree, displayRoot);
+  // A node asked for from the clipboard chip: selected and brought into view.
   useRevealRequest(positions, canvasRef);
 
   // Follow the selection: when it *changes* to a node off the visible canvas (e.g. arrow navigation),
@@ -457,9 +457,16 @@ export default function MindmapView() {
     [startFlowNode, settle, selectNode],
   );
 
+  /** Copies `ids`; a fold of Habit history among them is left out, and said. */
+  const copyNodes = useCallback((ids: string[]) => {
+    const { holdable, folded } = splitHoldable(ids);
+    if (folded[0] !== undefined) showToast({ nodeId: folded[0], message: t("warnings:copyFoldRefused") });
+    if (holdable.length > 0) setClipboard({ operation: CLIPBOARD_OP.COPY, nodeIds: holdable });
+  }, [setClipboard, showToast, t]);
+
   const { onContextAction } = useContextAction({
     findNodeById, enterSubtree, setEditingNodeId,
-    setClipboard, clipboard, onPaste, toggleCollapsed: toggleCollapsedOrGroup, onDelete, onNewFlow, onConvertToFlow, onStartFlow,
+    setClipboard, clipboard, onCopy: copyNodes, onPaste, toggleCollapsed: toggleCollapsedOrGroup, onDelete, onNewFlow, onConvertToFlow, onStartFlow,
     onToggleArchive: toggleArchive,
     // Selects the node, then runs the editor binding on it, as the action bar's Edit does.
     onEdit: (id) => { selectNode(id); runAfterSelect(OPEN_EDITOR_IDS); },
@@ -509,11 +516,11 @@ export default function MindmapView() {
     onDeselect: () => { selectNode(null); },
     onCut: (ids) => {
       // A fold of Habit history is a drawing, with nothing to move: left out, and said.
-      const { cuttable, folded } = splitCuttable(ids);
+      const { holdable, folded } = splitHoldable(ids);
       if (folded[0] !== undefined) showToast({ nodeId: folded[0], message: t("warnings:cutFoldRefused") });
-      if (cuttable.length > 0) setClipboard({ operation: CLIPBOARD_OP.CUT, nodeIds: cuttable });
+      if (holdable.length > 0) setClipboard({ operation: CLIPBOARD_OP.CUT, nodeIds: holdable });
     },
-    onCopy: (ids) => setClipboard({ operation: CLIPBOARD_OP.COPY, nodeIds: ids }),
+    onCopy: copyNodes,
     onPaste,
     onEnterSubtree: enterSubtree,
     onZoomIn: () => canvasRef.current?.zoomIn(),
@@ -610,7 +617,7 @@ export default function MindmapView() {
         collapsedNodeIds={effectiveCollapsedIds}
         selectedNodeIds={selectedNodeIds}
         focusExemptIds={focusExemptIds}
-        cutIds={cutMarkIds}
+        marks={clipboardMarks}
         editingNodeId={editingNodeId}
         dragTargetId={dragTargetId}
         dragSourceIds={dragSourceIds}

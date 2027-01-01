@@ -59,7 +59,7 @@
   display: none;
 }
 
-/* A narrow desktop window: the scissors and the count only. */
+/* A narrow desktop window: the glyph and the count only. */
 @media (max-width: 999.98px) {
   .wide {
     display: none;
