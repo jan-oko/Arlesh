@@ -21,7 +21,7 @@ function renderTreeIn(orientation: Orientation, focusExemptIds: ReadonlySet<stri
         focusExemptIds={focusExemptIds}
         editingNodeId={null}
         dragTargetId={null}
-        dragSourceId={null}
+        dragSourceIds={new Set()}
         hasClipboard={false}
         onSelect={vi.fn()}
         onDoubleClick={vi.fn()}
@@ -93,7 +93,7 @@ describe("a folded run of Habit iterations", () => {
           focusExemptIds={new Set()}
           editingNodeId={null}
           dragTargetId={null}
-          dragSourceId={null}
+          dragSourceIds={new Set()}
           hasClipboard={false}
           onSelect={vi.fn()}
           onDoubleClick={vi.fn()}

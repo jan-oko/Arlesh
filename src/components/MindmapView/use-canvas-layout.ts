@@ -40,7 +40,10 @@ interface Options {
   displayRoot: MindmapNode;
   tree: MindmapNode;
   collapsedNodeIds: ReadonlySet<string>;
+  /** The dragged node the placeholder previews. */
   dragSourceId: string | null;
+  /** Every node the drag carries. */
+  dragSourceIds: ReadonlySet<string>;
   dragTargetId: string | null;
   orientation: Orientation;
 }
@@ -52,15 +55,13 @@ interface Result {
   placeholderPos: Position | null;
 }
 
-export function useCanvasLayout({ displayRoot, tree, collapsedNodeIds, dragSourceId, dragTargetId, orientation }: Options): Result {
+export function useCanvasLayout({ displayRoot, tree, collapsedNodeIds, dragSourceId, dragSourceIds, dragTargetId, orientation }: Options): Result {
   const axes = useMemo(() => axesFor(orientation), [orientation]);
 
   const effectiveCollapsedIds = useMemo<ReadonlySet<string>>(() => {
-    if (dragSourceId === null) return collapsedNodeIds;
-    const s = new Set(collapsedNodeIds);
-    s.add(dragSourceId);
-    return s;
-  }, [collapsedNodeIds, dragSourceId]);
+    if (dragSourceIds.size === 0) return collapsedNodeIds;
+    return new Set([...collapsedNodeIds, ...dragSourceIds]);
+  }, [collapsedNodeIds, dragSourceIds]);
 
   const positions = useMemo(
     () => computeLayout(displayRoot, effectiveCollapsedIds, orientation, measureMindmapNode),
@@ -90,7 +91,7 @@ export function useCanvasLayout({ displayRoot, tree, collapsedNodeIds, dragSourc
     const targetNode = findNode(tree, dragTargetId);
     if (targetNode === undefined) return alignedWithTarget;
     const visibleChildren = targetNode.children.filter(
-      (c) => !collapsedNodeIds.has(c.id) && c.id !== dragSourceId,
+      (c) => !collapsedNodeIds.has(c.id) && !dragSourceIds.has(c.id),
     );
     if (visibleChildren.length === 0) return alignedWithTarget;
 
@@ -110,7 +111,7 @@ export function useCanvasLayout({ displayRoot, tree, collapsedNodeIds, dragSourc
       }
     }
     return axes.positionAt(childBranch, lastChildCross + axes.crossGap + backSpread, childDepth);
-  }, [dragTargetId, dragSourceId, positions, collapsedNodeIds, subtreeLayout, tree, axes]);
+  }, [dragTargetId, dragSourceId, dragSourceIds, positions, collapsedNodeIds, subtreeLayout, tree, axes]);
 
   return { effectiveCollapsedIds, positions, subtreeLayout, placeholderPos };
 }

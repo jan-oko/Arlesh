@@ -17,6 +17,7 @@ function baseOptions(overrides: Partial<Parameters<typeof useCanvasLayout>[0]> =
     tree: TREE,
     collapsedNodeIds: new Set<string>(),
     dragSourceId: null,
+    dragSourceIds: new Set<string>(),
     dragTargetId: null,
     orientation: "horizontal" as const,
     ...overrides,
@@ -33,9 +34,16 @@ describe("useCanvasLayout", () => {
   it("effectiveCollapsedIds includes dragSourceId when dragging", () => {
     const { result } = renderHook(() => useCanvasLayout(baseOptions({
       collapsedNodeIds: new Set<string>(),
-      dragSourceId: "aspect",
+      dragSourceId: "aspect", dragSourceIds: new Set(["aspect"]),
     })));
     expect(result.current.effectiveCollapsedIds.has("aspect")).toBe(true);
+  });
+
+  it("effectiveCollapsedIds includes every node the drag carries", () => {
+    const { result } = renderHook(() => useCanvasLayout(baseOptions({
+      dragSourceId: "leaf", dragSourceIds: new Set(["leaf", "aspect"]),
+    })));
+    expect([...result.current.effectiveCollapsedIds]).toEqual(["leaf", "aspect"]);
   });
 
   it("positions map contains the display root", () => {
@@ -61,7 +69,7 @@ describe("useCanvasLayout", () => {
   it("placeholderPos has positive x when target is on the right side of root", () => {
     // When both source and target are set, placeholderPos should be non-null.
     const { result } = renderHook(() => useCanvasLayout(baseOptions({
-      dragSourceId: "leaf",
+      dragSourceId: "leaf", dragSourceIds: new Set(["leaf"]),
       dragTargetId: "aspect",
     })));
     expect(result.current.placeholderPos).not.toBeNull();
@@ -82,7 +90,7 @@ describe("useCanvasLayout — vertical orientation", () => {
 
   it("places the drop placeholder below a target below the root", () => {
     const { result } = renderHook(() => useCanvasLayout(verticalOptions({
-      dragSourceId: "leaf",
+      dragSourceId: "leaf", dragSourceIds: new Set(["leaf"]),
       dragTargetId: "aspect",
     })));
     const placeholder = result.current.placeholderPos;
@@ -92,7 +100,7 @@ describe("useCanvasLayout — vertical orientation", () => {
 
   it("gives the placeholder the depth of a child of the target", () => {
     const { result } = renderHook(() => useCanvasLayout(verticalOptions({
-      dragSourceId: "leaf",
+      dragSourceId: "leaf", dragSourceIds: new Set(["leaf"]),
       dragTargetId: "aspect",
     })));
     expect(result.current.placeholderPos!.depth).toBe(result.current.positions.get("aspect")!.depth + 1);

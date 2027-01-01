@@ -61,6 +61,7 @@
   "insertParentAspectRefused": "An Aspect is the top of the board — nothing can be inserted above it.",
   "pasteOntoRepetitionRefused": "Nothing can be pasted onto a folded Habit history — it stands for many repetitions at once.",
   "pasteCopyOntoOccurrenceRefused": "A copy can't be pasted onto a Habit repetition — cut and paste to move something there, or create what it needs there.",
+  "moveFailed": "Couldn't move it: {{message}}",
   "pasteFailed": "Couldn't paste it: {{message}}",
   "saveFailed": "Couldn't save it: {{message}}",
   "renameFailed": "Couldn't rename it: {{message}}",

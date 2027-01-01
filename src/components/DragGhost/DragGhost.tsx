@@ -8,11 +8,13 @@ import NodeIcon from "@/components/NodeIcon/NodeIcon";
 interface Props {
   node: MindmapNode;
   depth: number;
+  /** How many nodes the drag carries; shown from two up. */
+  count: number;
   x: number;
   y: number;
 }
 
-export default function DragGhost({ node, depth, x, y }: Props) {
+export default function DragGhost({ node, depth, count, x, y }: Props) {
   const { width, height, fontSize, iconWidth } = computeNodeDimensions(depth, node.title);
   const { isBlocked, iconColor, iconOpacity, fillColor, fillOpacity, textFill } = computeNodeAppearance(node, depth);
   const isRtl = isRtlText(node.title);
@@ -33,6 +35,12 @@ export default function DragGhost({ node, depth, x, y }: Props) {
           {node.title}
         </div>
       </foreignObject>
+      {count > 1 && (
+        <g data-testid="drag-count" transform={`translate(${width}, 0)`}>
+          <circle r={10} fill="var(--accent)" />
+          <text fill="var(--surface)" fontSize={12} fontWeight={700} fontFamily="var(--font-sans)" textAnchor="middle" dominantBaseline="central">{count}</text>
+        </g>
+      )}
     </svg>,
     document.body,
   );
