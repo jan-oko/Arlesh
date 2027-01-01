@@ -90,7 +90,8 @@ a second click on the chip closes the popover, and leaves the cut alone.
 into view; one the filter, a collapsed branch or the entered subtree keeps off the canvas is
 **entered**, as `Ctrl+O` does. In every other view it is entered, as `Ctrl+O` does there.
 
-**How it ends.** Pasting, copying something else, the ×, or `Escape`. A cut node deleted meanwhile
+**How it ends.** Pasting (as the paste is asked for, not when it is saved; a refused paste leaves
+the cut as it was), copying something else, the ×, or `Escape`. A cut node deleted meanwhile
 leaves the cut, and a cut left with none ends.
 
 **Escape order**, in every view: an open modal, popover, menu or rename first, then the cut, then the

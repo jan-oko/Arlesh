@@ -549,6 +549,14 @@ of one connection that never closes), and every command is served from it. The s
   changes**: what a view draws comes off the board it holds (the List, Plan and Zen Views take the
   dependency edges from it). A read a gesture asks for (the dependency picker's) can still make a
   press wait.
+- **The paste of a cut is shown before it is written.** Its write is long enough to be seen, and
+  where the nodes go is said by the gesture's own arguments: the shell emits `board-item` with each
+  moved node's new `parent_id`, `parent_type` and `position`, marked unfinished, and only then runs
+  the write. A write the Replica then refuses is followed by the same item with `withdrawn: true`,
+  and the window takes that paint off. The window ends the cut as it asks for the paste, and brings
+  it back if the paste is refused, by the gesture or later by the server (`replica-dropped` names
+  the nodes of the writes that were lost), unless something else was cut or copied meanwhile. A
+  copy's paste and a drag are shown once written, as other presses are.
 - **The pressed node is drawn before the views are rebuilt.** Rebuilding a view's tree takes long
   enough to be felt, so whatever draws one node (a Mindmap node, a row, a card, its toast) takes
   that node's row from the window's board at once, over the tree it has (a glyph it is given to
