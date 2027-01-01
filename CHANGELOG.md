@@ -10,11 +10,20 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ## [Unreleased]
 
 ### Changed
+- **Dragging a selected node moves the whole selection.** On the Mindmap, drag any selected node and
+  all of them move to the new parent, as one step to undo, with a count on the drag showing how many.
+  Whatever can't go there is left behind and named. Dragging a node that isn't selected still moves
+  only that node. After a drop the view centres on the new parent.
+
 - **An Overdue notification goes once the task is no longer Overdue.** Moving its due or Time Scope
   later, or removing it, takes the notification down on the phone and the desktop. If the task falls
   Overdue again you are told again. Changing only its Plan leaves it.
 
 ### Fixed
+- **Dragging a node no longer sticks to the pointer or drags the canvas with it.** On the desktop a
+  drag could select text across the board, freeze, and then leave the node following the mouse.
+  Escape now gives a drag up.
+
 - **One notification for a task that is new and already Overdue.** A Habit occurrence that appears
   already Overdue, carrying a missed one, sends only the Overdue notification, on the phone and the
   desktop, and no "New task" follows. With Overdue notifications switched off you are told of it as
