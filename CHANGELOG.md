@@ -9,6 +9,12 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Added
+- **You can see what is cut.** Cut nodes, and everything beneath them, are faded with a dashed
+  outline in the Mindmap and the Steps View. While something is cut, a chip in the top bar of every
+  view shows how many, with an × to cancel. Click it for their names, and click a name to go there.
+  Escape now cancels a pending cut first, and deselects on the next press.
+
 ### Changed
 - **Dragging a selected node moves the whole selection.** On the Mindmap, drag any selected node and
   all of them move to the new parent, as one step to undo, with a count on the drag showing how many.
@@ -20,6 +26,10 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Overdue again you are told again. Changing only its Plan leaves it.
 
 ### Fixed
+- **Pasting a cut no longer takes seconds.** The Plan rules are now checked once for the whole
+  paste or drag, not once for each node in it. With a server, pasted nodes also move as you paste,
+  with the loading ring on them until the move is saved, and move back if it is refused.
+
 - **Dragging a node no longer sticks to the pointer or drags the canvas with it.** On the desktop a
   drag could select text across the board, freeze, and then leave the node following the mouse.
   Escape now gives a drag up.
