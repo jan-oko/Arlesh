@@ -180,6 +180,8 @@ enum class Withdrawn {
 
 object PushLook {
   const val PROGRESS_CHANNEL = "task_progress"
+  private const val OVERDUE_CHANNEL = "task_overdue"
+  private const val NEW_CHANNEL = "task_generated"
   /** How the tag of a Task in progress starts. */
   private const val PROGRESS_TAG = "progress:"
   /** The snooze time in minutes unless the device says otherwise, and what it may say. */
@@ -251,6 +253,14 @@ object PushLook {
 
   /** Whether `tag` is a Task in progress's: the news of a Task has a tag of its own. */
   fun isProgress(tag: String): Boolean = tag.startsWith(PROGRESS_TAG)
+
+  /**
+   * The channel to show a message of `channel` on. A Task born Overdue comes as one message
+   * standing for both (`alsoNew`): it is shown as a new Task when the user switched Overdue off.
+   */
+  fun channelOf(channel: String, alsoNew: Boolean, switchedOff: (String) -> Boolean): String =
+    if (alsoNew && channel == OVERDUE_CHANNEL && switchedOff(OVERDUE_CHANNEL)) NEW_CHANNEL
+    else channel
 
   /** Whether news on `channel` ends what its tag showed: the lock cleared, after the lock set. */
   fun supersedes(channel: String): Boolean = channel == "capacity_cleared"

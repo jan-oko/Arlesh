@@ -3,11 +3,13 @@ import { isOccurrence } from "@/utils/node-identity";
 import { can } from "@/utils/capabilities";
 import { useTranslation } from "react-i18next";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
-import { findNode, findParent, collectAllNodeIds } from "@/utils/mindmap-tree";
+import { findNode, findParent } from "@/utils/mindmap-tree";
 import { canAdoptChildren, canParentNewChild, isCommitmentFlow, typedChildStoredKind, validParentKinds } from "@/utils/node-meta";
 import type { LeftBehindChild } from "@/api/duplicate";
-import { pasteRefusal, countPasteRefusals, pasteRefusalKey, occurrenceChildrenLeftBehind, PASTE_REFUSAL } from "@/utils/paste-refusal";
-import type { PasteRefusal, PasteRefusalCount } from "@/utils/paste-refusal";
+import { pasteRefusal, occurrenceChildrenLeftBehind } from "@/utils/paste-refusal";
+import type { PasteRefusal } from "@/utils/paste-refusal";
+import { topLevelInBoardOrder } from "@/utils/top-level-nodes";
+import { useRefusalSentences } from "@/hooks/use-refusal-sentences";
 import type { TypedChildKind } from "@/utils/node-meta";
 import type { TaskAgentic } from "@/api/tasks";
 import { storedAgenticState } from "@/utils/agentic";
@@ -247,37 +249,7 @@ export function useNodeActions({
     [tree, onRequestDelete, showToast, t],
   );
 
-  /**
-   * One refusal line, as a sentence.
-   *
-   * A refusal about the node reads the same however it arose, so it takes the count alone. The
-   * destination refusal is the one that has to be built, because it is the only one that used to
-   * say nothing: it names the kind that was refused, what it was dropped on, and — from
-   * `validParentKinds`, which is the drop rule read the other way round — where it would have gone.
-   * The count's noun is the kind itself, whose plural comes from `nodeKinds`, which is why the
-   * frame in `warnings` needs no plural of its own.
-   */
-  const refusalSentence = useCallback(
-    (line: PasteRefusalCount, parentKind: NodeKind): string => {
-      const key = pasteRefusalKey(line);
-      // The one line that names rather than counts. The names are assembled here because the list
-      // separator and the overflow tail are words, not punctuation the util should be inventing —
-      // the same reason the destination refusal joins its parent labels here too.
-      if (line.reason === PASTE_REFUSAL.OCCURRENCE_CHILD) {
-        const names = line.named.map((title) => t("warnings:pasteSkippedName", { title }));
-        if (line.unnamed > 0) names.push(t("warnings:pasteSkippedMore", { count: line.unnamed }));
-        return t(key, { count: line.count, names: names.join(", ") });
-      }
-      if (line.reason !== PASTE_REFUSAL.HERE) return t(key, { count: line.count });
-      return t(key, {
-        count: line.count,
-        child: t(`nodeKinds:${line.child}`, { count: line.count }),
-        parent: t(`nodeKinds:${parentKind}`),
-        parents: line.validParents.map((kind) => t(`nodeKinds:${kind}`)).join(", "),
-      });
-    },
-    [t],
-  );
+  const sayRefusalList = useRefusalSentences();
 
   const onPaste = useCallback(
     (targetId: string) => {
@@ -318,34 +290,14 @@ export function useNodeActions({
       // dropped in silence — exactly what this message exists to prevent. So the skips are said
       // once the paste is over, together with the one skip only the copy itself can report: a row
       // hung on a Habit occurrence, which the copy cannot carry because the occurrence is derived.
-      const sayRefusals = (more: readonly PasteRefusal[]): string => {
-        const all = [...refusals, ...more];
-        return all.length === 0
-          ? ""
-          : countPasteRefusals(all)
-            .map((line) => refusalSentence(line, targetNode.kind))
-            .join(" ");
-      };
+      const sayRefusals = (more: readonly PasteRefusal[]): string =>
+        sayRefusalList([...refusals, ...more], targetNode.kind);
       if (nodeIds.length === 0) {
         const skipped = sayRefusals([]);
         if (skipped !== "") showToast({ nodeId: targetId, message: skipped });
         return;
       }
-      const selectedSet = new Set(nodeIds);
-
-      // Keep only top-level nodes (no ancestor in the selected set)
-      const topLevel = nodeIds.filter((id) => {
-        let parent = findParent(tree, id);
-        while (parent !== null) {
-          if (selectedSet.has(parent.id)) return false;
-          parent = findParent(tree, parent.id);
-        }
-        return true;
-      });
-
-      // Sort by tree pre-order so relative order is preserved
-      const treeOrder = collectAllNodeIds(tree);
-      topLevel.sort((a, b) => treeOrder.indexOf(a) - treeOrder.indexOf(b));
+      const topLevel = topLevelInBoardOrder(tree, nodeIds);
 
       const basePosition =
         targetNode.children.length > 0
@@ -393,7 +345,7 @@ export function useNodeActions({
         showToast({ nodeId: targetId, message: skipped === "" ? failure : `${skipped} ${failure}` });
       });
     },
-    [clipboard, tree, pasteNodes, setClipboard, showToast, refusalSentence, t],
+    [clipboard, tree, pasteNodes, setClipboard, showToast, sayRefusalList, t],
   );
 
   const onCreateSibling = useCallback(

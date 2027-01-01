@@ -20,6 +20,8 @@ export interface MindmapCanvasHandle {
   zoomOut: () => void;
   /** Current transform + viewport size, for the "is anything visible" check. */
   getViewport: () => Viewport;
+  /** How many times the user has panned or zoomed. */
+  userMoves: () => number;
 }
 
 interface Props {
@@ -32,7 +34,7 @@ interface Props {
   cutIds?: ReadonlySet<string>;
   editingNodeId: string | null;
   dragTargetId: string | null;
-  dragSourceId: string | null;
+  dragSourceIds: ReadonlySet<string>;
   canvasOverlay?: ReactNode;
   hasClipboard: boolean;
   onSelect: (id: string | null) => void;
@@ -47,10 +49,10 @@ interface Props {
   onStatusClick: (id: string) => void;
 }
 
-const MindmapCanvas = forwardRef<MindmapCanvasHandle, Props>(function MindmapCanvas({ root, orientation, collapsedNodeIds, selectedNodeIds, focusExemptIds, cutIds, editingNodeId, dragTargetId, dragSourceId, canvasOverlay, hasClipboard, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onCanvasClick, onStatusClick }: Props, ref) {
+const MindmapCanvas = forwardRef<MindmapCanvasHandle, Props>(function MindmapCanvas({ root, orientation, collapsedNodeIds, selectedNodeIds, focusExemptIds, cutIds, editingNodeId, dragTargetId, dragSourceIds, canvasOverlay, hasClipboard, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onCanvasClick, onStatusClick }: Props, ref) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const { springProps, onMouseDown, centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport } = usePanZoom(svgRef);
-  useImperativeHandle(ref, () => ({ centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport }), [centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport]);
+  const { springProps, onMouseDown, centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport, userMoves } = usePanZoom(svgRef);
+  useImperativeHandle(ref, () => ({ centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport, userMoves }), [centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport, userMoves]);
 
   const transform = to(
     [springProps.x, springProps.y, springProps.scale],
@@ -60,7 +62,7 @@ const MindmapCanvas = forwardRef<MindmapCanvasHandle, Props>(function MindmapCan
   return (
     <animated.svg ref={svgRef} className={styles.canvas} width="100%" height="100%" onMouseDown={onMouseDown} onClick={onCanvasClick}>
       <animated.g style={{ transform }}>
-        <MindmapTree root={root} orientation={orientation} collapsedNodeIds={collapsedNodeIds} selectedNodeIds={selectedNodeIds} focusExemptIds={focusExemptIds} {...(cutIds !== undefined ? { cutIds } : {})} editingNodeId={editingNodeId} dragTargetId={dragTargetId} dragSourceId={dragSourceId} hasClipboard={hasClipboard} onSelect={onSelect} {...(onCtrlClick !== undefined ? { onCtrlClick } : {})} {...(onShiftClick !== undefined ? { onShiftClick } : {})} onDoubleClick={onDoubleClick} onCommitEdit={onCommitEdit} onCancelEdit={onCancelEdit} onContextAction={onContextAction} onDragStart={onDragStart} onStatusClick={onStatusClick} />
+        <MindmapTree root={root} orientation={orientation} collapsedNodeIds={collapsedNodeIds} selectedNodeIds={selectedNodeIds} focusExemptIds={focusExemptIds} {...(cutIds !== undefined ? { cutIds } : {})} editingNodeId={editingNodeId} dragTargetId={dragTargetId} dragSourceIds={dragSourceIds} hasClipboard={hasClipboard} onSelect={onSelect} {...(onCtrlClick !== undefined ? { onCtrlClick } : {})} {...(onShiftClick !== undefined ? { onShiftClick } : {})} onDoubleClick={onDoubleClick} onCommitEdit={onCommitEdit} onCancelEdit={onCancelEdit} onContextAction={onContextAction} onDragStart={onDragStart} onStatusClick={onStatusClick} />
         {canvasOverlay}
       </animated.g>
     </animated.svg>

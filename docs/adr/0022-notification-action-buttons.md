@@ -220,6 +220,12 @@ withdrawal leaves: only it knows whether it is showing a result or holds an unse
 that closed something is therefore not told apart on the server, and gets a withdrawal it ignores.
 A new `supports` word, `closed_withdrawal`, because an app without it cancels whatever is showing.
 
+Task `6dd` adds two things. Overdue news is withdrawn whenever its fact ends, so its record no longer
+reads `lapsed` (one stored before does, and is withdrawn at the next look). And a Task new and Overdue
+in one look is sent one Overdue message marked `also_new`, gated by `new_or_overdue`: the phone, which
+alone knows its switched-off channels, shows it as "New task" when Overdue is off. The server keeps the
+"New task" record as `covered`, once FCM has taken the message.
+
 A Commitment's record says the same way how it stands (`settled`, `lapsed`, or put off until a
 time), so a verdict taken back asks nothing for the same window. The lock keeps its one record: a
 withdrawal of a lock the user cleared is marked `withdrawing` until FCM takes it, and counts as

@@ -160,3 +160,39 @@ fn ask_later_stands_until_a_verdict_and_a_moved_window_drops_it() {
         Review::Withdraw { keep: true }
     );
 }
+
+#[test]
+fn overdue_news_goes_when_its_fact_ends_and_new_task_news_stays() {
+    for value in [TOLD, BEGUN, LAPSED, LAPSED_BEGUN] {
+        for standing in [Standing::Open, Standing::Begun] {
+            assert_eq!(
+                review_task(TaskNews::Overdue, value, false, standing),
+                Review::Withdraw { keep: false }
+            );
+        }
+    }
+    assert_eq!(
+        review_task(TaskNews::Overdue, SETTLED, false, Standing::Open),
+        Review::Forget
+    );
+    assert_eq!(
+        review_task(TaskNews::Generated, TOLD, false, Standing::Open),
+        Review::Mark(LAPSED)
+    );
+}
+
+#[test]
+fn a_covered_new_task_is_never_withdrawn_or_forgotten_until_it_ends_closed() {
+    let news = TaskNews::Generated;
+    for standing in [Standing::Open, Standing::Begun, Standing::Closed] {
+        assert_eq!(review_task(news, COVERED, true, standing), Review::Keep);
+    }
+    assert_eq!(
+        review_task(news, COVERED, false, Standing::Open),
+        Review::Keep
+    );
+    assert_eq!(
+        review_task(news, COVERED, false, Standing::Closed),
+        Review::Forget
+    );
+}

@@ -17,7 +17,7 @@ interface Props {
   cutIds?: ReadonlySet<string>;
   editingNodeId: string | null;
   dragTargetId: string | null;
-  dragSourceId: string | null;
+  dragSourceIds: ReadonlySet<string>;
   hasClipboard: boolean;
   onSelect: (id: string | null) => void;
   onCtrlClick?: (id: string) => void;
@@ -30,7 +30,7 @@ interface Props {
   onStatusClick: (id: string) => void;
 }
 
-export default function MindmapTree({ root, orientation, collapsedNodeIds, selectedNodeIds, focusExemptIds, cutIds, editingNodeId, dragTargetId, dragSourceId, hasClipboard, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
+export default function MindmapTree({ root, orientation, collapsedNodeIds, selectedNodeIds, focusExemptIds, cutIds, editingNodeId, dragTargetId, dragSourceIds, hasClipboard, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
   const positions = computeLayout(root, collapsedNodeIds, orientation, measureMindmapNode);
 
   const edges: Array<{ from: Position; to: Position; fromHeight: number; toHeight: number; key: string }> = [];
@@ -82,7 +82,7 @@ export default function MindmapTree({ root, orientation, collapsedNodeIds, selec
             isCut={cutIds?.has(node.id) === true}
             isCollapsed={collapsedNodeIds.has(node.id)}
             isDragTarget={dragTargetId === node.id}
-            isDragSource={dragSourceId === node.id}
+            isDragSource={dragSourceIds.has(node.id)}
             hasClipboard={hasClipboard}
             onSelect={onSelect}
             {...(onCtrlClick !== undefined ? { onCtrlClick } : {})}

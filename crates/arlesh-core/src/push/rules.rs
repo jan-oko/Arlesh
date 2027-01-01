@@ -18,6 +18,7 @@ pub mod commitments;
 pub mod desktop;
 pub mod key;
 pub mod message;
+pub mod news;
 pub mod progress;
 pub mod settled;
 pub mod snooze;

@@ -35,6 +35,9 @@ pub const BEGUN: &str = "begun";
 pub const LAPSED: &str = "lapsed";
 /// [`LAPSED`], the Task still begun as it was when told.
 pub const LAPSED_BEGUN: &str = "lapsed_begun";
+/// The record of "New task" that was never shown, its Task told as Overdue instead. It counts as
+/// told, and is never withdrawn.
+pub const COVERED: &str = "covered";
 /// The record of a capacity lock the user cleared, whose withdrawal is still to be taken. It
 /// counts as told clear.
 pub const WITHDRAWING: &str = "withdrawing";
@@ -201,6 +204,21 @@ pub fn review(value: &str, holds: bool, standing: Standing) -> Review {
         Standing::Open if value == TOLD => Review::Keep,
         Standing::Open => Review::Mark(TOLD),
     }
+}
+
+/// [`review`] of a record of a Task's `news`. Overdue news goes once its Task is no longer
+/// Overdue, however that came about; a "New task" never shown stays told until the Task is closed.
+pub fn review_task(news: TaskNews, value: &str, holds: bool, standing: Standing) -> Review {
+    if value == COVERED {
+        return match standing {
+            Standing::Closed if !holds => Review::Forget,
+            _ => Review::Keep,
+        };
+    }
+    if news == TaskNews::Overdue && !holds && value != SETTLED {
+        return Review::Withdraw { keep: false };
+    }
+    review(value, holds, standing)
 }
 
 /// The message that takes down the notification `key` names; `None` for a key nothing has. `keep`

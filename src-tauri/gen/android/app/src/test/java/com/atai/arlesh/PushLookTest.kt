@@ -20,6 +20,15 @@ class PushLookTest {
     PushLook.of(task, State.Answered(pressed, reply))
 
   @Test
+  fun aTaskBornOverdueShowsAsNewOnlyWithOverdueSwitchedOff() {
+    val off = { id: String -> id == "task_overdue" }
+
+    assertEquals("task_generated", PushLook.channelOf("task_overdue", true, off))
+    assertEquals("task_overdue", PushLook.channelOf("task_overdue", true) { false })
+    assertEquals("task_overdue", PushLook.channelOf("task_overdue", false, off))
+  }
+
+  @Test
   fun aMessageDrawsTheButtonsThisAppKnows() {
     val look = PushLook.of(task.copy(actions = listOf("done", "a_later_one", "skip")), State.Fresh)
 

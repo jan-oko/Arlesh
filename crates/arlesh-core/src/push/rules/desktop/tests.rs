@@ -6,7 +6,7 @@ use crate::mindmap::{model::MindmapLoad, rules::changes::diff};
 use crate::nodes::id::tid;
 use crate::nodes::id::tkey;
 use crate::push::rules::commitments::tests::{board, commitment, day, live};
-use crate::push::rules::tests::{asking, lifecycle, todo};
+use crate::push::rules::tests::{asking, check, lifecycle, todo};
 use crate::tasks::lifecycle::Archival;
 use crate::tasks::model::{Status, TaskStatus};
 
@@ -801,5 +801,81 @@ fn a_lock_that_ends_by_itself_is_replaced_by_the_news_of_it() {
     let intake = notifier.follow(&by(ChangeOrigin::Time, event(3, &forth)), &switches);
 
     assert_eq!(shown(intake), [crate::push::model::CAPACITY_KEY]);
+    assert!(notifier.take_withdrawn().is_empty());
+}
+
+/// The quiet board with Task 2 generated.
+fn generated() -> MindmapLoad {
+    let mut load = quiet();
+    load.tasks[1] = check(2);
+    load
+}
+
+fn generated_overdue() -> MindmapLoad {
+    overdue(generated())
+}
+
+/// A notifier that has seen a board with no Task 2, and the change that brings it in.
+fn born(after: &MindmapLoad) -> (DesktopNotifier, Value) {
+    let mut before = quiet();
+    before.tasks.pop();
+    before.lifecycles.pop();
+    (started(&before), changes(&before, after))
+}
+
+#[test]
+fn a_task_born_overdue_is_told_as_overdue_only_and_never_as_new() {
+    let (mut notifier, delta) = born(&generated_overdue());
+    let switches = Switches::default();
+
+    let first = notifier.follow(&event(2, &delta), &switches);
+    assert_eq!(shown(first), [format!("overdue:{}", tid(2))]);
+
+    let moved = changes(&generated_overdue(), &generated());
+    let second = notifier.follow(&event(3, &moved), &switches);
+    assert!(shown(second).is_empty(), "no late New task");
+    assert_eq!(notifier.take_withdrawn(), [format!("overdue:{}", tid(2))]);
+
+    let again = changes(&generated(), &generated_overdue());
+    let third = notifier.follow(&event(4, &again), &switches);
+    assert_eq!(shown(third), [format!("overdue:{}", tid(2))]);
+}
+
+#[test]
+fn with_overdue_switched_off_a_task_born_overdue_is_told_as_new() {
+    let (mut notifier, delta) = born(&generated_overdue());
+    let off = Switches::with_off([Channel::TaskOverdue]);
+
+    let intake = notifier.follow(&event(2, &delta), &off);
+
+    assert_eq!(shown(intake), [format!("generated:{}", tid(2))]);
+}
+
+#[test]
+fn a_new_task_not_overdue_is_told_and_overdue_later_is_told_too() {
+    let (mut notifier, delta) = born(&generated());
+    let switches = Switches::default();
+
+    let first = notifier.follow(&event(2, &delta), &switches);
+    assert_eq!(shown(first), [format!("generated:{}", tid(2))]);
+
+    let late = changes(&generated(), &generated_overdue());
+    let second = notifier.follow(&event(3, &late), &switches);
+    assert_eq!(shown(second), [format!("overdue:{}", tid(2))]);
+
+    let back = changes(&generated_overdue(), &generated());
+    notifier.follow(&event(4, &back), &switches);
+    assert_eq!(notifier.take_withdrawn(), [format!("overdue:{}", tid(2))]);
+}
+
+#[test]
+fn a_plan_alone_takes_no_overdue_news_down() {
+    let before = overdue(quiet());
+    let mut notifier = started(&before);
+    let mut planned = before.clone();
+    planned.tasks[1].title = "renamed".into();
+
+    notifier.follow(&event(2, &changes(&before, &planned)), &Switches::default());
+
     assert!(notifier.take_withdrawn().is_empty());
 }

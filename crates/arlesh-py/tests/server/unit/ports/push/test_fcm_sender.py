@@ -202,3 +202,10 @@ def test_the_event_data_leaves_out_what_it_does_not_have() -> None:
     lock = PushEvent(key="capacity", value="locked", channel=Channel.capacity_locked)
 
     assert lock.data() == {"channel": "capacity_locked", "tag": "capacity"}
+
+
+@pytest.mark.parametrize("value", ["with_new", "with_new_begun"])
+def test_an_overdue_event_that_stands_for_a_new_task_says_so(value: str) -> None:
+    event = PushEvent(key="overdue:3", value=value, channel=Channel.task_overdue)
+
+    assert event.data()["also_new"] == "1"

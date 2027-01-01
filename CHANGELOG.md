@@ -9,6 +9,17 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 
 ## [Unreleased]
 
+### Changed
+- **An Overdue notification goes once the task is no longer Overdue.** Moving its due or Time Scope
+  later, or removing it, takes the notification down on the phone and the desktop. If the task falls
+  Overdue again you are told again. Changing only its Plan leaves it.
+
+### Fixed
+- **One notification for a task that is new and already Overdue.** A Habit occurrence that appears
+  already Overdue, carrying a missed one, sends only the Overdue notification, on the phone and the
+  desktop, and no "New task" follows. With Overdue notifications switched off you are told of it as
+  a new task. The phone needs this version of the app.
+
 ## [1.3.1] — 2026-12-31
 
 ### Added

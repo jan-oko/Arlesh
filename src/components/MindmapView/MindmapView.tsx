@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isDerivedId, storedId } from "@/api/node-id";
+import { storedId } from "@/api/node-id";
 import { useTranslation } from "react-i18next";
 import { useMindmapData } from "./use-mindmap-data";
 import { useDismissableLoadCondition } from "./use-dismissable-load-condition";
-import { useDrag } from "./use-drag";
+import { useDrag, type DragDrop } from "./use-drag";
+import { useMoveDrop } from "@/hooks/use-move-drop";
+import { useCentreOnDrop, type LandedDrop } from "@/hooks/use-centre-on-drop";
 import { useCanvasLayout } from "./use-canvas-layout";
 import { useNodeEditor } from "./use-node-editor";
 import { useNodeActions } from "./use-node-actions";
@@ -11,18 +13,14 @@ import { useContextAction } from "./use-context-action";
 import { useNavigateArrow } from "./use-navigate-arrow";
 import { useKeyboardMindmap } from "./use-keyboard-mindmap";
 import { useUndo } from "@/hooks/use-undo";
-import { withGesture } from "@/api/gesture";
-import { runGesture } from "@/api/multi-node-gestures";
-import type { GestureStep } from "@/api/multi-node-gestures";
 import { useMindmapStore } from "@/stores/use-mindmap-store";
 import { useClipboardStore, CLIPBOARD_OP } from "@/stores/use-clipboard-store";
 import { usePanelTabId } from "@/hooks/use-panel";
-import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
-import { reparentScopeConflicts } from "@/api/tasks";
+import type { MindmapNode } from "@/utils/tree-layout";
 import { getErrorMessage } from "@/api/errors";
 import { findNode, findParent, collectTasksAndGoals, collectSubtreePostOrder, computeShiftSelectRange, conversionNeedsConfirm, canConvertNodeToFlow } from "@/utils/mindmap-tree";
 import { storedSubtreeBase } from "@/utils/drawn-path";
-import { rowIdOf, rowIdOfNodeId } from "@/utils/node-identity";
+import { rowIdOf } from "@/utils/node-identity";
 import MindmapCanvas, { type MindmapCanvasHandle } from "@/components/MindmapCanvas/MindmapCanvas";
 import DragGhost from "@/components/DragGhost/DragGhost";
 import DragPlaceholder from "@/components/DragPlaceholder/DragPlaceholder";
@@ -267,46 +265,14 @@ export default function MindmapView() {
     [convertNode, runConvertToFlow],
   );
 
-  // Wraps moveNode so a drag reparent that would orphan scoped items prompts to clamp them first.
-  // One Gesture around the whole thing: the clamps only exist because of the move, so undoing the
-  // move without them would leave the scopes the drag rewrote sitting at their clamped values.
-  const guardedMoveNode = useCallback(
-    async (id: string, kind: NodeKind, parentId: string, parentKind: NodeKind, position: number) => {
-      const clamps = kind === "task" || kind === "goal";
-      const nodeDbId = clamps ? rowIdOfNodeId(tree, id) : null;
-      const parentDbId = clamps ? rowIdOfNodeId(tree, parentId) : null;
-      const steps: GestureStep[] = [];
-      // A Habit occurrence has no stored Time Scope to clamp against: moving one is refused by the
-      // backend, and a row moved onto one takes its iteration's window there.
-      if (clamps && nodeDbId !== null && parentDbId !== null && !isDerivedId(nodeDbId) && !isDerivedId(parentDbId)) {
-        const { ancestor_time_scope, conflicts } = await reparentScopeConflicts(kind, nodeDbId, parentKind, parentDbId);
-        if (ancestor_time_scope !== null && conflicts.length > 0) {
-          if (!(await confirmScopeClamp(conflicts))) return;
-          for (const conflict of conflicts) {
-            steps.push({
-              op: conflict.node_type === "goal" ? "update_goal" : "update_task",
-              id: conflict.node_id,
-              request: { time_scope: ancestor_time_scope },
-            });
-          }
-        }
-      }
-      steps.push({
-        op: "move", kind, id: rowIdOfNodeId(tree, id), parent_kind: parentKind,
-        parent: rowIdOfNodeId(tree, parentId), position,
-      });
-      // One gesture operation: the clamps only exist because of the move, so they and the move
-      // are one request and one undo step.
-      await withGesture(t("undo:gestures.move", { count: 1 }), () => runGesture("move-node", steps));
-      await settle();
-    },
-    [confirmScopeClamp, settle, t, tree],
-  );
-
-  const { dragSourceId, dragTargetId, ghostPos, onDragStart, onDragMove, onDragEnd } = useDrag({ tree, moveNode: guardedMoveNode });
+  const moveDrop = useMoveDrop({ tree, confirmScopeClamp, settle, showToast });
+  const [landed, setLanded] = useState<LandedDrop | null>(null);
+  const onDrop = useCallback((drop: DragDrop) => { setLanded({ drop, moved: moveDrop(drop) }); }, [moveDrop]);
+  const { dragSourceId, dragSourceIds, dragCount, dragTargetId, ghost, onDragStart, onDragMove, onDragEnd } =
+    useDrag({ tree, drawnTree: displayRoot, selectedNodeIds, onDrop });
 
   const { effectiveCollapsedIds, positions, subtreeLayout, placeholderPos } = useCanvasLayout({
-    displayRoot, tree, collapsedNodeIds: collapsedWithGroups, dragSourceId, dragTargetId, orientation: mindmapOrientation,
+    displayRoot, tree, collapsedNodeIds: collapsedWithGroups, dragSourceId, dragSourceIds, dragTargetId, orientation: mindmapOrientation,
   });
 
   const cutMarkIds = useCutMarks(tree, displayRoot);
@@ -325,8 +291,14 @@ export default function MindmapView() {
   }, [selectedNodeId, positions]);
 
   // When the filter (or any layout change) leaves nothing on screen, recenter on the root.
+  const isDragging = dragSourceId !== null;
+  // A drop ends with the canvas centred on the node it landed on.
+  const isCentringOwed = useCentreOnDrop({ landed, tree, positions, canvasRef, tabId, isDragging });
+
+  // Not while a drag is under way, nor while a drop is still to be centred on: lifting and moving
+  // nodes moves every other one, and the canvas must not move for that.
   useEffect(() => {
-    if (positions.size === 0) return;
+    if (isDragging || isCentringOwed() || positions.size === 0) return;
     const vp = canvasRef.current?.getViewport();
     if (vp === undefined) return;
     for (const p of positions.values()) {
@@ -335,7 +307,7 @@ export default function MindmapView() {
       if (sx >= 0 && sx <= vp.width && sy >= 0 && sy <= vp.height) return; // something is visible
     }
     canvasRef.current?.centerOnRoot();
-  }, [positions]);
+  }, [positions, isDragging, isCentringOwed]);
 
   // Flipping the orientation relocates every node, so the viewport would otherwise be left looking
   // at empty canvas. Pan to whatever was in focus — the selection, or the display root without one.
@@ -641,7 +613,7 @@ export default function MindmapView() {
         cutIds={cutMarkIds}
         editingNodeId={editingNodeId}
         dragTargetId={dragTargetId}
-        dragSourceId={dragSourceId}
+        dragSourceIds={dragSourceIds}
         hasClipboard={clipboard !== null}
         canvasOverlay={placeholderPos !== null && targetPos !== undefined ? (
           <DragPlaceholder placeholderPos={placeholderPos} targetPos={targetPos} subtreeLayout={subtreeLayout} collapsedNodeIds={collapsedWithGroups} dragSourceId={dragSourceId} orientation={mindmapOrientation} tree={tree} />
@@ -751,11 +723,11 @@ export default function MindmapView() {
         );
       })()}
 
-      {dragSourceId !== null && ghostPos !== null && (() => {
+      {dragSourceId !== null && (() => {
         const sourceNode = findNode(tree, dragSourceId);
         if (sourceNode === undefined) return null;
         const depth = positions.get(dragSourceId)?.depth ?? 0;
-        return <DragGhost node={sourceNode} depth={depth} x={ghostPos.x} y={ghostPos.y} />;
+        return <DragGhost node={sourceNode} depth={depth} count={dragCount} position={ghost} />;
       })()}
     </div>
   );

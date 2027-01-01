@@ -31,7 +31,7 @@ use super::{
     super::model::{Channel, Gone, PushEvent, SentEntry, UndoOutcome, CAPACITY_KEY, SETTLED},
     baseline,
     commitments::{self, Waiting},
-    plan, settled, told as told_entries,
+    news, plan, settled, told as told_entries,
     view::{BoardView, Progressed, ViewError},
 };
 
@@ -190,7 +190,7 @@ impl DesktopNotifier {
 
     /// The keys of the notifications overtaken since this was last asked, whoever did it: a
     /// question or review no longer open (answered, released, archived or deleted), a Task's
-    /// *Overdue* or *new* once it was set In Progress or Done, skipped, archived or deleted, a
+    /// *Overdue* once it is no longer Overdue, a Task's *Overdue* or *new* once it was set In Progress or Done, skipped, archived or deleted, a
     /// Commitment's once it has a verdict or is archived or deleted, and the capacity lock's once
     /// nothing holds it, unless news of that takes its place.
     pub fn take_withdrawn(&mut self) -> Vec<String> {
@@ -484,18 +484,32 @@ impl DesktopNotifier {
         let before = told.clone();
         let mut counted_as_told = commitments::still_told(told, now);
         counted_as_told.retain(|entry| !settled::is_lapsed(&entry.value));
-        let plan = plan(&observed, &counted_as_told);
+        let mut plan = plan(&observed, &counted_as_told);
+        // With Overdue switched off, a Task born Overdue is still told as new.
+        if switches.is_on(Channel::TaskOverdue) {
+            news::fold(&mut plan.send);
+        }
+        let covered: HashSet<&str> = counted_as_told
+            .iter()
+            .filter(|entry| entry.value == settled::COVERED)
+            .map(|entry| entry.key.as_str())
+            .collect();
         let forget: Vec<String> = plan
             .forget
             .iter()
-            .filter(|key| !is_commitment(key) && !self.moved_on(key))
+            .filter(|key| {
+                !is_commitment(key) && !self.moved_on(key) && !covered.contains(key.as_str())
+            })
             .cloned()
             .collect();
-        let waits = forget.iter().filter(|key| key.starts_with("question:"));
-        self.withdrawn.extend(waits.cloned());
+        // A question closed, or a Task no longer Overdue: its notification asks nothing.
+        let over = forget
+            .iter()
+            .filter(|key| key.starts_with("question:") || key.starts_with("overdue:"));
+        self.withdrawn.extend(over.cloned());
         let told = self.told.get_or_insert_with(Vec::new);
         told.retain(|entry| !forget.contains(&entry.key));
-        for entry in told_entries(&plan.send) {
+        for entry in news::unfold(told_entries(&plan.send)) {
             told.retain(|each| each.key != entry.key);
             told.push(entry);
         }
