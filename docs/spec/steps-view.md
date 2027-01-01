@@ -29,9 +29,9 @@ the breadcrumb call. That is the whole of what makes this a reading of one board
 fourth board: switching to the Mindmap afterwards lands on the node you walked to, the breadcrumb
 names the Step exactly as it does elsewhere, and the tab's label follows.
 
-A [pending cut](mindmap-view.md#a-pending-cut) is marked here too, since this view shares the
-clipboard and can paste it: a cut card, and every card beneath a cut node, is faded with a dashed
-outline.
+A [pending cut or copy](mindmap-view.md#a-pending-cut-or-copy) is marked here too, since this view
+shares the clipboard and can paste it: a cut or copied card, and every card beneath such a node,
+takes a dashed outline, and a cut one is also faded.
 
 There is deliberately **no Steps-specific exit gesture**. `Shift+Escape` climbs one level,
 `Ctrl+Escape` goes back to the true root, and a breadcrumb click jumps to any level above — all of
@@ -443,7 +443,7 @@ the last card of a page, with more cards one page on, read as the end of the Ste
 - `B` / `A` / `W` / `V` — backlog, agentic, asynchronous, compound, the same bare letters the other views bind (see [*Compound*](resources.md#compound))
 - `P` — set the selected Task card's **Plan** in a quick picker drawn at the card, as on the Mindmap; any other card, a fold card and the board card are refused by name (see [*The quick Plan picker*](time-scopes.md#the-quick-plan-picker-p))
 - `D` — make the selected Task card **depend on** a Task, a Goal or an Expectation, picked in a small search bar drawn at the card, as on the Mindmap; any other card, a fold card and the board card are refused by name (see [*The quick dependency picker*](resources.md#quick-dependency))
-- `Escape` — cancel a pending cut, else deselect; `F` with nothing selected — the board alone
+- `Escape` — cancel a pending cut or copy, else deselect; `F` with nothing selected — the board alone
 - `Ctrl+=` / `Ctrl+-` — card size
 - `Alt+A`/`Alt+P`/`Alt+S`/`Alt+D`/`Alt+B` — the shared status presets
 - `Ctrl+Z` / `Ctrl+Shift+Z` — undo and redo

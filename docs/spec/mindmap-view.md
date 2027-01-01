@@ -46,7 +46,7 @@ The root of the map is "Arlesh" (top level). Aspect cells are its direct childre
 - `Ctrl+O` — search for a node by title *(a [global binding](tabs.md) — declared once, not per view)*; archived nodes are left out unless Settings says otherwise (see [*Archived nodes in search*](#search-archived))
 - `Alt+Enter`, `Alt+E`, `Alt+S` *in the `Ctrl+O` search* — act on the highlighted row, see [*Acting on a search result*](#search-result-actions)
 - `Alt+F` — toggle the [Filter menu](#filter-menu); `Ctrl+F` — the [filter search](#filter-search) *(both [global bindings](tabs.md) — declared once, not per view)*; `Alt+A` / `Alt+P` / `Alt+S` / `Alt+D` / `Alt+B` — jump to the **All / Plan / Start / Do / Backlog** status preset (matched by physical key)
-- `Escape` — cancel a [pending cut](#a-pending-cut), else deselect (this one stays per view: only a view knows its selection); `Shift+Escape` — go back one level when inside a subtree; `Ctrl+Escape` — go back to the root *(a [global binding](tabs.md) — declared once, not per view)*
+- `Escape` — cancel a [pending cut or copy](#a-pending-cut-or-copy), else deselect (this one stays per view: only a view knows its selection); `Shift+Escape` — go back one level when inside a subtree; `Ctrl+Escape` — go back to the root *(a [global binding](tabs.md) — declared once, not per view)*
 - `Ctrl+Z` — undo the last thing you did to the board; `Ctrl+Shift+Z` (or `Ctrl+Y`) — redo it
 - `Ctrl+L` — show the List View, `Ctrl+P` the Plan View, `Ctrl+S` the Steps View, `Ctrl+J` the [Zen View](zen-view.md), `Ctrl+M` the Mindmap (one chord per view, not a cycle — see [*Tabs*](tabs.md)); `Ctrl+Shift+/` — open the keyboard cheat-sheet; `Ctrl+Q` — quit; `F1` — open [Help](tabs.md) *(global bindings, as are the [tab shortcuts](tabs.md))*
 - `Right-click` — context menu (enter subtree, rename, cut / copy / paste, flows, **Archive** / **Unarchive** on a stored Task or Commitment, delete)
@@ -78,32 +78,37 @@ What can't go under the target is held to the rule a **cut and paste** is: an As
 
 **Modals and focus.** `Escape` dismisses any modal, and a modal is dismissable the instant it appears — so every modal **takes focus when it opens**, because dismissal is handled on the dialog element itself and a dialog holding no focus would not hear the key until the user tabbed or clicked into it first. Where that focus lands is decided per modal, not by DOM order. An **editor** focuses its own first field and selects its contents, so typing replaces the title rather than appending to it. A modal that exists to be **answered** focuses the answer that is safe to give by reflex: `WarningConfirmModal`, the convert-to-flow prompt and the commitment-window prompt focus **Cancel**, so the consequences are read before anything acts on them, while `DeleteConfirmModal` focuses **Delete**, the one case where the answer is known before the modal opens and confirming should stay a single key. Opening focus never lands on a toggle, where a reflex `Space` would change a stored setting instead of dismissing the dialog.
 
-## A pending cut
+## A pending cut or copy
 
-**On the nodes.** A cut node, and everything beneath it, is **faded with a dashed outline** (user,
-2027-01-01). The selection's and Overdue's outline colours still show, dashed; an outline with no
-colour of its own takes the text colour, so the dashes read. The fade is the one archived and
-focus-exempt nodes already have, never applied twice: the dashes are what tells a cut node apart.
-**A copy marks nothing.** Habit history folded into one node cannot be cut: it is left out of the
-cut, and said.
+**On the nodes.** A cut or copied node, and everything beneath it, takes a **dashed outline**
+(user, 2027-01-01). The selection's and Overdue's outline colours still show, dashed; an outline
+with no colour of its own takes the text colour, so the dashes read. A **cut** one is also
+**faded**: the fade is the one archived and focus-exempt nodes already have, never applied twice,
+and the dashes are what tells a cut node apart. A **copied** one is **not** faded: the origin stays
+where it is and keeps its colours (user, 2027-01-01: “give copy the same UI (without muting the
+origin)”). Habit history folded into one node can be neither cut nor copied: it is left out, and
+said.
 
-**From anywhere.** While something is cut, every tab's top bar holds a chip filled in the accent:
-scissors, the count (“3 cut”) and an **×** that cancels. The count is of the nodes you cut, not of
-what is beneath them, and a cut node beneath another cut one is left out. A narrow window draws the
-scissors and the number only. Clicking the chip opens a popover naming the cut nodes, each with its
-kind's glyph, in a list that scrolls, with a **Cancel the cut** button. `Escape`, a click outside or
-a second click on the chip closes the popover, and leaves the cut alone.
+**From anywhere.** While something is cut or copied, every tab's top bar holds a chip filled in the
+accent: scissors for a cut or two sheets for a copy, the count (“3 cut”, “3 copied”) and an **×**
+that clears it. The count is of the nodes you cut or copied, not of what is beneath them, and one
+beneath another is left out. A narrow window draws the glyph and the number only. Clicking the chip
+opens a popover naming those nodes, each with its kind's glyph, in a list that scrolls, with a
+**Cancel the cut** or **Cancel the copy** button. `Escape`, a click outside or a second click on the
+chip closes the popover, and leaves the cut or copy alone.
 
-**Clicking a name** goes to that node and keeps the cut. On the Mindmap it is selected and brought
-into view; one the filter, a collapsed branch or the entered subtree keeps off the canvas is
+**Clicking a name** goes to that node and keeps the cut or copy. On the Mindmap it is selected and
+brought into view; one the filter, a collapsed branch or the entered subtree keeps off the canvas is
 **entered**, as `Ctrl+O` does. In every other view it is entered, as `Ctrl+O` does there.
 
-**How it ends.** Pasting (as the paste is asked for, not when it is saved; a refused paste leaves
-the cut as it was), copying something else, the ×, or `Escape`. A cut node deleted meanwhile
-leaves the cut, and a cut left with none ends.
+**How it ends.** A **cut** ends as it is pasted (as the paste is asked for, not when it is saved; a
+refused paste leaves the cut as it was). A **copy** stays after a paste, so it can be pasted again,
+each paste making its own new nodes and being its own undo step. Either ends by cutting or copying
+something else, by the ×, or by `Escape`. A node deleted meanwhile leaves it, and one left with
+none ends.
 
-**Escape order**, in every view: an open modal, popover, menu or rename first, then the cut, then the
-selection. `Shift+Escape` and `Ctrl+Escape` are unchanged.
+**Escape order**, in every view: an open modal, popover, menu or rename first, then the cut or copy,
+then the selection. `Shift+Escape` and `Ctrl+Escape` are unchanged.
 
 **Entering a subtree:** Right-clicking a cell and selecting "Enter" re-roots the map at that cell; `Ctrl+O` does the same from the node search, in either view. Navigation back: any ancestor segment of the top bar's **breadcrumb** — including the middle of a deep chain, which the keys cannot reach in one step — `Shift+Escape` (up one level), or `Ctrl+Escape` (straight back to the root).
 
