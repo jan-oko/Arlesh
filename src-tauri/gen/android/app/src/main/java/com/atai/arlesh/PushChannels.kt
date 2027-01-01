@@ -35,6 +35,13 @@ object PushChannels {
     }
   }
 
+  /** Whether the user switched the channel `id` off in the system settings. */
+  fun switchedOff(context: Context, id: String): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    return manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE
+  }
+
   /** Whether `id` is one of the channels. */
   fun exists(id: String): Boolean = CHANNELS.any { it.id == id }
 

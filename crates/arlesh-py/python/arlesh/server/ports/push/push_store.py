@@ -14,6 +14,9 @@ WITHDRAWALS = frozenset({"withdraw", "settled"})
 """The values of an event that takes a notification down, as the core marks it: ``settled`` keeps
 its record."""
 
+NEW_AND_OVERDUE = frozenset({"with_new", "with_new_begun"})
+"""The values of an Overdue event that stands for "New task" too, as the core marks it."""
+
 
 class Channel(StrEnum):
     """The kind of event a notification tells of. Each is one Android notification channel of the
@@ -97,6 +100,8 @@ class PushEvent(BaseModel):
             data["body"] = self.body
         if self.cut:
             data["cut"] = "1"
+        if self.value in NEW_AND_OVERDUE:
+            data["also_new"] = "1"
         return data
 
 

@@ -27,6 +27,26 @@ opens the **List View on the Review preset** with the Task that holds the questi
 scrolled into view ([Opening the Review list](#opening-the-review-list)); tapping any other opens
 its Task, or its Commitment, in the app. On the phone most of them also carry [buttons](#buttons).
 
+### New and Overdue at once
+
+Task `6dd` (the user's ruling, 2027-01-01). A generated task can be Overdue the moment it appears:
+under a Habit's [Window + Overdue](habits.md#clocks) clock, the iteration that carries a missed one
+is due at the first missed window. When **New task** and **Overdue** are news of one Task in the same
+look, only **Overdue** is told.
+
+- The Task **counts as told it is new**: "New task" does not come later, whether the Overdue fact
+  ends, the Task is rescheduled or it is paused. No withdrawal is sent for the "New task" that was
+  never shown. Its record reads `covered`, and goes once the Task is done, skipped, archived or
+  deleted.
+- One told as new and Overdue later is told both, each as it happens.
+- **With Overdue switched off** the Task is still told as new. The desktop reads its own switch. The
+  server does not know the phone's, so the one message it sends says it stands for both
+  (`also_new`), and the phone shows it as **New task** when the user switched the Overdue channel
+  off. That notification carries Overdue's buttons (no **Skip**) and, its tag being Overdue's, goes
+  when the Task is no longer Overdue.
+- **Gate.** Only a phone that supports `new_or_overdue`; an older app is sent both.
+- The rule is `push::rules::news`.
+
 ## Own actions
 
 Task `43c`; the user's ruling (2026-11-21): "No notification anywhere for my own actions". A change
@@ -102,7 +122,7 @@ Each device registers its FCM token under its own client, the name its pairing t
 
 - `PUT /devices/current/push` `{fcm_token, supports?}` registers or replaces; `{"new": bool}`.
   `supports` lists what the installed app understands: `actions`, `commitment_due`,
-  `task_progress`, `closed_withdrawal`. It
+  `task_progress`, `closed_withdrawal`, `new_or_overdue`. It
   is stored as this device's reserved `push_sent` row `supports` and replaced on every
   registration; left out, it is empty.
 - `DELETE /devices/current/push` unregisters.
@@ -355,6 +375,7 @@ A notification that no longer asks anything is taken down by a second, silent me
 | --- | --- |
 | Agent's question or review | It is answered, released, archived or deleted, its Task's archiving or deletion included |
 | Overdue Task, new Task | The Task is set In Progress or Doing, or Done; or skipped, archived or deleted (its buttons would do nothing). Started, On Agent and Review leave it |
+| Overdue Task | The Task is also no longer Overdue: its due or Time Scope moved later or removed, or it was set aside in the Backlog |
 | Commitment | It has a verdict, Kept or Broken; or it is skipped, archived (an Expired one included) or deleted |
 | Capacity lock set | Nothing holds the lock any more: unlocked by hand, a usage window reset, or the agent gone |
 
@@ -370,10 +391,14 @@ A notification that no longer asks anything is taken down by a second, silent me
   Undo in the app is the user's own write.
 - **Only on a change.** News of a Task already in progress when it becomes true (one that falls
   Overdue while being worked on) is sent as before and stays; it goes when the Task is closed, or
-  paused and begun again. A Task that reads In Progress only from its sub-items was not set.
-- **A fact that ends some other way** (a new Time Scope, so no longer Overdue) leaves the
-  notification, which is still withdrawn if the Task is begun or closed later. Overdue again is
-  news.
+  paused and begun again, and an Overdue one once the Task is no longer Overdue. A Task that reads
+  In Progress only from its sub-items was not set.
+- **An Overdue fact that ends some other way** takes its notification down, silently, and the
+  record is forgotten, so Overdue again is news (Task `6dd`, the user's ruling, 2027-01-01). A new
+  Plan alone ends nothing: the Task is still Overdue.
+- **A "New task" whose fact ends some other way** (set aside in the Backlog) leaves the
+  notification, which is still withdrawn if the Task is begun or closed later. The fact holding
+  again is news. A reschedule ends no "New task".
 - **A Commitment is not asked again for the same window** (the user's ruling). Its record is kept,
   marked `settled`, so clearing the verdict or undoing it announces nothing. One put off with **Ask
   later** that gets a verdict does not come back. A window moved ahead is a new question, asked as
@@ -715,6 +740,9 @@ the Task is set **In Progress** (an agentic one **Doing**) or **Done** anywhere 
 notification, or is skipped, archived or deleted. Started, On Agent and Review leave it, and so does a Task that reads In Progress only from its sub-items. It is not
 told again for the same reason: a Task In Progress may still be Overdue, and pausing it, or undoing
 the change, announces nothing.
+
+*Overdue* is also closed once the Task is no longer Overdue (the user's ruling, 2027-01-01), and
+becoming Overdue again notifies.
 
 Linux only: elsewhere the app cannot take a notification down.
 

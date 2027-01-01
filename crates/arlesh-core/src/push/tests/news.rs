@@ -172,9 +172,7 @@ async fn beginning_it_takes_down_only_the_overdue_one() {
     update(&factory, &task, begun, next_day()).await;
     let after = looked(&factory, next_day(), ChangeOrigin::User).await;
 
-    assert!(!keys(&after)
-        .iter()
-        .any(|key| key.starts_with("generated:")));
+    assert!(!keys(&after).iter().any(|key| key.starts_with("generated:")));
     assert!(told_of(&after).contains(&(told[0].key.as_str(), "settled")));
 }
 

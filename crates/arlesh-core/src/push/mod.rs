@@ -441,9 +441,7 @@ pub async fn record(
         .partition(|entry| entry.value == WITHDRAWN);
     let keys: Vec<String> = withdrawn.into_iter().map(|entry| entry.key).collect();
     db.push().forget(client, &keys).await?;
-    db.push()
-        .record(client, &news::unfold(told), sent_at)
-        .await
+    db.push().record(client, &news::unfold(told), sent_at).await
 }
 
 /// `client`'s phone is missing notifications: it shows, or has snoozed, only the Tasks in
