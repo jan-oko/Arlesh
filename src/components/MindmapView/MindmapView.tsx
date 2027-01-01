@@ -5,6 +5,7 @@ import { useMindmapData } from "./use-mindmap-data";
 import { useDismissableLoadCondition } from "./use-dismissable-load-condition";
 import { useDrag, type DragDrop } from "./use-drag";
 import { useMoveDrop } from "@/hooks/use-move-drop";
+import { useCentreOnDrop, type LandedDrop } from "@/hooks/use-centre-on-drop";
 import { useCanvasLayout } from "./use-canvas-layout";
 import { useNodeEditor } from "./use-node-editor";
 import { useNodeActions } from "./use-node-actions";
@@ -262,7 +263,8 @@ export default function MindmapView() {
   );
 
   const moveDrop = useMoveDrop({ tree, confirmScopeClamp, settle, showToast });
-  const onDrop = useCallback((drop: DragDrop) => { void moveDrop(drop); }, [moveDrop]);
+  const [landed, setLanded] = useState<LandedDrop | null>(null);
+  const onDrop = useCallback((drop: DragDrop) => { setLanded({ drop, moved: moveDrop(drop) }); }, [moveDrop]);
   const { dragSourceId, dragSourceIds, dragCount, dragTargetId, ghost, onDragStart, onDragMove, onDragEnd } =
     useDrag({ tree, drawnTree: displayRoot, selectedNodeIds, onDrop });
 
@@ -282,11 +284,14 @@ export default function MindmapView() {
   }, [selectedNodeId, positions]);
 
   // When the filter (or any layout change) leaves nothing on screen, recenter on the root.
-  // Not while a drag is under way: lifting its nodes moves every other one, and the canvas must
-  // not move under the pointer.
   const isDragging = dragSourceId !== null;
+  // A drop ends with the canvas centred on the node it landed on.
+  const isCentringOwed = useCentreOnDrop({ landed, tree, positions, canvasRef, tabId, isDragging });
+
+  // Not while a drag is under way, nor while a drop is still to be centred on: lifting and moving
+  // nodes moves every other one, and the canvas must not move for that.
   useEffect(() => {
-    if (isDragging || positions.size === 0) return;
+    if (isDragging || isCentringOwed() || positions.size === 0) return;
     const vp = canvasRef.current?.getViewport();
     if (vp === undefined) return;
     for (const p of positions.values()) {
@@ -295,7 +300,7 @@ export default function MindmapView() {
       if (sx >= 0 && sx <= vp.width && sy >= 0 && sy <= vp.height) return; // something is visible
     }
     canvasRef.current?.centerOnRoot();
-  }, [positions, isDragging]);
+  }, [positions, isDragging, isCentringOwed]);
 
   // Flipping the orientation relocates every node, so the viewport would otherwise be left looking
   // at empty canvas. Pan to whatever was in focus — the selection, or the display root without one.

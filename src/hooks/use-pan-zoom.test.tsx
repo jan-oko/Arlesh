@@ -101,3 +101,15 @@ describe("usePanZoom — a lost release", () => {
     expect(result.current.getViewport().x).toBe(before.x + 10);
   });
 });
+
+describe("usePanZoom — userMoves", () => {
+  it("counts the user's pans and zooms, and not the automatic centring", () => {
+    const { result } = renderHook(() => usePanZoom(makeRef()));
+
+    act(() => { result.current.centerOnPoint(10, 10); result.current.ensureVisible(9000, 9000); });
+    expect(result.current.userMoves()).toBe(0);
+
+    act(() => { result.current.panBy(1, 1); result.current.zoomIn(); result.current.zoomOut(); });
+    expect(result.current.userMoves()).toBe(3);
+  });
+});

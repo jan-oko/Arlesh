@@ -26,6 +26,8 @@ export interface PanZoomResult {
   zoomOut: () => void;
   /** Current transform + measured viewport size (read on demand). */
   getViewport: () => Viewport;
+  /** How many times the user has panned or zoomed: an automatic move yields to a newer one. */
+  userMoves: () => number;
 }
 
 const MIN_SCALE = 0.2;
@@ -45,6 +47,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
 
   const transform = useRef<Transform>({ x: initialX, y: initialY, scale: 1 });
   const isPanning = useRef(false);
+  const userMoveCount = useRef(0);
   const lastPos = useRef({ x: 0, y: 0 });
   const panZoom = useTabStores().panZoom;
   // A canvas only ever drawn beside the view in use has not been placed by anyone: it writes nothing back.
@@ -112,6 +115,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
       const dx = e.clientX - lastPos.current.x;
       const dy = e.clientY - lastPos.current.y;
       lastPos.current = { x: e.clientX, y: e.clientY };
+      userMoveCount.current += 1;
       applyTransform({
         ...transform.current,
         x: transform.current.x + dx,
@@ -153,6 +157,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
+      userMoveCount.current += 1;
       const delta = -e.deltaY * WHEEL_SENSITIVITY;
       zoomTo(transform.current.scale + delta, e.clientX, e.clientY);
     };
@@ -190,6 +195,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
       const [a, b] = [e.touches[0], e.touches[1]];
       if (pan !== null && a !== undefined && e.touches.length === 1) {
         const next = { x: a.clientX, y: a.clientY };
+        userMoveCount.current += 1;
         applyTransform({ ...transform.current, x: transform.current.x + next.x - pan.x, y: transform.current.y + next.y - pan.y });
         pan = next;
         return;
@@ -197,6 +203,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
       if (pinch === null || a === undefined || b === undefined || pinch.spread === 0) return;
       const spread = spreadOf(a, b);
       if (Math.abs(spread - pinch.spread) < PINCH_DEAD_ZONE_PX) return;
+      userMoveCount.current += 1;
       zoomTo(pinch.scale * (spread / pinch.spread), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
     };
 
@@ -231,6 +238,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
   const panBy = useCallback(
     (dx: number, dy: number) => {
       const cur = transform.current;
+      userMoveCount.current += 1;
       applyTransform({ ...cur, x: cur.x + dx, y: cur.y + dy });
     },
     [applyTransform],
@@ -259,11 +267,13 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
 
   const zoomIn = useCallback(() => {
     const { w, h } = size();
+    userMoveCount.current += 1;
     zoomTo(transform.current.scale * ZOOM_STEP, w / 2, h / 2);
   }, [zoomTo, size]);
 
   const zoomOut = useCallback(() => {
     const { w, h } = size();
+    userMoveCount.current += 1;
     zoomTo(transform.current.scale / ZOOM_STEP, w / 2, h / 2);
   }, [zoomTo, size]);
 
@@ -272,5 +282,7 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
     return { ...transform.current, width: w, height: h };
   }, [size]);
 
-  return { springProps, onMouseDown, centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport };
+  const userMoves = useCallback(() => userMoveCount.current, []);
+
+  return { springProps, onMouseDown, centerOnRoot, centerOnPoint, ensureVisible, panBy, zoomIn, zoomOut, getViewport, userMoves };
 }

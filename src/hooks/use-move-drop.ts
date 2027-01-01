@@ -67,28 +67,30 @@ function moveSteps(tree: MindmapNode, drop: DragDrop, parent: MindmapNode): Gest
 /**
  * Moves what a drag dropped. A move that would orphan scoped items prompts once, for all of them,
  * to clamp them first, and cancelling that moves nothing. The clamps only exist because of the
- * moves, so all of them are one gesture: one request, and one Ctrl+Z.
+ * moves, so all of them are one gesture: one request, and one Ctrl+Z. Resolves whether it moved.
  */
-export function useMoveDrop({ tree, confirmScopeClamp, settle, showToast }: Options): (drop: DragDrop) => Promise<void> {
+export function useMoveDrop({ tree, confirmScopeClamp, settle, showToast }: Options): (drop: DragDrop) => Promise<boolean> {
   const { t } = useTranslation(["warnings", "undo"]);
   const sayRefusals = useRefusalSentences();
 
   return useCallback(
     async (drop: DragDrop) => {
       const parent = findNode(tree, drop.targetId);
-      if (parent === undefined) return;
+      if (parent === undefined) return false;
       const skipped = sayRefusals(drop.refusals, parent.kind);
       try {
         const clamps = await clampsFor(tree, drop.ids, parent);
-        if (clamps.conflicts.length > 0 && !(await confirmScopeClamp(clamps.conflicts))) return;
+        if (clamps.conflicts.length > 0 && !(await confirmScopeClamp(clamps.conflicts))) return false;
         const steps = [...clamps.steps, ...moveSteps(tree, drop, parent)];
         await withGesture(t("undo:gestures.move", { count: drop.ids.length }), () => runGesture("move-node", steps));
         await settle();
         if (skipped !== "") showToast({ nodeId: parent.id, message: skipped });
+        return true;
       } catch (err) {
         console.error(`${LOG_PREFIX} move failed:`, err);
         const failure = t("warnings:moveFailed", { message: getErrorMessage(err) });
         showToast({ nodeId: parent.id, message: skipped === "" ? failure : `${skipped} ${failure}` });
+        return false;
       }
     },
     [tree, confirmScopeClamp, settle, showToast, sayRefusals, t],
