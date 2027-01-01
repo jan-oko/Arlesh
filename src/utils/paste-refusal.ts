@@ -133,6 +133,21 @@ const REFUSAL_ORDER: readonly PasteRefusalReason[] = [
 ];
 
 /**
+ * Why `node` can be moved or copied nowhere at all, or `null` when some destination could take it —
+ * the half of {@link pasteRefusal} that needs no destination.
+ */
+export function nodeRefusal(node: MindmapNode): NodeRefusal | null {
+  // What may be copied is the backend's (`nodes::rules::capabilities`): neither a derived wait nor a
+  // Habit occurrence. Which of the two it is only picks the words.
+  if (!can(node, "copy")) {
+    return { reason: isDerivedWait(node) ? PASTE_REFUSAL.DERIVED_WAIT : PASTE_REFUSAL.REPETITION };
+  }
+  if (node.virtual === true) return { reason: PASTE_REFUSAL.REPETITION };
+  if (node.kind === "aspect") return { reason: PASTE_REFUSAL.ASPECT };
+  return null;
+}
+
+/**
  * Why `nodeId` cannot be pasted onto `target`, or `null` when it can.
  *
  * Order matters where a node trips more than one rule: the deeper fact wins. A repetition is
@@ -147,13 +162,8 @@ export function pasteRefusal(
 ): PasteRefusal | null {
   const node = findNode(tree, nodeId);
   if (node === undefined) return { reason: PASTE_REFUSAL.GONE };
-  // What may be copied is the backend's (`nodes::rules::capabilities`): neither a derived wait nor a
-  // Habit occurrence. Which of the two it is only picks the words.
-  if (!can(node, "copy")) {
-    return { reason: isDerivedWait(node) ? PASTE_REFUSAL.DERIVED_WAIT : PASTE_REFUSAL.REPETITION };
-  }
-  if (node.virtual === true) return { reason: PASTE_REFUSAL.REPETITION };
-  if (node.kind === "aspect") return { reason: PASTE_REFUSAL.ASPECT };
+  const ofNode = nodeRefusal(node);
+  if (ofNode !== null) return ofNode;
   // Asked of the target **node**, not of its kind: a folded run of Habit history wears a kind
   // that would say yes, and an occurrence takes no template kind. A target that can adopt nothing at all is
   // refused by the caller before this is ever reached, so what is left here really is about kinds.
