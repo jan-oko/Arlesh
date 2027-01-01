@@ -39,6 +39,8 @@ interface Props {
   /** Whether this is the card for the Step you are standing on, drawn above its children. */
   isHeader: boolean;
   isSelected: boolean;
+  /** Cut, or beneath a cut node: faded, with a dashed outline. */
+  isCut?: boolean;
   /** What descending will show, against what the board holds — `null` on a card that holds none. */
   counts: StepChildCounts | null;
   onSelect: () => void;
@@ -77,7 +79,7 @@ interface Props {
  * lets the fill spend itself on where the node lives instead.
  */
 export default function StepCard({
-  node: held, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, counts, onSelect, onDescend, onOpenEditor,
+  node: held, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, isCut = false, counts, onSelect, onDescend, onOpenEditor,
   isEditingTitle, onCommitTitle, onCancelTitleEdit, path = [],
 }: Props) {
   const node = useDrawnNode(held ?? undefined) ?? null;
@@ -98,6 +100,7 @@ export default function StepCard({
     isHeader ? styles.header : styles.child,
     overdue ? styles.overdue : "",
     isSelected ? styles.selected : "",
+    isCut ? styles.cut : "",
   ].filter((name) => name !== "").join(" ");
 
   if (node === null) {
@@ -121,7 +124,7 @@ export default function StepCard({
   const bullets = infoBullets(infoChildTitles(node), bulletCapacity(cardHeight, fields.length));
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(aspectColor),
-    opacity: node.archived === true ? DIMMED_OPACITY : 1,
+    opacity: node.archived === true || isCut ? DIMMED_OPACITY : 1,
   };
   const steppable = onStepStatus !== undefined && STEPPABLE_KINDS.has(node.kind);
 

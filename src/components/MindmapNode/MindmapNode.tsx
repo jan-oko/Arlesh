@@ -25,6 +25,8 @@ interface Props {
   isSelected: boolean;
   /** On screen only because it is focused: the filter would have dropped it, so it renders dimmed. */
   isFocusExempt: boolean;
+  /** Cut, or beneath a cut node: faded, with a dashed outline. */
+  isCut?: boolean;
   isCollapsed: boolean;
   isDragTarget: boolean;
   isDragSource?: boolean;
@@ -41,7 +43,7 @@ interface Props {
   onStatusClick?: (id: string) => void;
 }
 
-export default function MindmapNode({ node: held, parentKind, position, isSelected, isFocusExempt, isCollapsed, isDragTarget, isDragSource, hasClipboard, isEditing, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
+export default function MindmapNode({ node: held, parentKind, position, isSelected, isFocusExempt, isCut = false, isCollapsed, isDragTarget, isDragSource, hasClipboard, isEditing, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
   const node = useDrawnNode(held);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -74,10 +76,11 @@ export default function MindmapNode({ node: held, parentKind, position, isSelect
   const { isBlocked, iconColor, iconOpacity, fillColor, fillOpacity, label, textFill, overdue, nodeOpacity } = computeNodeAppearance(node, position.depth);
   // Held on screen by the focus exemption: dimmed like an archived node, so it reads as something the
   // filter no longer wants rather than as an ordinary match. Its status badges already say why.
-  const opacity = isFocusExempt ? DIMMED_OPACITY : nodeOpacity;
+  // A cut node fades to the same strength and no further: the dashes are what tells it apart.
+  const opacity = isFocusExempt || isCut ? DIMMED_OPACITY : nodeOpacity;
   const isRtl = isRtlText(node.title);
   const iconCx = isRtl ? width - iconWidth / 2 : iconWidth / 2;
-  const strokeColor = nodeStrokeColor({ isSelected, isDragTarget, overdue });
+  const strokeColor = nodeStrokeColor({ isSelected, isDragTarget, overdue, isCut });
   // A Commitment — stored or a Habit iteration — has no status to cycle here: its verdict is
   // recorded through the two controls in List View, never through one cycling click.
   // A wait's control releases it (a delegated Task's wait is released by the Task, and refuses out
@@ -128,7 +131,7 @@ export default function MindmapNode({ node: held, parentKind, position, isSelect
           card's hover. Answering is done from the Task's editor (double click). */}
       {openWaitsText !== "" && <title>{openWaitsText}</title>}
       {overdue && <OverdueNote id={overdueNoteId} svg />}
-      <NodeRect node={node} width={width} height={activeHeight} iconWidth={iconWidth} iconCx={iconCx} iconCy={activeHeight / 2} iconR={iconR} fillColor={fillColor} fillOpacity={fillOpacity} strokeColor={strokeColor} isSelected={isSelected} isCollapsed={isCollapsed} iconColor={iconColor} iconOpacity={iconOpacity} isBlocked={isBlocked} canClickStatus={canClickStatus} isRtl={isRtl} onStatusIconClick={handleStatusIconClick} />
+      <NodeRect node={node} width={width} height={activeHeight} iconWidth={iconWidth} iconCx={iconCx} iconCy={activeHeight / 2} iconR={iconR} fillColor={fillColor} fillOpacity={fillOpacity} strokeColor={strokeColor} isSelected={isSelected} isCut={isCut} isCollapsed={isCollapsed} iconColor={iconColor} iconOpacity={iconOpacity} isBlocked={isBlocked} canClickStatus={canClickStatus} isRtl={isRtl} onStatusIconClick={handleStatusIconClick} />
       <NodeLabel node={node} isEditing={isEditing} iconWidth={iconWidth} width={width} height={activeHeight} fontSize={fontSize} lineHeight={lineHeight} displayLineCount={displayLineCount} editLineCount={editLineCount} onEditLineCountChange={setEditLineCount} label={label} textFill={textFill} isRtl={isRtl} onCommitEdit={onCommitEdit} onCancelEdit={onCancelEdit} />
       {/* On the top corner away from the status glyph. */}
       <PendingMark rowId={node.rowId} at={{ x: isRtl ? 0 : width, y: 0 }} />

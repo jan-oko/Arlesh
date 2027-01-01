@@ -14,6 +14,8 @@ interface Props {
   fillOpacity: number;
   strokeColor: string;
   isSelected: boolean;
+  /** Cut, or beneath a cut node: the outline is dashed. */
+  isCut: boolean;
   isCollapsed: boolean;
   iconColor: string;
   iconOpacity: number;
@@ -23,7 +25,10 @@ interface Props {
   onStatusIconClick: (e: React.MouseEvent) => void;
 }
 
-export default function NodeRect({ node, width, height, iconWidth, iconCx, iconCy, iconR, fillColor, fillOpacity, strokeColor, isSelected, isCollapsed, iconColor, iconOpacity, isBlocked, canClickStatus, isRtl, onStatusIconClick }: Props) {
+/** The dash and gap of a cut node's outline. */
+const CUT_DASHES = "5 4";
+
+export default function NodeRect({ node, width, height, iconWidth, iconCx, iconCy, iconR, fillColor, fillOpacity, strokeColor, isSelected, isCut, isCollapsed, iconColor, iconOpacity, isBlocked, canClickStatus, isRtl, onStatusIconClick }: Props) {
   const statusRectX = isRtl ? width - iconWidth : 0;
   const collapsedDotCx = isRtl ? 6 : width - 6;
   // On a touchscreen every node with children carries the dot — hollow while it is open — and a tap
@@ -33,7 +38,7 @@ export default function NodeRect({ node, width, height, iconWidth, iconCx, iconC
   const hasChildren = node.children.length > 0;
   return (
     <>
-      <rect width={width} height={height} rx={6} fill={fillColor} fillOpacity={fillOpacity} stroke={strokeColor} strokeWidth={isSelected ? 2 : 1} />
+      <rect width={width} height={height} rx={6} fill={fillColor} fillOpacity={fillOpacity} stroke={strokeColor} strokeWidth={isSelected ? 2 : isCut ? 1.5 : 1} {...(isCut ? { strokeDasharray: CUT_DASHES } : {})} />
       <NodeIcon kind={node.kind} status={node.status} verdict={node.verdict} expired={node.expired === true} isBlocked={isBlocked} isHabit={node.flow?.isHabit === true} compound={node.compound === true} cx={iconCx} cy={iconCy} r={iconR} color={iconColor} opacity={iconOpacity} />
       {canClickStatus && (
         <rect x={statusRectX} y={0} width={iconWidth} height={height} fill="transparent" cursor="pointer" data-gesture-skip="" onClick={onStatusIconClick} onDoubleClick={(e) => e.stopPropagation()} />

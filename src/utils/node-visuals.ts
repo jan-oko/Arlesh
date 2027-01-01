@@ -25,6 +25,8 @@ export interface NodeOutlineState {
   isSelected: boolean;
   isDragTarget: boolean;
   overdue: boolean;
+  /** Cut, itself or beneath a cut node: its outline is dashed, and drawn in the text colour. */
+  isCut?: boolean;
 }
 
 /**
@@ -33,11 +35,15 @@ export interface NodeOutlineState {
  * `--overdue-selected` (ruled by the user, 2026-09-30): it still reads as the selection, and does not
  * lose the only sign that it is Overdue. Blocked and the focus exemption draw no outline, so they
  * combine with whichever this picks.
+ *
+ * A cut node's outline is dashed (`NodeRect`) whatever colour it has; one with no colour of its own
+ * takes the text colour, so the dashes read.
  */
-export function nodeStrokeColor({ isSelected, isDragTarget, overdue }: NodeOutlineState): string {
+export function nodeStrokeColor({ isSelected, isDragTarget, overdue, isCut = false }: NodeOutlineState): string {
   if (isSelected) return overdue ? "var(--overdue-selected)" : "var(--node-border-selected)";
   if (isDragTarget) return "var(--accent)";
   if (overdue) return "var(--overdue)";
+  if (isCut) return "var(--node-text)";
   return "var(--node-border)";
 }
 

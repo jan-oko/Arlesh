@@ -4,6 +4,7 @@ import TabCanvas from "@/components/TabCanvas/TabCanvas";
 import TopBar from "@/components/TopBar/TopBar";
 import PhoneTopBar from "@/components/PhoneTopBar/PhoneTopBar";
 import TopBarSquare from "@/components/PhoneTopBar/TopBarSquare";
+import CutPrune from "@/components/CutChip/CutPrune";
 import BottomChrome from "@/components/BottomChrome/BottomChrome";
 import TabListSheet from "@/components/PhoneTabs/TabListSheet";
 import CommandPalette from "@/components/CommandPalette/CommandPalette";
@@ -46,6 +47,7 @@ export default function ActiveTab() {
   return (
     <>
       {!isFullscreen && (isTouchLayout ? <PhoneTopBar /> : <TopBar />)}
+      {isFullscreen && <CutPrune />}
       {/* The phone's tabs lie side by side and a swipe on the bottom bars moves between them; the
           desktop has the one view. */}
       {isTouchLayout ? <TabCanvas swipeable={!isFullscreen} /> : <TabView />}

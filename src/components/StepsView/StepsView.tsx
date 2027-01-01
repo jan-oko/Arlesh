@@ -16,6 +16,7 @@ import { useTaskAsynchronous } from "@/hooks/use-task-asynchronous";
 import { useTaskCompound } from "@/hooks/use-task-compound";
 import { useTaskBacklog } from "@/hooks/use-task-backlog";
 import { useUndo } from "@/hooks/use-undo";
+import { useCutMarks } from "@/hooks/use-cut-marks";
 import { useClipboardStore } from "@/stores/use-clipboard-store";
 import { useFilterStore } from "@/stores/use-filter-store";
 import { useBoardFilter } from "@/hooks/use-board-filter";
@@ -183,6 +184,9 @@ export default function StepsView() {
     () => foldHabitRuns(unfoldedRoot, reading.threshold, reading.labels),
     [unfoldedRoot, reading],
   );
+
+  // Cut on the Mindmap, where this view can paste it: marked here too.
+  const cutMarkIds = useCutMarks(tree, filteredRoot);
 
   /** A node on this Step or anywhere on the board — a fold card is only on the Step. */
   function lookup(id: string): MindmapNode | undefined {
@@ -585,6 +589,7 @@ export default function StepsView() {
           cardHeight={cardHeight}
           isHeader
           isSelected={cursor?.cell === "header"}
+          isCut={rawStepNode !== null && cutMarkIds.has(rawStepNode.id)}
           counts={headerCounts}
           onSelect={() => setSelection({ cell: "header" })}
           // You are already standing here, so there is nothing below this card to descend into; the
@@ -631,6 +636,7 @@ export default function StepsView() {
               onStepStatus={unlessDrawing(unlessBlocked(cycleStatus))}
               isHeader={false}
               isSelected={cursor?.cell === "child" && cursor.index === index}
+              isCut={cutMarkIds.has(child.id)}
               counts={cardCounts(child)}
               onSelect={() => setSelection({ cell: "child", nodeId: child.id })}
               onDescend={() => onDescend(child.id)}

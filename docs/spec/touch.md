@@ -50,7 +50,7 @@ Below 700 px:
 - **Bottom navigation** for the views, in this order: **Zen, List, Plan, Steps, Map**. It replaces
   the top bar's view selector. `Ctrl+M/L/P/S/J` still switch views from a keyboard.
 - **The top bar** holds, in order: a **☰ menu**, the **title**, the [tabs
-  control](#tabs-in-the-touch-layout), the **preset chip** and the agents' status, then the [hot square](#the-top-bar-square). The title is **"Arlesh" at the board's
+  control](#tabs-in-the-touch-layout), the **preset chip**, the cut chip while something is cut, and the agents' status, then the [hot square](#the-top-bar-square). The title is **"Arlesh" at the board's
   root** (decided with the user, 2026-11-02: the view's name is not repeated, the bottom
   navigation's highlighted tab says which view this is), and the breadcrumb inside a subtree. **In portrait the breadcrumb is `‹ {current node}`**:
   the chevron **or the current node's name** opens the full path as the `…` of the long form does (a
@@ -65,6 +65,9 @@ Below 700 px:
     Start, Do, Backlog and All, plus the List View's Unblock, Expectations, Review and On Agent while the
     List View is showing. In the Plan View and the Zen View the chip shows their locked preset and the sheet says
     why the others are unavailable, as the desktop control's disabled options do.
+  - **The cut chip** is drawn while a [cut is pending](mindmap-view.md#a-pending-cut): a phone can
+    cut from a node's long-press menu. It shows the scissors, the count and the ×, and tapping the
+    count opens the list of cut nodes as a bottom sheet, closed by a tap outside or Android's back.
   - **The ☰ menu** holds what the desktop top bar has beyond the view and preset: Filter (the menu,
     as a sheet), the Plan preset's scope while Plan is chosen, the command palette, Settings and the
     keyboard sheet.

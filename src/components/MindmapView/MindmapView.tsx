@@ -51,6 +51,9 @@ import { startFlow, convertToFlow } from "@/api/flows";
 import ConvertToFlowModal from "@/components/ConvertToFlowModal/ConvertToFlowModal";
 import UnfinishedChildrenModal from "@/components/UnfinishedChildrenModal/UnfinishedChildrenModal";
 import BacklogConfirmModal from "@/components/BacklogConfirmModal/BacklogConfirmModal";
+import { useCutMarks } from "@/hooks/use-cut-marks";
+import { useRevealRequest } from "@/hooks/use-reveal-request";
+import { splitCuttable } from "@/utils/cuttable";
 import { useTaskBacklog } from "@/hooks/use-task-backlog";
 import { useHandArchive } from "@/hooks/use-hand-archive";
 import { useTouchBoardCommands } from "@/hooks/use-touch-board-commands";
@@ -306,6 +309,10 @@ export default function MindmapView() {
     displayRoot, tree, collapsedNodeIds: collapsedWithGroups, dragSourceId, dragTargetId, orientation: mindmapOrientation,
   });
 
+  const cutMarkIds = useCutMarks(tree, displayRoot);
+  // A node asked for from the cut chip: selected and brought into view.
+  useRevealRequest(positions, canvasRef);
+
   // Follow the selection: when it *changes* to a node off the visible canvas (e.g. arrow navigation),
   // pan to it. Guarded on an actual selection change so layout shifts under a stable selection don't pan.
   const prevSelectedId = useRef<string | null>(null);
@@ -528,7 +535,12 @@ export default function MindmapView() {
     onMarkBroken: markBroken,
     onBindWait: openAsyncTemplate,
     onDeselect: () => { selectNode(null); },
-    onCut: (ids) => setClipboard({ operation: CLIPBOARD_OP.CUT, nodeIds: ids }),
+    onCut: (ids) => {
+      // A fold of Habit history is a drawing, with nothing to move: left out, and said.
+      const { cuttable, folded } = splitCuttable(ids);
+      if (folded[0] !== undefined) showToast({ nodeId: folded[0], message: t("warnings:cutFoldRefused") });
+      if (cuttable.length > 0) setClipboard({ operation: CLIPBOARD_OP.CUT, nodeIds: cuttable });
+    },
     onCopy: (ids) => setClipboard({ operation: CLIPBOARD_OP.COPY, nodeIds: ids }),
     onPaste,
     onEnterSubtree: enterSubtree,
@@ -626,6 +638,7 @@ export default function MindmapView() {
         collapsedNodeIds={effectiveCollapsedIds}
         selectedNodeIds={selectedNodeIds}
         focusExemptIds={focusExemptIds}
+        cutIds={cutMarkIds}
         editingNodeId={editingNodeId}
         dragTargetId={dragTargetId}
         dragSourceId={dragSourceId}
