@@ -16,6 +16,7 @@ import SettingsModal from "@/components/SettingsModal/SettingsModal";
 import { useSettingsStore } from "@/stores/use-settings-store";
 import SubtreeBreadcrumb from "./SubtreeBreadcrumb";
 import AgentStatus from "./AgentStatus";
+import CutChip from "@/components/CutChip/CutChip";
 import styles from "./TopBar.module.css";
 
 const GEAR_ICON = "⚙";
@@ -136,6 +137,8 @@ export default function TopBar() {
         </div>
 
         <div className={`${styles.side} ${styles.sideEnd}`}>
+          {/* A pending cut, in every view: how many, which, and the way to cancel. */}
+          <CutChip />
           {/* The agents' status: drawn only while something applies — the capacity lock, a pending
               agentic wait, or Agentic work In Progress. */}
           <AgentStatus />

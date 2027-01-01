@@ -1,0 +1,71 @@
+/* Filled with the accent so it is noticed; `--canvas-bg` reads on the accent in both themes (light
+   text on the light theme's deep accent, dark text on the dark theme's pale one). */
+.chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--canvas-bg);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.open,
+.cancel {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  gap: var(--space-1);
+}
+
+.open {
+  padding: 2px var(--space-1) 2px var(--space-2);
+}
+
+.cancel {
+  padding: 0 var(--space-2) 2px var(--space-1);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.open:hover,
+.cancel:hover {
+  background: color-mix(in srgb, var(--canvas-bg) 18%, transparent);
+}
+
+.open:focus-visible,
+.cancel:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+/* The phone's top bar: finger-sized. */
+.compact .open,
+.compact .cancel {
+  min-height: 32px;
+  touch-action: manipulation;
+}
+
+.narrow {
+  display: none;
+}
+
+/* A narrow desktop window: the scissors and the count only. */
+@media (max-width: 999.98px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: inline;
+  }
+}

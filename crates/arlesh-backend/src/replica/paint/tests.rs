@@ -73,3 +73,19 @@ fn a_tasks_status_is_painted_as_the_board_will_serve_it_or_not_at_all() {
     assert!(!items[0].fields.contains_key("status"));
     assert_eq!(items[0].fields["title"], json!("T"));
 }
+
+/// A drag goes through the same kind of gesture, and shows as it did: the board says where.
+#[test]
+fn only_the_moves_of_a_paste_are_told_from_the_arguments() {
+    let steps = serde_json::json!([
+        { "op": "move", "kind": "domain", "id": "a", "parent_kind": "aspect", "parent": "b", "position": 1 },
+        { "op": "duplicate", "kind": "task", "id": "c", "parent_kind": "task", "parent_id": "d", "position": 2 },
+    ]);
+
+    let shown = moved(&serde_json::json!(["paste", steps.clone()]));
+
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].id, "a");
+    assert_eq!(shown[0].fields.get("parent_type"), None);
+    assert!(moved(&serde_json::json!(["move-node", steps])).is_empty());
+}

@@ -165,6 +165,18 @@ pub struct Db<M: SessionMode> {
     /// put back at the commit. `None` when nothing was stamped: a pooled session, a desktop one,
     /// or a read-only one.
     restore_client: Option<String>,
+    /// The plan checks of a run of writes, held back to be made once.
+    plans: PlanChecks,
+}
+
+/// What a session knows of its own plan checks (`crate::mindmap::plan_guard`).
+#[derive(Debug, Default)]
+struct PlanChecks {
+    /// The nodes written while checks are held, or `None` when each write checks itself.
+    held: Option<Vec<String>>,
+    /// How many times the board was audited through this session.
+    #[cfg(test)]
+    audits: u32,
 }
 
 impl<M: SessionMode> Db<M> {
@@ -288,6 +300,40 @@ impl<M: SessionMode> Db<M> {
 }
 
 impl Db<Transactional> {
+    /// Holds back the plan checks of the writes that follow, until [`Self::release_plan_checks`].
+    /// For a run of writes made or refused together, which one audit of the board can judge.
+    pub(crate) fn hold_plan_checks(&mut self) {
+        self.plans.held = Some(Vec::new());
+    }
+
+    /// Takes the nodes whose plan checks were held; the writes that follow check themselves again.
+    pub(crate) fn release_plan_checks(&mut self) -> Vec<String> {
+        self.plans.held.take().unwrap_or_default()
+    }
+
+    /// Adds `written` to the held checks, answering whether they are held.
+    pub(crate) fn hold_plan_check(&mut self, written: &[String]) -> bool {
+        match &mut self.plans.held {
+            Some(held) => {
+                held.extend_from_slice(written);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Notes one audit of the board, for the tests that hold a gesture to its number.
+    #[cfg(test)]
+    pub(crate) fn note_plan_audit(&mut self) {
+        self.plans.audits += 1;
+    }
+
+    /// How many times the board was audited through this session.
+    #[cfg(test)]
+    pub(crate) fn plan_audits(&self) -> u32 {
+        self.plans.audits
+    }
+
     /// Runs `step` inside a savepoint: when it fails, everything it wrote is taken back and the
     /// transaction carries on as it was before it. For a gesture that tolerates a refusal of one of
     /// its writes — planning ten Tasks of which one cannot take the Plan — without letting that
@@ -445,6 +491,7 @@ impl SessionFactory {
             handle,
             client: self.client.clone(),
             restore_client: None,
+            plans: PlanChecks::default(),
         })
     }
 
@@ -483,6 +530,7 @@ impl SessionFactory {
                 handle,
                 client: self.client.clone(),
                 restore_client: None,
+                plans: PlanChecks::default(),
             });
         }
         let mut handle = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -495,6 +543,7 @@ impl SessionFactory {
             handle,
             client: self.client.clone(),
             restore_client,
+            plans: PlanChecks::default(),
         })
     }
 }
@@ -516,6 +565,7 @@ impl SessionFactory {
             handle,
             client: self.client.clone(),
             restore_client: None,
+            plans: PlanChecks::default(),
         })
     }
 }

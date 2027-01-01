@@ -24,6 +24,7 @@ use crate::{
         },
     },
     infos::model::{CreateInfoRequest, UpdateInfoRequest},
+    mindmap::plan_guard,
     nodes::{composite, id::NodeId, write},
     tasks::model::{
         CreateCommitmentRequest, CreateExpectationRequest, CreateGoalRequest, CreateTaskRequest,
@@ -328,6 +329,14 @@ pub async fn run(
     now: NaiveDateTime,
 ) -> Result<Vec<Value>, WireError> {
     let mut answers: Vec<Value> = Vec::with_capacity(steps.len());
+    // A run of moves lands or is refused as a whole, so the plan rules are read off the board once,
+    // after the last: a derive of the board for each node is what made a paste take seconds.
+    let moves_only = steps
+        .iter()
+        .all(|entry| !entry.may_be_refused && matches!(entry.step, GestureStep::Move { .. }));
+    if moves_only {
+        db.hold_plan_checks();
+    }
     for entry in steps {
         let answer = if entry.may_be_refused {
             let made = answers.clone();
@@ -345,6 +354,12 @@ pub async fn run(
             Box::pin(run_one(db, entry.step, &answers, now)).await?
         };
         answers.push(answer);
+    }
+    let written = db.release_plan_checks();
+    if !written.is_empty() {
+        plan_guard::check(db, now, &written)
+            .await
+            .map_err(WireError::from_error)?;
     }
     Ok(answers)
 }
@@ -633,7 +648,7 @@ fn wire<T: Serialize, E: Into<crate::error::AppError>>(
 /// writes it: a Task-like node names a Goal, Task or Commitment by its kind and any domains-table
 /// row as `project`; an Info names any board node; a Flow hangs from an Aspect, Domain, Project
 /// or Goal; a Flow item from its Flow or another item.
-fn parent_type(kind: &str, parent_kind: &str) -> Result<String, WireError> {
+pub fn parent_type(kind: &str, parent_kind: &str) -> Result<String, WireError> {
     let refused =
         || WireError::invalid_request(format!("a {kind} cannot hang from a {parent_kind}"));
     match kind {
@@ -843,3 +858,6 @@ fn flow_item_type(kind: &str) -> Result<FlowItemType, WireError> {
         ))),
     }
 }
+
+#[cfg(test)]
+mod tests;

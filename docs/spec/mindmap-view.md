@@ -46,7 +46,7 @@ The root of the map is "Arlesh" (top level). Aspect cells are its direct childre
 - `Ctrl+O` — search for a node by title *(a [global binding](tabs.md) — declared once, not per view)*; archived nodes are left out unless Settings says otherwise (see [*Archived nodes in search*](#search-archived))
 - `Alt+Enter`, `Alt+E`, `Alt+S` *in the `Ctrl+O` search* — act on the highlighted row, see [*Acting on a search result*](#search-result-actions)
 - `Alt+F` — toggle the [Filter menu](#filter-menu); `Ctrl+F` — the [filter search](#filter-search) *(both [global bindings](tabs.md) — declared once, not per view)*; `Alt+A` / `Alt+P` / `Alt+S` / `Alt+D` / `Alt+B` — jump to the **All / Plan / Start / Do / Backlog** status preset (matched by physical key)
-- `Escape` — deselect (this one stays per view: only a view knows its selection); `Shift+Escape` — go back one level when inside a subtree; `Ctrl+Escape` — go back to the root *(a [global binding](tabs.md) — declared once, not per view)*
+- `Escape` — cancel a [pending cut](#a-pending-cut), else deselect (this one stays per view: only a view knows its selection); `Shift+Escape` — go back one level when inside a subtree; `Ctrl+Escape` — go back to the root *(a [global binding](tabs.md) — declared once, not per view)*
 - `Ctrl+Z` — undo the last thing you did to the board; `Ctrl+Shift+Z` (or `Ctrl+Y`) — redo it
 - `Ctrl+L` — show the List View, `Ctrl+P` the Plan View, `Ctrl+S` the Steps View, `Ctrl+J` the [Zen View](zen-view.md), `Ctrl+M` the Mindmap (one chord per view, not a cycle — see [*Tabs*](tabs.md)); `Ctrl+Shift+/` — open the keyboard cheat-sheet; `Ctrl+Q` — quit; `F1` — open [Help](tabs.md) *(global bindings, as are the [tab shortcuts](tabs.md))*
 - `Right-click` — context menu (enter subtree, rename, cut / copy / paste, flows, **Archive** / **Unarchive** on a stored Task or Commitment, delete)
@@ -77,6 +77,33 @@ What can't go under the target is held to the rule a **cut and paste** is: an As
 **A node, not a kind.** Whether something can hang under a node is asked of the **node**, never of its kind alone. A kind cannot tell a real row from a drawing of one, and three nodes on the canvas wear a kind that would otherwise say yes: the synthetic root, a **folded run of Habit history** (a tally and a span standing in for many iterations), and a **Habit occurrence**. An occurrence is a row ([Derived nodes](virtual-nodes.md)): it holds children of its own — created there, or moved there by cut and paste or a drag, each hung on that one iteration — and takes anything its kind takes except a Flow or a flow item, which belong to the template it is a repetition of. Nothing is *copied* onto it, since a copy is a stored row made under a stored parent. A folded run and the root hold nothing. The kind rule underneath is **exhaustive**: a kind it has not been taught about is refused, not permitted, so a new node kind arrives unable to parent anything rather than able to parent everything — which is how a folded run came to accept children in the first place.
 
 **Modals and focus.** `Escape` dismisses any modal, and a modal is dismissable the instant it appears — so every modal **takes focus when it opens**, because dismissal is handled on the dialog element itself and a dialog holding no focus would not hear the key until the user tabbed or clicked into it first. Where that focus lands is decided per modal, not by DOM order. An **editor** focuses its own first field and selects its contents, so typing replaces the title rather than appending to it. A modal that exists to be **answered** focuses the answer that is safe to give by reflex: `WarningConfirmModal`, the convert-to-flow prompt and the commitment-window prompt focus **Cancel**, so the consequences are read before anything acts on them, while `DeleteConfirmModal` focuses **Delete**, the one case where the answer is known before the modal opens and confirming should stay a single key. Opening focus never lands on a toggle, where a reflex `Space` would change a stored setting instead of dismissing the dialog.
+
+## A pending cut
+
+**On the nodes.** A cut node, and everything beneath it, is **faded with a dashed outline** (user,
+2027-01-01). The selection's and Overdue's outline colours still show, dashed; an outline with no
+colour of its own takes the text colour, so the dashes read. The fade is the one archived and
+focus-exempt nodes already have, never applied twice: the dashes are what tells a cut node apart.
+**A copy marks nothing.** Habit history folded into one node cannot be cut: it is left out of the
+cut, and said.
+
+**From anywhere.** While something is cut, every tab's top bar holds a chip filled in the accent:
+scissors, the count (“3 cut”) and an **×** that cancels. The count is of the nodes you cut, not of
+what is beneath them, and a cut node beneath another cut one is left out. A narrow window draws the
+scissors and the number only. Clicking the chip opens a popover naming the cut nodes, each with its
+kind's glyph, in a list that scrolls, with a **Cancel the cut** button. `Escape`, a click outside or
+a second click on the chip closes the popover, and leaves the cut alone.
+
+**Clicking a name** goes to that node and keeps the cut. On the Mindmap it is selected and brought
+into view; one the filter, a collapsed branch or the entered subtree keeps off the canvas is
+**entered**, as `Ctrl+O` does. In every other view it is entered, as `Ctrl+O` does there.
+
+**How it ends.** Pasting (as the paste is asked for, not when it is saved; a refused paste leaves
+the cut as it was), copying something else, the ×, or `Escape`. A cut node deleted meanwhile
+leaves the cut, and a cut left with none ends.
+
+**Escape order**, in every view: an open modal, popover, menu or rename first, then the cut, then the
+selection. `Shift+Escape` and `Ctrl+Escape` are unchanged.
 
 **Entering a subtree:** Right-clicking a cell and selecting "Enter" re-roots the map at that cell; `Ctrl+O` does the same from the node search, in either view. Navigation back: any ancestor segment of the top bar's **breadcrumb** — including the middle of a deep chain, which the keys cannot reach in one step — `Shift+Escape` (up one level), or `Ctrl+Escape` (straight back to the root).
 

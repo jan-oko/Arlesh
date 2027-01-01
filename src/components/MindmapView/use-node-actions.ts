@@ -13,7 +13,8 @@ import { useRefusalSentences } from "@/hooks/use-refusal-sentences";
 import type { TypedChildKind } from "@/utils/node-meta";
 import type { TaskAgentic } from "@/api/tasks";
 import { storedAgenticState } from "@/utils/agentic";
-import { CLIPBOARD_OP } from "@/stores/use-clipboard-store";
+import { CLIPBOARD_OP, useClipboardStore } from "@/stores/use-clipboard-store";
+import { rememberCutPaste } from "@/utils/cut-restore";
 import { withGesture } from "@/api/gesture";
 import { getErrorMessage } from "@/api/errors";
 import { useStatusCycle } from "@/hooks/use-status-cycle";
@@ -317,14 +318,22 @@ export function useNodeActions({
         const sourceNode = findNode(tree, nodeId);
         return sourceNode === undefined ? [] : [{ id: nodeId, kind: sourceNode.kind }];
       });
+      // A pasted cut ends now, not when the write does: the backend shows the nodes under their
+      // new parent before it writes them, and the marks go as they move.
+      const cut = isCopy ? null : clipboard;
+      if (cut !== null) {
+        setClipboard(null);
+        rememberCutPaste(cut);
+      }
       void withGesture(label, async () => {
         leftBehind.push(...await pasteNodes(items, targetId, targetNode.kind, basePosition, isCopy));
-        if (!isCopy) setClipboard(null);
       }).then(() => {
         const skipped = sayRefusals(occurrenceChildrenLeftBehind(leftBehind));
         if (skipped !== "") showToast({ nodeId: targetId, message: skipped });
       }).catch((err: unknown) => {
         console.error(`${LOG_PREFIX} paste failed:`, err);
+        // A refused paste leaves the cut as it was, unless something else was cut or copied since.
+        if (cut !== null && useClipboardStore.getState().clipboard === null) setClipboard(cut);
         // Every refusal the *backend* raises — a CHECK constraint, a cycle, a foreign key — used
         // to reach the user as nothing at all: a board that silently did not change, which is
         // worse than a wrong reason or a generic one.

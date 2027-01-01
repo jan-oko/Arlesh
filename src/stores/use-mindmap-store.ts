@@ -54,6 +54,8 @@ export interface MindmapStore {
    * (selects the row, which scrolls into view) and clears it. Working state, never persisted.
    */
   requestedSelection: string | null;
+  /** A node the Mindmap is asked to select and bring into view (`use-reveal-request.ts`). */
+  requestedReveal: string | null;
   /**
    * The open wait a notification is about, with whether to put the keyboard in its box, not yet
    * found drawn. The List View takes it once the box is on screen: it scrolls the box into view and,
@@ -76,6 +78,8 @@ export interface MindmapStore {
    * Asks this tab's view to select `id` once it can, and to show `wait` if given; see
    * {@link MindmapStore.requestedSelection} and {@link MindmapStore.requestedWait}.
    */
+  requestReveal: (id: string) => void;
+  clearRequestedReveal: () => void;
   requestSelection: (id: string, wait?: RequestedWait) => void;
   /** The view took the request. */
   clearRequestedSelection: () => void;
@@ -146,6 +150,7 @@ export function createMindmapStore(
     expandedHabitGroupIds,
     pendingToast: null,
     requestedSelection: null,
+    requestedReveal: null,
     requestedWait: null,
     subtreeNav: null,
     searchOpen: false,
@@ -250,6 +255,8 @@ export function createMindmapStore(
         };
       }),
 
+    requestReveal: (id) => set({ requestedReveal: id }),
+    clearRequestedReveal: () => set({ requestedReveal: null }),
     requestSelection: (id, wait) => set({ requestedSelection: id, requestedWait: wait ?? null }),
     clearRequestedWait: () => set({ requestedWait: null }),
     clearRequestedSelection: () => set({ requestedSelection: null }),

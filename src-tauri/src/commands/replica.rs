@@ -21,6 +21,7 @@ struct DroppedPayload {
     count: usize,
     maybe_saved: usize,
     reason: &'static str,
+    nodes: std::collections::BTreeSet<String>,
 }
 
 /// A callback for the Replica that emits [`REPLICA_DROPPED`] to every window.
@@ -37,6 +38,7 @@ pub fn dropped_notifier<R: Runtime>(app: &tauri::AppHandle<R>) -> OnDropped {
             count: dropped.count,
             maybe_saved: dropped.maybe_saved,
             reason,
+            nodes: dropped.nodes,
         };
         if let Err(error) = app.emit(REPLICA_DROPPED, payload) {
             tracing::warn!(error = %error, "could not tell the windows writes were taken back");

@@ -50,6 +50,13 @@
   "tearOffLastTab": "This is the window's only tab — tearing it off would leave the window empty. Open another tab first, or move this one into a window that is already open.",
   "checkTaskPrefix": "Check task prefix",
   "checkTaskPrefixReset": "Default",
+  "cutChip": {
+    "count_one": "{{count}} cut",
+    "count_other": "{{count}} cut",
+    "cancel": "Cancel the cut",
+    "list": "Cut nodes",
+    "hint": "Click one to go to it"
+  },
   "agentStatus": {
     "review_one": "{{count}} agentic task waiting for your review.",
     "review_other": "{{count}} agentic tasks waiting for your review.",

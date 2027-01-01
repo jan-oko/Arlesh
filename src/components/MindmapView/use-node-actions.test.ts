@@ -609,6 +609,24 @@ describe("useNodeActions — onPaste", () => {
     consoleError.mockRestore();
   });
 
+  it("ends a pasted cut as the paste is asked for, and brings it back when it is refused", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const clipboard = { operation: CLIPBOARD_OP.CUT, nodeIds: ["task-5"] };
+    let refuse: (reason: Error) => void = () => undefined;
+    const opts = makeOpts({
+      clipboard,
+      pasteNodes: vi.fn().mockReturnValue(new Promise<never>((_, reject) => { refuse = reject; })),
+    });
+    const { result } = renderHook(() => useNodeActions(opts));
+    act(() => { result.current.onPaste("goal-2"); });
+    // Before the write has answered: the marks go as the nodes move.
+    expect(opts.setClipboard).toHaveBeenLastCalledWith(null);
+    await vi.waitFor(() => expect(opts.pasteNodes).toHaveBeenCalled());
+    refuse(new Error("would create a cycle"));
+    await vi.waitFor(() => expect(opts.setClipboard).toHaveBeenLastCalledWith(clipboard));
+    consoleError.mockRestore();
+  });
+
   it("a backend refusal is said in the same toast as the skip notice, after it", async () => {
     // Both come from one gesture and the store holds one pending toast, so the skips wait for the
     // paste to finish and are said together with the failure rather than taken off screen unsaid.

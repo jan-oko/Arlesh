@@ -168,9 +168,15 @@ async fn a_server_refusal_rolls_back_reruns_and_toasts_once() {
         vec![Dropped {
             count: 2,
             maybe_saved: 0,
-            reason: DropReason::Refused
+            reason: DropReason::Refused,
+            nodes: notices[0].nodes.clone(),
         }],
         "the refused write and the one that no longer applies, said once"
+    );
+    assert_eq!(
+        notices[0].nodes,
+        std::collections::BTreeSet::from([doomed.to_string()]),
+        "both lost writes are of the one node"
     );
     let held = tasks(&rig).await;
     assert!(held.iter().all(|task| task.id != doomed));
@@ -204,12 +210,15 @@ async fn a_lost_connection_rolls_back_drops_unsent_and_goes_read_only() {
     })
     .await;
 
+    let notices = rig.dropped.lock().expect("lock").clone();
+    assert_eq!(notices[0].nodes.len(), 2, "the unsent and the in-flight");
     assert_eq!(
-        rig.dropped.lock().expect("lock").clone(),
+        notices,
         vec![Dropped {
             count: 1,
             maybe_saved: 1,
-            reason: DropReason::Unreachable
+            reason: DropReason::Unreachable,
+            nodes: notices[0].nodes.clone(),
         }]
     );
     assert_eq!(
@@ -599,7 +608,8 @@ async fn a_server_answer_that_differs_from_the_prediction_is_said_once() {
         vec![Dropped {
             count: 1,
             maybe_saved: 0,
-            reason: DropReason::Differed
+            reason: DropReason::Differed,
+            nodes: Default::default(),
         }]
     );
     rig.converge().await;

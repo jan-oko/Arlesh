@@ -11,6 +11,7 @@ import { useMindmapData } from "@/components/MindmapView/use-mindmap-data";
 import { fixtureRowId } from "@/test/node-fixture";
 import { ordinary } from "@/utils/status-mapping";
 import { ALL_FILTER } from "@/test/all-filter";
+import { useClipboardStore } from "@/stores/use-clipboard-store";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -133,6 +134,7 @@ beforeEach(() => {
     selectedNodeId: null, selectedNodeIds: new Set(),
   });
   useViewStore.setState({ stepsZoom: 3 });
+  useClipboardStore.setState({ clipboard: null });
 });
 
 describe("a Step", () => {
@@ -939,5 +941,43 @@ describe("an Overdue card", () => {
     expect(selectedCardId()).toBe(`task-${storedRowId(1)}`);
     expect(stepCard(`task-${storedRowId(1)}`).className).toMatch(/overdue/);
     expect(stepCard(`task-${storedRowId(1)}`).className).toMatch(/selected/);
+  });
+});
+
+describe("a pending cut", () => {
+  const cutCards = () => [...document.querySelectorAll('[data-step-card][class*="cut"]')]
+    .map((el) => el.getAttribute("data-step-card"));
+  const goal = `goal-${storedRowId(1)}`;
+  const task = `task-${storedRowId(1)}`;
+  const board = () => mockTree([n(goal, "goal", { children: [n(task, "task")] })]);
+
+  it("marks the cut card, and the cards beneath a cut node", () => {
+    board();
+    useClipboardStore.setState({ clipboard: { operation: "cut", nodeIds: [goal] } });
+    const { unmount } = render(<StepsView />);
+    expect(cutCards()).toEqual([goal]);
+    unmount();
+    useMindmapStore.setState({ subtreeRootId: goal });
+    render(<StepsView />);
+    expect(cutCards()).toEqual([goal, task]);
+  });
+
+  it("marks nothing for a copy", () => {
+    board();
+    useClipboardStore.setState({ clipboard: { operation: "copy", nodeIds: [goal] } });
+    render(<StepsView />);
+    expect(cutCards()).toEqual([]);
+  });
+
+  it("is cancelled by the first Escape, and the second deselects", () => {
+    board();
+    useClipboardStore.setState({ clipboard: { operation: "cut", nodeIds: [goal] } });
+    render(<StepsView />);
+    press("ArrowDown");
+    press("Escape");
+    expect(useClipboardStore.getState().clipboard).toBeNull();
+    expect(selectedCardId()).toBe(goal);
+    press("Escape");
+    expect(selectedCardId()).toBeNull();
   });
 });

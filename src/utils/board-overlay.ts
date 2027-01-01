@@ -21,8 +21,22 @@ function holds(at: HeldAt, epoch: string, revision: number): boolean {
   return at.epoch === epoch && at.revision !== null && at.revision >= revision;
 }
 
-/** `overlay` with `item` over it, newer fields winning; unchanged when the board already holds it. */
+/** `overlay` without what `item` painted: the write it was shown ahead of was refused. */
+function withdraw(overlay: Overlay, item: BoardItem): Overlay {
+  const next = new Map(overlay);
+  for (const node of item.items) {
+    const painted = next.get(node.id);
+    if (painted?.epoch === item.epoch && painted.revision === item.revision) next.delete(node.id);
+  }
+  return next.size === overlay.size ? overlay : next;
+}
+
+/**
+ * `overlay` with `item` over it, newer fields winning; unchanged when the board already holds it.
+ * A withdrawn item takes its paint off instead.
+ */
 export function withItem(overlay: Overlay, item: BoardItem, at: HeldAt): Overlay {
+  if (item.withdrawn === true) return withdraw(overlay, item);
   if (holds(at, item.epoch, item.revision)) return overlay;
   const next = new Map(overlay);
   for (const node of item.items) {
@@ -61,5 +75,10 @@ export function paintLoad(load: MindmapLoad, overlay: Overlay): MindmapLoad {
     commitments: paintList(load.commitments, overlay),
     expectations: paintList(load.expectations, overlay),
     infos: paintList(load.infos, overlay),
+    flows: paintList(load.flows, overlay),
+    flow_goals: paintList(load.flow_goals, overlay),
+    flow_tasks: paintList(load.flow_tasks, overlay),
+    flow_commitments: paintList(load.flow_commitments, overlay),
+    flow_expectations: paintList(load.flow_expectations, overlay),
   };
 }

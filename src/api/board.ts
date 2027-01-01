@@ -105,6 +105,8 @@ export interface BoardItem {
   epoch: string;
   revision: number;
   items: PaintedNode[];
+  /** These nodes were shown ahead of a write that was then refused: take them back. */
+  withdrawn?: boolean;
 }
 
 /** One node with a change that is not finished (ADR 0017, *Three stages*). */

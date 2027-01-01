@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 import { listenReplicaDropped } from "@/api/replica";
 import type { ReplicaDropReason } from "@/api/replica";
 import { activeTabStores } from "@/hooks/use-system-back";
+import { restoreDroppedCut } from "@/utils/cut-restore";
 
 /** The notice for one `replica-dropped` event. */
 function replicaMessage(t: TFunction<"warnings">, { count, saved, reason }: { count: number; saved: number; reason: ReplicaDropReason }): string {
@@ -25,7 +26,8 @@ export function useReplicaToasts(): void {
   useEffect(() => {
     let subscribed = true;
     let unlisten: (() => void) | null = null;
-    void listenReplicaDropped(({ count, maybe_saved: saved, reason }) => {
+    void listenReplicaDropped(({ count, maybe_saved: saved, reason, nodes = [] }) => {
+      restoreDroppedCut(nodes);
       const message = replicaMessage(t, { count, saved, reason });
       activeTabStores()?.mindmap.getState().showToast({ nodeId: "", message });
     }).then((stop) => {

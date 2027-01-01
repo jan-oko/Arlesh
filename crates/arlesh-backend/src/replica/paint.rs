@@ -7,10 +7,15 @@
 //! changed. The one value the board may show other than as stored, a Task's status, is painted as
 //! the board will serve it, where that can be told without deriving the whole board
 //! (`tasks::compound::serve_without_the_board`); everything else derived waits for the board.
+//!
+//! One press is shown before its write instead: the paste of a cut ([`moved`]).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use arlesh_core::tasks::model::Task;
+use arlesh_core::{
+    nodes::gestures::{steps, GestureName},
+    tasks::model::Task,
+};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -33,6 +38,9 @@ pub struct ItemPaint {
     pub revision: u64,
     /// The nodes.
     pub items: Vec<PaintedNode>,
+    /// The write these nodes were shown ahead of was refused: the window takes them back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
 }
 
 /// Told what a press shows at once: the shell turns it into `board-item`.
@@ -115,6 +123,38 @@ pub fn painted(
             (!fields.is_empty()).then_some(PaintedNode { id, fields })
         })
         .collect()
+}
+
+/// Where the paste of a cut puts its nodes, told from the gesture's arguments alone, so it can be
+/// shown before the gesture runs: it is the one press whose write takes long enough to be seen.
+/// `args` are `run_gesture`'s; another gesture, and a step that is not a move, shows nothing.
+pub fn moved(args: &Value) -> Vec<PaintedNode> {
+    if serde_json::from_value::<GestureName>(args[0].clone()).ok() != Some(GestureName::Paste) {
+        return Vec::new();
+    }
+    args[1]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(moved_by)
+        .collect()
+}
+
+fn moved_by(step: &Value) -> Option<PaintedNode> {
+    if step["op"] != "move" {
+        return None;
+    }
+    let kind = step["kind"].as_str()?;
+    let id = step["id"].as_str()?.to_owned();
+    let mut fields = Map::new();
+    fields.insert("parent_id".to_owned(), step["parent"].as_str()?.into());
+    fields.insert("position".to_owned(), step["position"].as_i64()?.into());
+    // A Domain, Project or Tag hangs by id alone.
+    if !matches!(kind, "domain" | "project" | "tag") {
+        let link = steps::parent_type(kind, step["parent_kind"].as_str()?).ok()?;
+        fields.insert("parent_type".to_owned(), link.into());
+    }
+    Some(PaintedNode { id, fields })
 }
 
 #[cfg(test)]

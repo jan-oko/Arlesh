@@ -24,6 +24,8 @@ export interface ReplicaDropped {
   /** Of the changes on their way when the connection was lost, how many the server may have saved. */
   maybe_saved: number;
   reason: ReplicaDropReason;
+  /** The board's ids of the nodes whose changes were not made, or may not have been. */
+  nodes?: string[];
 }
 
 /** Whether `value` is a {@link ReplicaDropped}, as the backend sends it. */

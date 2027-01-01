@@ -14,13 +14,15 @@ use arlesh_core::{
 };
 use serde_json::{json, Value};
 
+use arlesh_core::nodes::gestures::{steps::StepEntry, GestureName};
+
 use super::{
     paint::ItemPaint,
     tests::{first_project, session, task, Rig},
 };
 use crate::{
     commitments::CommitmentsPort, expectations::WaitsPort, flows::FlowsPort,
-    gestures::GesturesPort, tasks::TasksPort, undo::UndoPort,
+    gestures::GesturesPort, node_gestures::NodeGesturesPort, tasks::TasksPort, undo::UndoPort,
 };
 use arlesh_core::tasks::rules::gestures::StatusStep;
 
@@ -623,4 +625,72 @@ async fn a_release_an_archive_and_a_goal_status_show_at_once() {
         );
     }
     rig.gate.release();
+}
+
+/// The steps of a cut pasted under `target`: each of `ids` moved there, in order.
+fn paste_under(ids: &[&NodeId], target: arlesh_core::nodes::id::RowId) -> Vec<StepEntry> {
+    ids.iter()
+        .enumerate()
+        .map(|(position, id)| {
+            serde_json::from_value(json!({
+                "op": "move", "kind": "task", "id": id,
+                "parent_kind": "project", "parent": target, "position": position,
+            }))
+            .expect("a step")
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_pasted_cut_is_shown_under_its_target_and_marked_unfinished() {
+    let (rig, made) = rig_with_task().await;
+    let project = first_project(&rig).await;
+    let before = items(&rig).len();
+    rig.gate.hold();
+
+    rig.replica
+        .run_gesture(GestureName::Paste, paste_under(&[&made.id], project))
+        .await
+        .expect("a paste");
+
+    let shown = &items(&rig)[before];
+    assert_eq!(shown.items[0].id, made.id.to_string());
+    assert_eq!(shown.items[0].fields["parent_id"], json!(project));
+    assert_eq!(shown.items[0].fields["parent_type"], "project");
+    assert_eq!(shown.items[0].fields["position"], 0);
+    assert!(!shown.withdrawn);
+    let told = rig.pendings.lock().expect("lock").last().cloned();
+    assert!(told
+        .expect("a telling")
+        .nodes
+        .iter()
+        .any(|node| node.id == made.id.to_string()));
+    rig.gate.release();
+}
+
+/// The item is shown before the write is made, so a write that is then refused has something to
+/// take back.
+#[tokio::test]
+async fn a_refused_paste_takes_back_what_it_showed() {
+    let (rig, made) = rig_with_task().await;
+    let project = first_project(&rig).await;
+    let before = items(&rig).len();
+    let missing = NodeId::from(arlesh_core::nodes::id::nil_row_id());
+
+    rig.replica
+        .run_gesture(
+            GestureName::Paste,
+            paste_under(&[&made.id, &missing], project),
+        )
+        .await
+        .expect_err("no such Task");
+    // The caller hears the refusal as the write fails, which may be before the window does.
+    quiet(&rig).await;
+
+    let shown = items(&rig)[before..].to_vec();
+    assert_eq!(shown.len(), 2);
+    assert!(!shown[0].withdrawn);
+    assert!(shown[1].withdrawn);
+    assert_eq!(shown[1].revision, shown[0].revision);
+    assert_eq!(shown[1].items[0].id, made.id.to_string());
 }

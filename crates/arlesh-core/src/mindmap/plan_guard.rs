@@ -22,6 +22,8 @@ use super::rules::plans::{refusal_message, PlanAudit};
 
 /// The board's plan audit at `now`, read inside the write's transaction.
 pub async fn audit(db: &mut Db<Transactional>, now: NaiveDateTime) -> Result<PlanAudit, AppError> {
+    #[cfg(test)]
+    db.note_plan_audit();
     Ok(super::load_within(
         db,
         now,
@@ -33,12 +35,16 @@ pub async fn audit(db: &mut Db<Transactional>, now: NaiveDateTime) -> Result<Pla
 }
 
 /// Refuses the write just made when it left a plan rule broken within its reach — the nodes in
-/// `written` (keyed as the board keys a node) and everything beneath them.
+/// `written` (keyed as the board keys a node) and everything beneath them. While the session holds
+/// its checks, the nodes are only noted: whoever holds them checks them all at once.
 pub async fn check(
     db: &mut Db<Transactional>,
     now: NaiveDateTime,
     written: &[String],
 ) -> Result<(), AppError> {
+    if db.hold_plan_check(written) {
+        return Ok(());
+    }
     let after = audit(db, now).await?;
     refuse(&after, written)
 }
