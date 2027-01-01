@@ -96,10 +96,7 @@ fn rows<'a>(board: &'a Value, collection: &str) -> impl Iterator<Item = &'a Valu
 fn subtree<'a>(board: &'a Value, roots: &[Root]) -> HashSet<&'a str> {
     let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut held: HashSet<&str> = HashSet::new();
-    for row in NODES
-        .iter()
-        .flat_map(|collection| rows(board, collection))
-    {
+    for row in NODES.iter().flat_map(|collection| rows(board, collection)) {
         let Some(id) = row["id"].as_str() else {
             continue;
         };

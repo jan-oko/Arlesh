@@ -390,9 +390,8 @@ async fn paste_bench() {
                 if answered.0.is_err() {
                     continue;
                 }
-                let write = rig.replica.press_timings().last().map(|press| press.write);
                 println!(
-                    "{label} {op}: {} node(s), subtree {}: item {item:?} answered {:?} board {board:?} write {write:?}",
+                    "{label} {op}: {} node(s), subtree {}: item {item:?} answered {:?} board {board:?}",
                     chosen.len(),
                     chosen.first().map(&beneath).unwrap_or_default(),
                     answered.1
@@ -421,8 +420,7 @@ async fn paste(rig: &Rig, op: &str, nodes: &[NodeId], target: RowId) -> Result<(
                     "parent_kind": "project", "parent_id": target, "position": position,
                 })
             };
-            serde_json::from_value(step)
-            .expect("a step")
+            serde_json::from_value(step).expect("a step")
         })
         .collect();
     rig.replica

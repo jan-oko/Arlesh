@@ -786,7 +786,11 @@ async fn a_pasted_copy_is_shown_with_what_is_beneath_it_under_the_ids_it_gets() 
     rig.converge().await;
     quiet(&rig).await;
     for title in ["Stepped", "Beneath"] {
-        assert_eq!(titled(&rig, title).await.len(), 2, "no duplicate of {title}");
+        assert_eq!(
+            titled(&rig, title).await.len(),
+            2,
+            "no duplicate of {title}"
+        );
     }
     for id in copies {
         let held = [titled(&rig, "Stepped").await, titled(&rig, "Beneath").await].concat();
