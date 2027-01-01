@@ -25,6 +25,13 @@ pub const WITHDRAWN: &str = "withdraw";
 /// so: the fact still holds, and it is not to be announced again.
 pub const SETTLED: &str = "settled";
 
+/// The value of an Overdue event that stands for "New task" too: the Task was born Overdue. A
+/// phone with the Overdue channel switched off shows it as a new Task.
+pub const WITH_NEW: &str = "with_new";
+
+/// [`WITH_NEW`], of a Task already begun.
+pub const WITH_NEW_BEGUN: &str = "with_new_begun";
+
 /// Whether an event of this value takes a notification down.
 pub fn is_withdrawal(value: &str) -> bool {
     value == WITHDRAWN || value == SETTLED
@@ -33,6 +40,10 @@ pub fn is_withdrawal(value: &str) -> bool {
 /// What an app says it supports when it can be told to take down a notification of an agent's
 /// wait, or of an Overdue or new Task, and keeps what must not be lost when it does.
 pub const SUPPORTS_CLOSED_WITHDRAWAL: &str = "closed_withdrawal";
+
+/// What an app says it supports when it can show a Task born Overdue under whichever of the
+/// Overdue and New task channels the user left on, so that it is sent one message for both.
+pub const SUPPORTS_NEW_OR_OVERDUE: &str = "new_or_overdue";
 
 /// The kind of event a notification tells of. Each is one Android notification channel, named by
 /// [`Channel::as_str`], so the user can switch each off in the system settings.

@@ -1109,3 +1109,9 @@ async fn a_lock_that_ends_by_itself_says_so_in_place_of_the_lock() {
 
     assert_eq!(told_of(&cleared), [("capacity", "clear")]);
 }
+
+#[path = "tests/news.rs"]
+mod news;
+
+#[path = "tests/overdue.rs"]
+mod overdue;

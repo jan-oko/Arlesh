@@ -12,7 +12,11 @@ import com.google.firebase.messaging.RemoteMessage
  */
 class PushService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
-    val notice = Notice.of(message.data) ?: return
+    val sent = Notice.of(message.data) ?: return
+    val channel = PushLook.channelOf(sent.channel, message.data["also_new"] == "1") {
+      PushChannels.switchedOff(this, it)
+    }
+    val notice = sent.copy(channel = channel)
     if (message.data["withdraw"] == "1") {
       PushNotifications.withdraw(this, notice.tag, message.sentTime)
       return

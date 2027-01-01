@@ -21,9 +21,10 @@ use crate::{
 use model::{
     is_withdrawal, ActNote, ActOutcome, Channel, DevicePlan, Gone, PushDevice, SentEntry,
     UndoOutcome, CAPACITY_KEY, SUPPORTS_ACTIONS, SUPPORTS_CLOSED_WITHDRAWAL,
-    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_TASK_PROGRESS, WITHDRAWN,
+    SUPPORTS_COMMITMENT_DUE, SUPPORTS_KEY, SUPPORTS_NEW_OR_OVERDUE, SUPPORTS_TASK_PROGRESS,
+    WITHDRAWN,
 };
-use rules::{commitments, key::FactKey, progress, settled};
+use rules::{commitments, key::FactKey, news, progress, settled};
 
 #[derive(sqlx::FromRow)]
 struct DeviceRow {
@@ -309,6 +310,9 @@ pub async fn plan_all(
             }
         }
         let mut events = plan.send;
+        if rules::message::supports(&sent, SUPPORTS_NEW_OR_OVERDUE) {
+            news::fold(&mut events);
+        }
         if closes {
             let mut reviewed = review_records(&load, &facts, &sent, now);
             if !facts.capacity_locked && cleared_in_silence(&sent, origin) {
@@ -338,7 +342,11 @@ pub async fn plan_all(
                     })
             });
             db.push()
-                .record(&device.client, &rules::told(&own), &now.to_string())
+                .record(
+                    &device.client,
+                    &news::unfold(rules::told(&own)),
+                    &now.to_string(),
+                )
                 .await?;
             events = still_owed;
         }
@@ -387,15 +395,20 @@ fn review_records(
 ) -> Reviewed {
     let mut reviewed = Reviewed::default();
     for entry in sent.iter().filter(|entry| settled::is_reviewed(&entry.key)) {
-        let (holds, standing) = match FactKey::parse(&entry.key) {
-            Some(FactKey::Commitment(id)) => settled::commitment_on(load, &id, now),
-            Some(FactKey::Task(id, _)) => (
+        let review = match FactKey::parse(&entry.key) {
+            Some(FactKey::Commitment(id)) => {
+                let (ended, standing) = settled::commitment_on(load, &id, now);
+                settled::review(&entry.value, ended, standing)
+            }
+            Some(FactKey::Task(id, news)) => settled::review_task(
+                news,
+                &entry.value,
                 facts.facts.iter().any(|fact| fact.key == entry.key),
                 settled::standing_on(load, &id),
             ),
             _ => continue,
         };
-        match settled::review(&entry.value, holds, standing) {
+        match review {
             settled::Review::Keep => {}
             settled::Review::Mark(value) => reviewed.mark.push(SentEntry {
                 key: entry.key.clone(),
@@ -428,7 +441,7 @@ pub async fn record(
         .partition(|entry| entry.value == WITHDRAWN);
     let keys: Vec<String> = withdrawn.into_iter().map(|entry| entry.key).collect();
     db.push().forget(client, &keys).await?;
-    db.push().record(client, &told, sent_at).await
+    db.push().record(client, &news::unfold(told), sent_at).await
 }
 
 /// `client`'s phone is missing notifications: it shows, or has snoozed, only the Tasks in
