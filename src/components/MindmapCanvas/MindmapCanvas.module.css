@@ -1,10 +1,18 @@
 .canvas {
   background: var(--canvas-bg);
   display: block;
+  /* WebKitGTK knows only the prefixed property: without it a drag from a node selects text. */
+  -webkit-user-select: none;
   user-select: none;
   direction: ltr;
   /* Every finger on the canvas is the canvas's own — pan, pinch and the node gestures — never the
      browser's scroll or page zoom (docs/spec/touch.md). No effect on a mouse. */
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+/* The inline rename is still a text box. */
+.canvas textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }

@@ -34,6 +34,8 @@ const WHEEL_SENSITIVITY = 0.001;
 const ZOOM_STEP = 1.2; // per Ctrl+= / Ctrl+-
 /** How far two fingers must spread or close before a pinch zooms. */
 const PINCH_DEAD_ZONE_PX = 16;
+/** The left and middle buttons' bits in `MouseEvent.buttons`: the two that pan. */
+const PAN_BUTTONS = 1 | 4;
 /** Screen-px margin: a selected node closer than this to an edge is treated as off-screen. */
 const VISIBLE_MARGIN = 100;
 
@@ -102,6 +104,11 @@ export function usePanZoom(svgRef: React.RefObject<SVGSVGElement | null>): PanZo
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isPanning.current) return;
+      // The release was lost: no button, so no pan.
+      if ((e.buttons & PAN_BUTTONS) === 0) {
+        isPanning.current = false;
+        return;
+      }
       const dx = e.clientX - lastPos.current.x;
       const dy = e.clientY - lastPos.current.y;
       lastPos.current = { x: e.clientX, y: e.clientY };

@@ -36,8 +36,11 @@ function setup(selected: string[] = []) {
   return { result, onDrop };
 }
 
-function mouse(type: "mousemove" | "mouseup", x: number): void {
-  act(() => { window.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 0 })); });
+/** A mouse event; a move holds the left button unless `buttons` says otherwise. */
+function mouse(type: "mousemove" | "mouseup" | "mousedown", x: number, init: MouseEventInit = {}): void {
+  act(() => {
+    window.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 0, buttons: type === "mouseup" ? 0 : 1, ...init }));
+  });
 }
 
 function drag(result: ReturnType<typeof setup>["result"], grabbed: string, target: string | null): void {
@@ -125,5 +128,76 @@ describe("useDrag", () => {
 
     expect(clicked).toHaveBeenCalledTimes(1);
     document.body.removeEventListener("click", clicked);
+  });
+
+  it("ends without dropping when a move arrives with no button held", () => {
+    const { result, onDrop } = setup(["t1", "t2"]);
+
+    drag(result, "t1", "p2");
+    mouse("mousemove", 60, { buttons: 0 });
+
+    expect(result.current.dragSourceId).toBeNull();
+    expect(result.current.ghost.getState().at).toBeNull();
+    mouse("mouseup", 60);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("gives the drag up on a second press, which reaches nothing else", () => {
+    const { result, onDrop } = setup(["t1", "t2"]);
+    const pressed = vi.fn();
+    const clicked = vi.fn();
+    document.body.addEventListener("mousedown", pressed);
+    document.body.addEventListener("click", clicked);
+
+    drag(result, "t1", "p2");
+    act(() => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, buttons: 1 })); });
+    mouse("mouseup", 50);
+    document.body.click();
+
+    expect(result.current.dragSourceId).toBeNull();
+    expect(pressed).not.toHaveBeenCalled();
+    expect(clicked).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
+    document.body.removeEventListener("mousedown", pressed);
+    document.body.removeEventListener("click", clicked);
+  });
+
+  it("keeps dragging when the middle button is released", () => {
+    const { result, onDrop } = setup();
+
+    drag(result, "t1", "p2");
+    mouse("mouseup", 50, { button: 1, buttons: 1 });
+
+    expect(result.current.dragSourceId).toBe("t1");
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Escape", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+    ["the window losing focus", () => window.dispatchEvent(new Event("blur"))],
+  ])("is cancelled by %s", (_name, cancel) => {
+    const { result, onDrop } = setup();
+
+    drag(result, "t1", "p2");
+    act(() => { cancel(); });
+    mouse("mouseup", 50);
+
+    expect(result.current.dragSourceId).toBeNull();
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it.each(["selectstart", "dragstart"])("refuses the browser's own %s during a press on a node", (type) => {
+    const { result } = setup();
+    const fire = () => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(fire()).toBe(false);
+    act(() => { result.current.onDragStart("t1", 0, 0); });
+    expect(fire()).toBe(true);
+    mouse("mouseup", 0);
+    expect(fire()).toBe(false);
   });
 });

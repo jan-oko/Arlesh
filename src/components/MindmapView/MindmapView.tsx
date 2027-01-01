@@ -263,7 +263,7 @@ export default function MindmapView() {
 
   const moveDrop = useMoveDrop({ tree, confirmScopeClamp, settle, showToast });
   const onDrop = useCallback((drop: DragDrop) => { void moveDrop(drop); }, [moveDrop]);
-  const { dragSourceId, dragSourceIds, dragCount, dragTargetId, ghostPos, onDragStart, onDragMove, onDragEnd } =
+  const { dragSourceId, dragSourceIds, dragCount, dragTargetId, ghost, onDragStart, onDragMove, onDragEnd } =
     useDrag({ tree, drawnTree: displayRoot, selectedNodeIds, onDrop });
 
   const { effectiveCollapsedIds, positions, subtreeLayout, placeholderPos } = useCanvasLayout({
@@ -282,8 +282,11 @@ export default function MindmapView() {
   }, [selectedNodeId, positions]);
 
   // When the filter (or any layout change) leaves nothing on screen, recenter on the root.
+  // Not while a drag is under way: lifting its nodes moves every other one, and the canvas must
+  // not move under the pointer.
+  const isDragging = dragSourceId !== null;
   useEffect(() => {
-    if (positions.size === 0) return;
+    if (isDragging || positions.size === 0) return;
     const vp = canvasRef.current?.getViewport();
     if (vp === undefined) return;
     for (const p of positions.values()) {
@@ -292,7 +295,7 @@ export default function MindmapView() {
       if (sx >= 0 && sx <= vp.width && sy >= 0 && sy <= vp.height) return; // something is visible
     }
     canvasRef.current?.centerOnRoot();
-  }, [positions]);
+  }, [positions, isDragging]);
 
   // Flipping the orientation relocates every node, so the viewport would otherwise be left looking
   // at empty canvas. Pan to whatever was in focus — the selection, or the display root without one.
@@ -702,11 +705,11 @@ export default function MindmapView() {
         );
       })()}
 
-      {dragSourceId !== null && ghostPos !== null && (() => {
+      {dragSourceId !== null && (() => {
         const sourceNode = findNode(tree, dragSourceId);
         if (sourceNode === undefined) return null;
         const depth = positions.get(dragSourceId)?.depth ?? 0;
-        return <DragGhost node={sourceNode} depth={depth} count={dragCount} x={ghostPos.x} y={ghostPos.y} />;
+        return <DragGhost node={sourceNode} depth={depth} count={dragCount} position={ghost} />;
       })()}
     </div>
   );
