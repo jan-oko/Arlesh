@@ -83,3 +83,33 @@ describe("usePanZoom across a tab switch", () => {
     expect(second.getViewport()).toMatchObject({ x: 900, y: 900, scale: 3 });
   });
 });
+
+describe("usePanZoom — a lost release", () => {
+  it("stops panning at the first move with no button held", () => {
+    const { result } = renderHook(() => usePanZoom(makeRef()));
+    const before = result.current.getViewport();
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const press = { target: svg, currentTarget: svg, button: 0, clientX: 0, clientY: 0, preventDefault: () => {} };
+    act(() => result.current.onMouseDown(press as unknown as React.MouseEvent<SVGSVGElement>));
+    const move = (x: number, buttons: number) =>
+      act(() => { window.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: 0, buttons })); });
+
+    move(10, 1);
+    move(20, 0);
+    move(90, 1);
+
+    expect(result.current.getViewport().x).toBe(before.x + 10);
+  });
+});
+
+describe("usePanZoom — userMoves", () => {
+  it("counts the user's pans and zooms, and not the automatic centring", () => {
+    const { result } = renderHook(() => usePanZoom(makeRef()));
+
+    act(() => { result.current.centerOnPoint(10, 10); result.current.ensureVisible(9000, 9000); });
+    expect(result.current.userMoves()).toBe(0);
+
+    act(() => { result.current.panBy(1, 1); result.current.zoomIn(); result.current.zoomOut(); });
+    expect(result.current.userMoves()).toBe(3);
+  });
+});
