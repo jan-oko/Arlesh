@@ -83,6 +83,8 @@ html, body, #root {
   --surface-raised: #22223a;
   /* The row the pointer or the keyboard is on, in a list drawn on `--surface-raised`. */
   --surface-hover: rgba(255, 255, 255, 0.08);
+  /* An option under the mouse, fainter than the keyboard's highlight (`--surface-hover`). */
+  --surface-hover-quiet: color-mix(in srgb, var(--surface-hover) 50%, transparent);
   --text-primary: #e0e0f0;
   --text-secondary: #888899;
   --accent: #7c7cff;

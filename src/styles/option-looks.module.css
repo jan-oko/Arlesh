@@ -1,0 +1,16 @@
+/* The two looks of an option in a list the keyboard walks, composed by every such list. The
+   highlight belongs to the keyboard; hover is a quieter wash, only where there is a mouse. */
+@media (hover: hover) {
+  .pointed:hover {
+    background: var(--surface-hover-quiet);
+  }
+}
+
+/* Doubled, so it outweighs a composing list's own `background: none` on its options, and the hover
+   above when the highlighted option is the one under the pointer. By weight, not order: a composed
+   file's rules are repeated in each composer's CSS, so which comes last is not fixed. */
+.highlighted.highlighted,
+.highlighted.highlighted:hover {
+  background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 var(--accent);
+}

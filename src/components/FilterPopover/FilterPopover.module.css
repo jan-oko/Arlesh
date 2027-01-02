@@ -224,6 +224,7 @@
 }
 
 .menuItem {
+  composes: pointed from "@/styles/option-looks.module.css";
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -236,11 +237,9 @@
   white-space: nowrap;
 }
 
-.menuItem:hover {
-  background: var(--surface-hover);
-}
-
-.menuItemActive {
+/* Doubled to outweigh the shared hover wash, whichever of the two comes last. */
+.menuItemActive.menuItemActive,
+.menuItemActive.menuItemActive:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   box-shadow: inset 3px 0 0 var(--accent);
 }

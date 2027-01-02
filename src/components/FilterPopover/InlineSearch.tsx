@@ -135,7 +135,6 @@ export default function InlineSearch({ dimension, catalogue, entries, label }: P
                 aria-selected={index === clampedActive}
                 className={`${styles.menuItem}${index === clampedActive ? ` ${styles.menuItemActive}` : ""}`}
                 onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActive(index)}
                 onClick={(event) => addOption(option, modeFromModifiers(event))}
               >
                 {option.color !== null && <span className={styles.dot} style={{ background: option.color }} aria-hidden="true" />}

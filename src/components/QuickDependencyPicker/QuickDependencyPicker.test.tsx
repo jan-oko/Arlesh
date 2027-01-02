@@ -94,4 +94,18 @@ describe("QuickDependencyPicker", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
     expect(onPick).not.toHaveBeenCalled();
   });
+
+  it("keeps the highlight with the keyboard while the mouse hovers another, and a click takes that one", () => {
+    const { input, onPick } = setup();
+    fireEvent.change(input, { target: { value: "tests" } });
+    const [first, second] = screen.getAllByRole("option");
+    if (first === undefined || second === undefined) throw new Error("two matches expected");
+    fireEvent.mouseEnter(second);
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", first.id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onPick).toHaveBeenLastCalledWith(CANDIDATES[0]);
+    fireEvent.mouseDown(second);
+    expect(onPick).toHaveBeenLastCalledWith(CANDIDATES[2]);
+  });
 });

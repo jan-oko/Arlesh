@@ -168,7 +168,6 @@ export default function NodeSearchModal({ nodes, onSelect, onCycle, onEdit, onSh
               key={node.id}
               className={`${styles.result}${i === clampedActive ? ` ${styles.active}` : ""}`}
               onMouseDown={(e) => { e.preventDefault(); commit(i); }}
-              onMouseEnter={() => { if (i !== clampedActive) moveTo(i); }}
             >
               <ResultContent node={node} detail={details.get(node.id)} />
             </li>

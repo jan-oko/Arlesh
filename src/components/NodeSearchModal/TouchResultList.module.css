@@ -27,8 +27,15 @@
 }
 
 /* Over the raised surface, so the row stays opaque above what shows beneath it. */
-.row:hover,
-.lit {
+@media (hover: hover) {
+  .row.row:hover {
+    background: linear-gradient(var(--surface-hover-quiet), var(--surface-hover-quiet)), var(--surface-raised);
+  }
+}
+
+/* Doubled, like the row's hover above, to outweigh the shared hover wash in any order. */
+.lit.lit,
+.lit.lit:hover {
   background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised);
 }
 
