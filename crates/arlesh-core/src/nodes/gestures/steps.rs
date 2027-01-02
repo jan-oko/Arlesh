@@ -328,6 +328,15 @@ pub async fn run(
     steps: Vec<StepEntry>,
     now: NaiveDateTime,
 ) -> Result<Vec<Value>, WireError> {
+    // The whole gesture is one copy run: each copy in it takes the board as it stood before it.
+    db.copying(async |db| run_steps(db, steps, now).await).await
+}
+
+async fn run_steps(
+    db: &mut Db<Transactional>,
+    steps: Vec<StepEntry>,
+    now: NaiveDateTime,
+) -> Result<Vec<Value>, WireError> {
     let mut answers: Vec<Value> = Vec::with_capacity(steps.len());
     // A run of moves lands or is refused as a whole, so the plan rules are read off the board once,
     // after the last: a derive of the board for each node is what made a paste take seconds.

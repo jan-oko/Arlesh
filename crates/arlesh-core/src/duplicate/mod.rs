@@ -204,24 +204,31 @@ pub async fn duplicate_subtree(
     target_id: RowId,
     position: i64,
 ) -> Result<SubtreeCopy, AppError> {
+    db.copying(async |db| {
+        let root = PendingClone {
+            kind,
+            old_id: id,
+            new_parent_kind: target_kind.to_string(),
+            new_parent_id: target_id,
+            forced_position: Some(position),
+        };
+        walk_subtree(db, root).await
+    })
+    .await
+}
+
+/// [`duplicate_subtree`], within its copy run.
+async fn walk_subtree(
+    db: &mut Db<Transactional>,
+    root: PendingClone,
+) -> Result<SubtreeCopy, AppError> {
     let mut walk = Walk {
         attached: attached_children(db).await?,
         copies: CopiedNodes::default(),
         queue: VecDeque::new(),
         flows: Vec::new(),
     };
-    let root_id = walk
-        .visit(
-            db,
-            PendingClone {
-                kind,
-                old_id: id,
-                new_parent_kind: target_kind.to_string(),
-                new_parent_id: target_id,
-                forced_position: Some(position),
-            },
-        )
-        .await?;
+    let root_id = walk.visit(db, root).await?;
     while let Some(item) = walk.queue.pop_front() {
         walk.visit(db, item).await?;
     }
@@ -266,6 +273,7 @@ impl Walk {
         item: PendingClone,
     ) -> Result<RowId, AppError> {
         let cloned = clone_node(db, &item).await?;
+        db.note_copied([cloned.new_id]);
         self.copies
             .record(item.kind.table(), item.old_id, cloned.new_id);
         let children = children_of(db, &item, &cloned, &self.attached).await?;
@@ -390,6 +398,8 @@ async fn children_of(
     attached: &HashSet<(String, RowId)>,
 ) -> Result<Children, AppError> {
     let old_id = item.old_id;
+    // What this run wrote is no part of the original, even where it was pasted under it.
+    let written = db.copied();
     let mut children: Vec<(DuplicableKind, RowId)> = Vec::new();
     if item.kind == DuplicableKind::Domain {
         // The `domains` table names its parent by `parent_id` alone, so no spelling applies.
@@ -404,6 +414,7 @@ async fn children_of(
     let nodes = children
         .into_iter()
         // `derived_children.child_type` names a row by its table, as `NodeTable` spells it.
+        .filter(|(_, child_id)| !written.contains(child_id))
         .filter(|(kind, child_id)| {
             !attached.contains(&(kind.table().as_str().to_string(), *child_id))
         })
@@ -421,6 +432,7 @@ async fn children_of(
         .ids_under(item.kind.table(), old_id)
         .await?
         .into_iter()
+        .filter(|flow_id| !written.contains(flow_id))
         .map(|flow_id| PendingFlow {
             old_id: flow_id,
             new_parent_kind: cloned.kind.clone(),
@@ -701,3 +713,6 @@ async fn carry_block_reasons(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod self_paste_tests;

@@ -192,7 +192,10 @@ async fn fork_and_set_cycles(
     cycles: &[FlowCycleInput],
 ) -> Result<ForkedTemplate, FlowError> {
     let source = db.flows().get(flow_id).await?;
-    let clone = db.flows().clone_template(flow_id, None).await?;
+    let clone = db
+        .flows()
+        .clone_template(flow_id, None, &Default::default())
+        .await?;
     let fork = FlowId(clone.flow.id);
     db.flows().copy_recurrence(flow_id, fork).await?;
     for ((kind, old), new) in &clone.items {
