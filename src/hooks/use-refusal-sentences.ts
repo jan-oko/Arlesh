@@ -1,14 +1,24 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import type { NodeKind } from "@/utils/tree-layout";
-import { countPasteRefusals, pasteRefusalKey, PASTE_REFUSAL } from "@/utils/paste-refusal";
+import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
+import { isKeptOutOfFlow, validParentKinds } from "@/utils/node-meta";
+import type { TypedChildKind } from "@/utils/node-meta";
+import { countPasteRefusals, intoFlowKey, pasteRefusalKey, PASTE_REFUSAL } from "@/utils/paste-refusal";
 import type { PasteRefusal, PasteRefusalCount } from "@/utils/paste-refusal";
+
+/** The node a paste, a drag or a create was aimed at, as far as a refusal names it. */
+export type RefusalTarget = Pick<MindmapNode, "kind" | "title">;
 
 /**
  * Everything a paste or a drag left behind, as the one message it toasts: a sentence per reason,
- * or `""` when nothing was left. `parentKind` is the kind of the node they were aimed at.
+ * or `""` when nothing was left. `target` is the node they were aimed at, and
+ * `operation` whether they were being moved or copied there.
  */
-export function useRefusalSentences(): (refusals: readonly PasteRefusal[], parentKind: NodeKind) => string {
+export function useRefusalSentences(): (
+  refusals: readonly PasteRefusal[],
+  target: RefusalTarget,
+  operation: "move" | "copy",
+) => string {
   const { t } = useTranslation(["warnings", "nodeKinds"]);
 
   /**
@@ -22,7 +32,10 @@ export function useRefusalSentences(): (refusals: readonly PasteRefusal[], paren
    * frame in `warnings` needs no plural of its own.
    */
   const sentence = useCallback(
-    (line: PasteRefusalCount, parentKind: NodeKind): string => {
+    (line: PasteRefusalCount, target: RefusalTarget, isCopy: boolean): string => {
+      if (line.reason === PASTE_REFUSAL.INTO_FLOW) {
+        return t(intoFlowKey(target.kind, isCopy), { count: line.count, title: target.title });
+      }
       const key = pasteRefusalKey(line);
       // The one line that names rather than counts. The names are assembled here because the list
       // separator and the overflow tail are words, not punctuation the util should be inventing —
@@ -36,7 +49,7 @@ export function useRefusalSentences(): (refusals: readonly PasteRefusal[], paren
       return t(key, {
         count: line.count,
         child: t(`nodeKinds:${line.child}`, { count: line.count }),
-        parent: t(`nodeKinds:${parentKind}`),
+        parent: t(`nodeKinds:${target.kind}`),
         parents: line.validParents.map((kind) => t(`nodeKinds:${kind}`)).join(", "),
       });
     },
@@ -44,8 +57,36 @@ export function useRefusalSentences(): (refusals: readonly PasteRefusal[], paren
   );
 
   return useCallback(
-    (refusals: readonly PasteRefusal[], parentKind: NodeKind): string =>
-      countPasteRefusals(refusals).map((line) => sentence(line, parentKind)).join(" "),
+    (refusals: readonly PasteRefusal[], target: RefusalTarget, operation: "move" | "copy"): string =>
+      countPasteRefusals(refusals).map((line) => sentence(line, target, operation === "copy")).join(" "),
     [sentence],
+  );
+}
+
+/**
+ * Why a named kind can't be created under `target`, by the parenting rule: `childKind` is what was
+ * asked for, `storedKind` what it would have been stored as.
+ */
+export function useTypedChildRefusal(): (
+  childKind: TypedChildKind | NodeKind,
+  storedKind: NodeKind,
+  target: RefusalTarget,
+) => string {
+  const { t } = useTranslation(["warnings", "nodeKinds"]);
+
+  return useCallback(
+    (childKind, storedKind, target) => {
+      const child = t(`nodeKinds:${childKind}`);
+      if (isKeptOutOfFlow(storedKind, target.kind)) {
+        const key = target.kind === "flow" ? "warnings:typedChildRefusedOnFlow" : "warnings:typedChildRefusedInsideFlow";
+        return t(key, { child, title: target.title });
+      }
+      return t("warnings:typedChildRefused", {
+        child,
+        parent: t(`nodeKinds:${target.kind}`),
+        parents: validParentKinds(storedKind).map((kind) => t(`nodeKinds:${kind}`)).join(", "),
+      });
+    },
+    [t],
   );
 }

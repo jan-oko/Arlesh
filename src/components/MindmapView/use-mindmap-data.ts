@@ -35,7 +35,8 @@ import {
   duplicateFlow, duplicateFlowItem,
 } from "@/api/flows";
 import { rowIdOf, rowIdOfNodeId } from "@/utils/node-identity";
-import { canParentNewChild, validParentKinds } from "@/utils/node-meta";
+import { canParentNewChild } from "@/utils/node-meta";
+import { useTypedChildRefusal } from "@/hooks/use-refusal-sentences";
 import { TASK_STATUS, GOAL_STATUS } from "@/utils/status-mapping";
 import { deleteNodes, runGesture } from "@/api/multi-node-gestures";
 import type { GestureStep } from "@/api/multi-node-gestures";
@@ -1180,6 +1181,8 @@ export function useMindmapData(): MindmapData {
     [rowIdOfId, currentTree],
   );
 
+  const sayTypedChildRefusal = useTypedChildRefusal();
+
   // A create is one awaited call: the backend answers with the real node at once, and the board that
   // holds it follows through the ordinary event. The one rule it runs locally is the parenting rule,
   // read from Rust's table. A parent that cannot hold the kind, and a board that is read only, are
@@ -1194,18 +1197,14 @@ export function useMindmapData(): MindmapData {
         (parent?.children ?? []).reduce((m, c) => Math.max(m, c.position), -1) + 1,
       );
       if (parent !== undefined && !canParentNewChild(parent, childKind)) {
-        throw new Error(t("warnings:typedChildRefused", {
-          child: t(`nodeKinds:${childKind}`),
-          parent: t(`nodeKinds:${parent.kind}`),
-          parents: validParentKinds(childKind).map((kind) => t(`nodeKinds:${kind}`)).join(", "),
-        }));
+        throw new Error(sayTypedChildRefusal(childKind, childKind, parent));
       }
       if (currentReadOnlyReason() !== null) throw new Error(readOnlyNotice());
       const created = await sender();
       await settle();
       return created;
     },
-    [createSender, currentTree, readOnlyNotice, settle, t],
+    [createSender, currentTree, readOnlyNotice, settle, sayTypedChildRefusal],
   );
 
   /**

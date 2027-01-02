@@ -28,7 +28,7 @@ mod rows;
 pub mod rules;
 pub mod template;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{NaiveDate, NaiveDateTime};
 
@@ -1968,6 +1968,7 @@ impl<'session> FlowOperator<'session> {
         &mut self,
         flow_id: FlowId,
         placement: Option<ClonePlacement>,
+        written: &HashSet<RowId>,
     ) -> Result<TemplateClone, FlowError> {
         let flow = self.get(flow_id).await?;
         // A fork stands in for the flow it was forked from, so with no placement the clone keeps
@@ -1989,7 +1990,7 @@ impl<'session> FlowOperator<'session> {
                  verdict_window_n, verdict_window_kind, position)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
-        .bind(crate::nodes::new_id::new_row_id())
+        .bind(crate::nodes::new_id::copy_id(flow_id.0))
         .bind(&flow.title)
         .bind(&flow.instance_type)
         .bind(stored_reference(&parent_type))
@@ -2025,7 +2026,10 @@ impl<'session> FlowOperator<'session> {
             .bind(flow_id.0)
             .fetch_all(&mut *self.connection)
             .await?;
-            for (id, parent_type, parent_id) in rows {
+            // An item this copy run pasted into the flow is no part of it as it stood.
+            for (id, parent_type, parent_id) in
+                rows.into_iter().filter(|(id, ..)| !written.contains(id))
+            {
                 let clone = self
                     .clone_item_row(
                         kind,
@@ -2074,7 +2078,7 @@ impl<'session> FlowOperator<'session> {
             .list_all_cycles()
             .await?
             .iter()
-            .filter(|c| c.flow_id == flow_id.0)
+            .filter(|c| c.flow_id == flow_id.0 && !written.contains(&c.item_id))
         {
             sqlx::query(
                 "INSERT INTO flow_item_cycles
@@ -2089,7 +2093,7 @@ impl<'session> FlowOperator<'session> {
             .list_all_dependencies()
             .await?
             .iter()
-            .filter(|d| d.flow_id == flow_id.0)
+            .filter(|d| d.flow_id == flow_id.0 && !written.contains(&d.dependent_id))
         {
             sqlx::query(
                 "INSERT INTO flow_dependencies (flow_id, dependent_type, dependent_id, depends_on_type, depends_on_id) VALUES (?, ?, ?, ?, ?)",
@@ -2121,7 +2125,10 @@ impl<'session> FlowOperator<'session> {
     /// **Module-private**, for the reason [`Self::clone_template`] gives; [`fork_flow`] is the
     /// entry point and this method's only caller.
     async fn fork_flow(&mut self, flow_id: FlowId) -> Result<Flow, FlowError> {
-        Ok(self.clone_template(flow_id, None).await?.flow)
+        Ok(self
+            .clone_template(flow_id, None, &HashSet::new())
+            .await?
+            .flow)
     }
 
     /// Records that the Habit was archived at `now`.
@@ -2227,7 +2234,8 @@ impl<'session> FlowOperator<'session> {
         parent_type: &str,
         parent_id: RowId,
         position: i64,
-    ) -> Result<RowId, FlowError> {
+        written: &HashSet<RowId>,
+    ) -> Result<(RowId, Vec<RowId>), FlowError> {
         let flow_id = self.item_flow_id(item_type, item_id).await?;
         let new_root = self
             .clone_item_row(
@@ -2248,7 +2256,14 @@ impl<'session> FlowOperator<'session> {
         let mut queue: VecDeque<(FlowItemType, RowId, RowId)> = VecDeque::new();
         queue.push_back((item_type, item_id, new_root));
         while let Some((kind, old_id, new_id)) = queue.pop_front() {
-            for (child_kind, child_id) in self.item_children(kind, old_id).await? {
+            let children = self.item_children(kind, old_id).await?;
+            // The copy may hang beneath the item it copies: nothing this run wrote is a child.
+            for (child_kind, child_id) in children
+                .into_iter()
+                .filter(|(_, id)| !written.contains(id))
+                .filter(|(_, id)| !copied.iter().any(|(_, _, new)| new == id))
+                .collect::<Vec<_>>()
+            {
                 let new_child = self
                     .clone_item_row(
                         child_kind,
@@ -2278,7 +2293,10 @@ impl<'session> FlowOperator<'session> {
             self.copy_item_dependencies(flow_id, *kind, *old_id, *new_id, &items)
                 .await?;
         }
-        Ok(new_root)
+        Ok((
+            new_root,
+            copied.into_iter().map(|(_, _, new)| new).collect(),
+        ))
     }
 
     /// Clones one template item row — title, its kind's own columns and (when `landing` says)
@@ -2308,7 +2326,7 @@ impl<'session> FlowOperator<'session> {
                     CASE WHEN ? THEN is_private ELSE 0 END{own}
              FROM {table} WHERE id = ? RETURNING id"
         ))
-        .bind(crate::nodes::new_id::new_row_id())
+        .bind(crate::nodes::new_id::copy_id(item_id))
         .bind(landing.flow_id)
         .bind(landing.parent.0)
         .bind(landing.parent.1)
@@ -3077,8 +3095,13 @@ pub async fn duplicate_flow(
         parent_id,
         position,
     };
-    let clone = db.flows().clone_template(flow_id, Some(placement)).await?;
+    let written = db.copied();
+    let clone = db
+        .flows()
+        .clone_template(flow_id, Some(placement), &written)
+        .await?;
     let new_id = FlowId(clone.flow.id);
+    db.note_copied(clone.items.values().copied().chain([clone.flow.id]));
     db.flows().copy_recurrence(flow_id, new_id).await?;
     // Privacy travels with the copy. Dropping it would publish a private template the moment it
     // was duplicated, which is the one way a copy can be worse than no copy at all.
@@ -3204,9 +3227,20 @@ pub async fn duplicate_flow_item(
     // anyway, as a constraint violation with nothing in it for the user.
     let instance_type = db.flows().get(FlowId(flow_id)).await?.instance_type;
     rules::items::require_placement(item_type, parent_type, &instance_type)?;
-    db.flows()
-        .clone_item_subtree(item_type, item_id, parent_type, parent_id, position)
-        .await
+    let written = db.copied();
+    let (root, made) = db
+        .flows()
+        .clone_item_subtree(
+            item_type,
+            item_id,
+            parent_type,
+            parent_id,
+            position,
+            &written,
+        )
+        .await?;
+    db.note_copied(made);
+    Ok(root)
 }
 
 /// The flow a paste destination belongs to: a `flow` parent **is** the flow, an item parent names

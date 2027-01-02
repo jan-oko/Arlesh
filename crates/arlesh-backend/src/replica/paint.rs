@@ -8,7 +8,8 @@
 //! the board will serve it, where that can be told without deriving the whole board
 //! (`tasks::compound::serve_without_the_board`); everything else derived waits for the board.
 //!
-//! One press is shown before its write instead: the paste of a cut ([`moved`]).
+//! One press is shown before its write instead: a paste, of a cut ([`moved`]) or of a copy
+//! ([`copied()`]).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -18,6 +19,9 @@ use arlesh_core::{
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
+
+mod copied;
+pub use copied::{copied, Copied};
 
 /// The fields of one node the window paints over its board.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -38,6 +42,10 @@ pub struct ItemPaint {
     pub revision: u64,
     /// The nodes.
     pub items: Vec<PaintedNode>,
+    /// Whole new rows the window holds beside its board until then, by board collection: the
+    /// copies a paste is about to make ([`Copied::added`]).
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub added: Map<String, Value>,
     /// The write these nodes were shown ahead of was refused: the window takes them back.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub withdrawn: bool,

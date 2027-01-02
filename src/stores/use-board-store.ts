@@ -11,7 +11,7 @@ import { isClientMode, useClientModeStore } from "@/stores/use-client-mode-store
 import { afterNextFrame, watchBoardChanges } from "@/stores/watch-board-changes";
 import { applyBoardChanges, differingCollections, digestsOf, indexBoard } from "@/utils/board-changes";
 import type { BoardChanges, BoardDigests } from "@/utils/board-changes";
-import { paintLoad, uncovered, withItem } from "@/utils/board-overlay";
+import { NO_OVERLAY, isBare, paintLoad, uncovered, withItem } from "@/utils/board-overlay";
 import { isNewer, unfinishedNodes } from "@/utils/board-pending";
 import type { Overlay } from "@/utils/board-overlay";
 import { localNowIso } from "@/utils/local-now";
@@ -178,7 +178,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   // The board exactly as published, which events apply to and digests are of; and what is painted
   // over it for the board the views see.
   let published: SharedBoard | null = null;
-  let overlay: Overlay = new Map();
+  let overlay: Overlay = NO_OVERLAY;
   // The unfinished nodes as last told.
   let told: PendingNodes | null = null;
 
@@ -207,7 +207,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   };
 
   const shown = (board: SharedBoard): SharedBoard =>
-    overlay.size === 0 ? board : { ...board, load: paintLoad(board.load, overlay) };
+    isBare(overlay) ? board : { ...board, load: paintLoad(board.load, overlay) };
 
   /** Hands the board held to the views, once the frame that paints the pressed node has been drawn. */
   const viewAfterFrame = (): void => {
@@ -459,7 +459,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         // A window that had no view heard nothing in the meantime: what it held is not to be trusted.
         behind = null;
         published = null;
-        overlay = new Map();
+        overlay = NO_OVERLAY;
         told = null;
         set({ board: null, viewed: null, viewedIn: "now", unfinished: new Set(), isLoading: true, error: null });
         stopListening = listen();
@@ -477,7 +477,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         buffered = [];
         settlers.splice(0).forEach((settler) => settler.done());
         published = null;
-        overlay = new Map();
+        overlay = NO_OVERLAY;
         told = null;
         set({ board: null, viewed: null, viewedIn: "now", unfinished: new Set(), isLoading: true, error: null });
       };

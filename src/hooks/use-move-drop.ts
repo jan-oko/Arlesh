@@ -77,7 +77,7 @@ export function useMoveDrop({ tree, confirmScopeClamp, settle, showToast }: Opti
     async (drop: DragDrop) => {
       const parent = findNode(tree, drop.targetId);
       if (parent === undefined) return false;
-      const skipped = sayRefusals(drop.refusals, parent.kind);
+      const skipped = sayRefusals(drop.refusals, parent, "move");
       try {
         const clamps = await clampsFor(tree, drop.ids, parent);
         if (clamps.conflicts.length > 0 && !(await confirmScopeClamp(clamps.conflicts))) return false;

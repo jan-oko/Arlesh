@@ -3,22 +3,24 @@ import { useTranslation } from "react-i18next";
 import NodeIcon from "@/components/NodeIcon/NodeIcon";
 import { useInputCapture } from "@/hooks/use-input-capture";
 import { isNodeBlocked, type MindmapNode } from "@/utils/tree-layout";
-import styles from "./CutList.module.css";
+import type { ClipboardOperation } from "@/stores/use-clipboard-store";
+import styles from "./ClipboardList.module.css";
 
-/** The popover's width on a desktop; `CutList.module.css` draws the same. */
-export const CUT_LIST_WIDTH = 252;
+/** The popover's width on a desktop; `ClipboardList.module.css` draws the same. */
+export const CLIPBOARD_LIST_WIDTH = 252;
 
 const ICON_R = 7;
 
 interface Props {
+  operation: ClipboardOperation;
   nodes: readonly MindmapNode[];
   heading: string;
   onGoTo: (id: string) => void;
   onCancel: () => void;
 }
 
-/** What the cut chip's popover holds: the cut nodes by name, and the way to cancel. */
-export default function CutList({ nodes, heading, onGoTo, onCancel }: Props) {
+/** What the clipboard chip's popover holds: the cut or copied nodes by name, and the way to cancel. */
+export default function ClipboardList({ operation, nodes, heading, onGoTo, onCancel }: Props) {
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDivElement>(null);
   // The view's keys are off while it is open, so Escape closes it and leaves the cut alone.
@@ -35,11 +37,11 @@ export default function CutList({ nodes, heading, onGoTo, onCancel }: Props) {
   }, []);
 
   return (
-    <div ref={ref} className={styles.panel} aria-label={t("cutChip.list")} role="group">
+    <div ref={ref} className={styles.panel} aria-label={t(`clipboardChip.${operation}.list`)} role="group">
       <strong className={styles.heading}>{heading}</strong>
       <div className={styles.list}>
         {nodes.map((node) => {
-          const tint: CSSProperties & Record<`--${string}`, string> = node.color === undefined ? {} : { "--cut-tint": node.color };
+          const tint: CSSProperties & Record<`--${string}`, string> = node.color === undefined ? {} : { "--clipboard-tint": node.color };
           return (
             <button key={node.id} type="button" role="menuitem" className={styles.node} style={tint} onClick={() => onGoTo(node.id)}>
               <svg width={ICON_R * 2} height={ICON_R * 2} viewBox={`0 0 ${ICON_R * 2} ${ICON_R * 2}`} aria-hidden="true">
@@ -55,8 +57,8 @@ export default function CutList({ nodes, heading, onGoTo, onCancel }: Props) {
         })}
       </div>
       <div className={styles.foot}>
-        <span>{t("cutChip.hint")}</span>
-        <button type="button" role="menuitem" className={styles.cancel} onClick={onCancel}>{t("cutChip.cancel")}</button>
+        <span>{t("clipboardChip.hint")}</span>
+        <button type="button" role="menuitem" className={styles.cancel} onClick={onCancel}>{t(`clipboardChip.${operation}.cancel`)}</button>
       </div>
     </div>
   );

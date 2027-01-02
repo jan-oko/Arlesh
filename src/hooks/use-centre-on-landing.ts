@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DragDrop } from "@/components/MindmapView/use-drag";
 import type { MindmapCanvasHandle } from "@/components/MindmapCanvas/MindmapCanvas";
 import { findNode } from "@/utils/mindmap-tree";
 import type { MindmapNode, Position } from "@/utils/tree-layout";
 
 type Canvas = Pick<MindmapCanvasHandle, "centerOnPoint" | "userMoves">;
 
-/** A drop that landed; `moved` resolves `false` if it was cancelled or refused. */
-export interface LandedDrop {
-  drop: DragDrop;
+/** Nodes put under a node by a drop or a paste; `moved` resolves `false` if it was cancelled or refused. */
+export interface Landing {
+  targetId: string;
+  /** The first of the consecutive positions they take under the target. */
+  position: number;
+  count: number;
+  /** The nodes, in position order, when they keep their ids: a move. A copy's are not known. */
+  ids?: readonly string[];
   moved: Promise<boolean>;
 }
 
 interface Options {
-  /** The latest drop, or `null` before the first. */
-  landed: LandedDrop | null;
+  /** The latest drop or paste, or `null` before the first. */
+  landed: Landing | null;
   tree: MindmapNode;
   positions: ReadonlyMap<string, Position>;
   canvasRef: { readonly current: Canvas | null };
@@ -22,11 +26,11 @@ interface Options {
   isDragging: boolean;
 }
 
-/** A drop the canvas still owes a centring. */
+/** A landing the canvas still owes a centring. */
 interface Pending {
-  drop: DragDrop;
+  landing: Landing;
   tabId: string;
-  /** The canvas's count of the user's own pans and zooms as the drop landed. */
+  /** The canvas's count of the user's own pans and zooms as the nodes landed. */
   userMoves: number;
   /** Where the target was last centred, or `null` before the first centring. */
   centred: Position | null;
@@ -34,31 +38,31 @@ interface Pending {
   answered: boolean;
 }
 
-/** Whether `tree` shows the moved nodes where the drop put them. */
-function isDrawn(tree: MindmapNode, drop: DragDrop): boolean {
-  const target = findNode(tree, drop.targetId);
-  return drop.ids.every((id, index) =>
-    target?.children.some((child) => child.id === id && child.position === drop.position + index) === true);
+/** Whether `tree` shows the landed nodes where they were put. */
+function isDrawn(tree: MindmapNode, { targetId, position, count, ids }: Landing): boolean {
+  const children = findNode(tree, targetId)?.children ?? [];
+  return Array.from({ length: count }, (_, index) => index).every((index) => children.some(
+    (child) => child.position === position + index && (ids === undefined || child.id === ids[index])));
 }
 
 /**
- * Centres the canvas on the node a drop landed on, at the zoom it has, when the moved board is first
- * drawn — again only if the target moves before the write is answered. The user's own pan or zoom,
+ * Centres the canvas on the node a drop or a paste landed on, at the zoom it has, when the nodes are
+ * first drawn there — again only if the target moves before the write is answered. The user's own pan or zoom,
  * another drag and another tab all take the canvas back.
  *
  * Returns whether a centring is still owed, which any other automatic move of the canvas yields to.
  * That is current only in effects declared after this hook.
  */
-export function useCentreOnDrop({ landed, tree, positions, canvasRef, tabId, isDragging }: Options): () => boolean {
+export function useCentreOnLanding({ landed, tree, positions, canvasRef, tabId, isDragging }: Options): () => boolean {
   const pending = useRef<Pending | null>(null);
-  const taken = useRef<LandedDrop | null>(null);
+  const taken = useRef<Landing | null>(null);
   const [answers, setAnswers] = useState(0);
 
   useEffect(() => {
     if (landed === null || taken.current === landed) return;
     taken.current = landed;
     const owed: Pending = {
-      drop: landed.drop, tabId, userMoves: canvasRef.current?.userMoves() ?? 0, centred: null, answered: false,
+      landing: landed, tabId, userMoves: canvasRef.current?.userMoves() ?? 0, centred: null, answered: false,
     };
     pending.current = owed;
     void landed.moved.then((moved) => {
@@ -77,8 +81,8 @@ export function useCentreOnDrop({ landed, tree, positions, canvasRef, tabId, isD
       pending.current = null;
       return;
     }
-    if (!owed.answered && !isDrawn(tree, owed.drop)) return;
-    const at = positions.get(owed.drop.targetId);
+    if (!owed.answered && !isDrawn(tree, owed.landing)) return;
+    const at = positions.get(owed.landing.targetId);
     if (at !== undefined && (owed.centred?.x !== at.x || owed.centred.y !== at.y)) {
       canvas.centerOnPoint(at.x, at.y);
       owed.centred = at;

@@ -20,6 +20,7 @@ function makeOpts(overrides: Partial<Parameters<typeof useContextAction>[0]> = {
     setEditingNodeId: vi.fn(),
     setClipboard: vi.fn(),
     clipboard: null,
+    onCopy: vi.fn(),
     onPaste: vi.fn(),
     toggleCollapsed: vi.fn(),
     onDelete: vi.fn(),
@@ -79,7 +80,7 @@ describe("useContextAction", () => {
     const opts = makeOpts();
     const { result } = renderHook(() => useContextAction(opts));
     result.current.onContextAction("domain-1", CONTEXT_ACTION.COPY);
-    expect(opts.setClipboard).toHaveBeenCalledWith({ operation: "copy", nodeIds: ["domain-1"] });
+    expect(opts.onCopy).toHaveBeenCalledWith(["domain-1"]);
   });
 
   it("PASTE calls onPaste when clipboard is set", () => {

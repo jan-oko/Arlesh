@@ -1,4 +1,5 @@
 import type { MindmapNode, NodeKind, Orientation, Position } from "@/utils/tree-layout";
+import type { ClipboardMarks } from "@/utils/clipboard-marks";
 import { computeLayout } from "@/utils/tree-layout";
 import { computeNodeDimensions } from "@/utils/node-meta";
 import { measureMindmapNode } from "@/utils/node-extent";
@@ -14,7 +15,7 @@ interface Props {
   /** Nodes on screen only by the focus exemption — the filter would have dropped them, so they render dimmed. */
   focusExemptIds: ReadonlySet<string>;
   /** Cut nodes and everything beneath them. */
-  cutIds?: ReadonlySet<string>;
+  marks?: ClipboardMarks;
   editingNodeId: string | null;
   dragTargetId: string | null;
   dragSourceIds: ReadonlySet<string>;
@@ -30,7 +31,7 @@ interface Props {
   onStatusClick: (id: string) => void;
 }
 
-export default function MindmapTree({ root, orientation, collapsedNodeIds, selectedNodeIds, focusExemptIds, cutIds, editingNodeId, dragTargetId, dragSourceIds, hasClipboard, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
+export default function MindmapTree({ root, orientation, collapsedNodeIds, selectedNodeIds, focusExemptIds, marks, editingNodeId, dragTargetId, dragSourceIds, hasClipboard, onSelect, onCtrlClick, onShiftClick, onDoubleClick, onCommitEdit, onCancelEdit, onContextAction, onDragStart, onStatusClick }: Props) {
   const positions = computeLayout(root, collapsedNodeIds, orientation, measureMindmapNode);
 
   const edges: Array<{ from: Position; to: Position; fromHeight: number; toHeight: number; key: string }> = [];
@@ -79,7 +80,7 @@ export default function MindmapTree({ root, orientation, collapsedNodeIds, selec
             position={pos}
             isSelected={selectedNodeIds.has(node.id)}
             isFocusExempt={focusExemptIds.has(node.id)}
-            isCut={cutIds?.has(node.id) === true}
+            mark={marks?.ids.has(node.id) === true ? marks.operation : null}
             isCollapsed={collapsedNodeIds.has(node.id)}
             isDragTarget={dragTargetId === node.id}
             isDragSource={dragSourceIds.has(node.id)}
