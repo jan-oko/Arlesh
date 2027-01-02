@@ -75,6 +75,9 @@ The renames in the ADR's *Names in the code*, and nothing else.
 
 - **Files:** `src/components/PhoneTabs/TabHoldMenu.tsx` (new), `TabListSheet.tsx`, `TabListRow.tsx`,
   `TabGrip.tsx`, `src/stores/use-tab-list-store.ts` (which row's menu is open),
+  `src/hooks/use-tab-drag.ts` and `src/utils/touch/tab-drag.ts` (a drag stays in its group),
+  `BottomSheet.tsx` (a tap elsewhere closes the menu only), `WarningConfirmModal.module.css` (the
+  question draws over the sheet),
   `src/utils/touch/gesture-list.ts` with the same rows in `docs/spec/touch.md`.
 - The hold opens the menu when the finger lifts. It holds Rename, Pin or Unpin, and Close tab. Close
   tab is left out for the only tab. Android's back closes the menu before the sheet.
@@ -83,8 +86,9 @@ The renames in the ADR's *Names in the code*, and nothing else.
   the grip and arrow keys stop at the boundary. `gesture-list.test.ts` holds the table to the list.
 - **i18n** (`touch.json`): `tabsTitle` becomes "Open tabs"; `tabsHint` "Hold one for more"; `tabsMenu`
   "Actions for {{name}}"; `gestureTabHoldDoes` "Opens its menu, once the finger lifts";
-  `gestureTabDragDoes` "Moves it in the tab order, within the pinned tabs or the others". The entries
-  reuse the `common` keys.
+  `gestureTabDragDoes` "Moves it in the tab order, within the pinned tabs or the others". Close tab reuses the
+  `common` key; `tabsRename` "Rename", `tabsPin` "Pin" and `tabsUnpin` "Unpin" are the sheet's own, as
+  the spec and mock word them.
 - **Changelog:** extend `0610-pinned-tabs.md` with the phone, hold menu included.
 
 ## Slice 3: the table and the board

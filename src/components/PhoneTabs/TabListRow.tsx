@@ -19,25 +19,30 @@ interface Props {
   /** The derived label: what an empty name gives back. */
   root: string;
   current: boolean;
+  /** A pinned tab wears a pin where the × would be. */
+  pinned: boolean;
+  /** The first row past the pinned ones, which stands a little apart from them. */
+  afterPinned: boolean;
   editing: boolean;
   /** The drag handle; absent with a single tab. */
   grip?: ReactNode;
   /** While some row is being dragged: how this one is drawn. */
   drag?: TabRowDrag | undefined;
   onSwitch: () => void;
-  /** Absent on the last tab, which cannot be closed from here. */
+  /** Absent on the last tab, which cannot be closed from here, and on a pinned one. */
   onClose?: () => void;
-  onRename: () => void;
+  /** A held finger lifted. */
+  onHold: () => void;
   onCommit: (name: string) => void;
   onCancel: () => void;
 }
 
-/** One tab in the tab list: a tap switches to it, a long-press renames it. */
+/** One tab in the tab list: a tap switches to it, a long-press opens its menu. */
 export default function TabListRow(props: Props) {
-  const { icon, label, detail, current, editing, onClose } = props;
-  const { t } = useTranslation("touch");
+  const { icon, label, detail, current, pinned, editing, onClose } = props;
+  const { t } = useTranslation(["touch", "common"]);
   const ref = useRef<HTMLLIElement>(null);
-  const press = useHoldAndLift({ onTap: props.onSwitch, onHoldLift: props.onRename });
+  const press = useHoldAndLift({ onTap: props.onSwitch, onHoldLift: props.onHold });
 
   // The sheet opens with the current tab in view, however many there are. (Absent in jsdom.)
   useEffect(() => {
@@ -50,6 +55,7 @@ export default function TabListRow(props: Props) {
   const rowClass = [
     styles.row,
     current ? styles.rowCurrent : "",
+    props.afterPinned ? styles.rowAfterPinned : "",
     drag === undefined ? "" : drag.lifted ? styles.rowLifted : styles.rowShifting,
   ].filter(Boolean).join(" ");
 
@@ -72,8 +78,13 @@ export default function TabListRow(props: Props) {
           <small className={styles.detail} dir="auto">{detail}</small>
         </span>
       </button>
+      {pinned && (
+        <span className={styles.pin} role="img" aria-label={t("common:tabPinned")}>
+          <ActionIcon name="pin" size={18} />
+        </span>
+      )}
       {onClose !== undefined && (
-        <button type="button" className={styles.close} aria-label={t("tabsClose", { name: label })} onClick={onClose}>
+        <button type="button" className={styles.close} aria-label={t("touch:tabsClose", { name: label })} onClick={onClose}>
           {CLOSE_GLYPH}
         </button>
       )}

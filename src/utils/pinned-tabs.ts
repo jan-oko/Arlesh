@@ -22,6 +22,12 @@ export function insertionIndex(tabs: readonly Pinnable[], activeId: string, pinn
   return Math.max(tabs.findIndex((tab) => tab.id === activeId) + 1, pinnedCount);
 }
 
+/** The first and last places of the group the tab at `index` stands in. */
+export function groupOf(tabs: readonly Pinnable[], index: number): { first: number; last: number } {
+  const pinnedCount = tabs.filter((tab) => tab.pinned).length;
+  return index < pinnedCount ? { first: 0, last: pinnedCount - 1 } : { first: pinnedCount, last: tabs.length - 1 };
+}
+
 /** Whether the tab at `from` may be dragged to `to`: a place in its own group, other than its own. */
 export function canMove(tabs: readonly Pinnable[], from: number, to: number): boolean {
   const moved = tabs[from];

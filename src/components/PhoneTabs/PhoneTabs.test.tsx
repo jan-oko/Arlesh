@@ -12,6 +12,8 @@ import { LONG_PRESS_MS } from "@/utils/touch/gestures";
 import { dismissTopSheet } from "@/utils/dismiss-sheet";
 import { surfaceCommand } from "@/test/surface-command";
 import { SCROLL_TICK_MS } from "@/utils/touch/edge-scroll";
+import PinnedTabConfirm from "@/components/PinnedTabConfirm/PinnedTabConfirm";
+import { usePinCloseStore } from "@/stores/use-pin-close-store";
 
 const PORTRAIT_QUERY = "(orientation: portrait)";
 
@@ -89,6 +91,12 @@ function openList(): void {
   fireEvent.click(control());
 }
 
+/** Holds a tab's row and picks Rename from the menu that opens. */
+function holdRename(label: string): void {
+  hold(rowButton(label));
+  fireEvent.click(within(sheet()).getByRole("button", { name: "tabsRename" }));
+}
+
 /** A long-press and lift on a row, as a finger makes it. Returns whether the lift kept its click. */
 function hold(element: Element): boolean {
   fireEvent.pointerDown(element, { pointerId: 1, clientX: 10, clientY: 10 });
@@ -119,7 +127,8 @@ beforeEach(() => {
   }));
   localStorage.clear();
   reloadTabs();
-  useTabListStore.setState({ isOpen: false });
+  useTabListStore.setState({ isOpen: false, menuId: null });
+  usePinCloseStore.getState().dismiss();
   useFullscreenStore.setState({ isFullscreen: false });
   useCommandSurfaceStore.setState({ tables: new Map(), revision: 0 });
   useSelectionSurfaceStore.setState({ kinds: [] });
@@ -241,13 +250,15 @@ describe("renaming from the tab list", () => {
 
   const field = () => within(sheet()).getByRole("textbox", { name: "tabName" });
 
-  it("turns the label into a focused, selected field when a held finger lifts, without switching", () => {
+  it("opens the tab menu when a held finger lifts, and Rename there gives a focused, selected field", () => {
     const row = rowButton("Today");
     fireEvent.pointerDown(row, { pointerId: 1 });
     act(() => { vi.advanceTimersByTime(LONG_PRESS_MS); });
-    expect(within(sheet()).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(sheet()).queryByRole("button", { name: "tabsRename" })).not.toBeInTheDocument();
     fireEvent.pointerUp(row, { pointerId: 1 });
     expect(fireEvent.touchEnd(row)).toBe(false);
+    expect(within(sheet()).queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "tabsRename" }));
     expect(field()).toHaveFocus();
     expect(field()).toHaveValue("Today");
     expect((field() as HTMLInputElement).selectionEnd).toBe("Today".length);
@@ -255,7 +266,7 @@ describe("renaming from the tab list", () => {
   });
 
   it("offers the derived label as the placeholder, and Done in place of the x", () => {
-    hold(rowButton("Kitchen"));
+    holdRename("Kitchen");
     expect(field()).toHaveValue("");
     expect(field()).toHaveAttribute("placeholder", "Kitchen");
     expect(within(sheet()).getByRole("button", { name: "tabsDone" })).toBeInTheDocument();
@@ -268,7 +279,7 @@ describe("renaming from the tab list", () => {
     fireEvent.pointerMove(row, { pointerId: 1, clientX: 10, clientY: 60 });
     act(() => { vi.advanceTimersByTime(LONG_PRESS_MS); });
     fireEvent.touchEnd(row);
-    expect(within(sheet()).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(sheet()).queryByRole("button", { name: "tabsRename" })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -276,7 +287,7 @@ describe("renaming from the tab list", () => {
     ["the keyboard's Done", () => fireEvent.keyDown(field(), { key: "Enter" })],
     ["tapping elsewhere", () => fireEvent.blur(field())],
   ])("saves with %s", (_way, finish) => {
-    hold(rowButton("Today"));
+    holdRename("Today");
     fireEvent.change(field(), { target: { value: "Morning" } });
     finish();
     expect(tabAt(0).customTitle).toBe("Morning");
@@ -285,20 +296,123 @@ describe("renaming from the tab list", () => {
   });
 
   it("takes the name off when emptied", () => {
-    hold(rowButton("Today"));
+    holdRename("Today");
     fireEvent.change(field(), { target: { value: "  " } });
     fireEvent.keyDown(field(), { key: "Enter" });
     expect(tabAt(0).customTitle).toBeNull();
   });
 
   it("cancels on Android's back, leaving the list open; the next back closes it", () => {
-    hold(rowButton("Today"));
+    holdRename("Today");
     fireEvent.change(field(), { target: { value: "Morning" } });
     act(() => { dismissTopSheet(); });
     expect(tabAt(0).customTitle).toBe("Today");
     expect(within(sheet()).queryByRole("textbox")).not.toBeInTheDocument();
     act(() => { dismissTopSheet(); });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("the menu from holding a tab", () => {
+  beforeEach(() => {
+    threeTabs();
+    render(<><Phone /><PinnedTabConfirm /></>);
+    openList();
+  });
+
+  const menu = () => screen.queryByRole("group", { name: /^tabsMenu/ });
+  const entries = () => within(menu() ?? document.body).getAllByRole("button").map((button) => button.textContent);
+  const pick = (name: string) => fireEvent.click(within(sheet()).getByRole("button", { name }));
+  const order = () => strip().tabs.map((tab) => tab.customTitle ?? tab.title);
+
+  it("holds Rename, Pin and Close tab, under the held row, without switching or renaming", () => {
+    expect(hold(rowButton("Today"))).toBe(false);
+    expect(screen.getByRole("group", { name: "tabsMenu Today" })).toBeInTheDocument();
+    expect(entries()).toEqual(["tabsRename", "tabsPin", "closeTab"]);
+    expect(within(sheet()).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(activeIndex()).toBe(1);
+  });
+
+  it("leaves Close tab out for the only tab", () => {
+    act(() => { strip().closeTab(tabAt(2).id); strip().closeTab(tabAt(0).id); });
+    hold(rowButton("Weekend jobs"));
+    expect(entries()).toEqual(["tabsRename", "tabsPin"]);
+  });
+
+  it.each([
+    ["a second hold", () => { hold(rowButton("Today")); }],
+    ["a tap on another row", () => { fireEvent.click(rowButton("Kitchen")); }],
+    ["a tap on its own row", () => { fireEvent.click(rowButton("Today")); }],
+    ["a tap on the backdrop", () => { fireEvent.click(sheet().parentElement ?? document.body); }],
+    ["a tap on the title", () => { fireEvent.click(within(sheet()).getByRole("heading")); }],
+    ["the new-tab button", () => { pick("tabsNew"); }],
+    ["another row's x", () => { pick("tabsClose Kitchen"); }],
+    ["Android's back", () => { act(() => { dismissTopSheet(); }); }],
+  ])("closes on %s, which does nothing else", (_way, close) => {
+    hold(rowButton("Today"));
+    close();
+    expect(menu()).not.toBeInTheDocument();
+    expect(sheet()).toBeInTheDocument();
+    expect(activeIndex()).toBe(1);
+    expect(strip().tabs).toHaveLength(3);
+  });
+
+  it("moves to another row that is held", () => {
+    hold(rowButton("Today"));
+    hold(rowButton("Kitchen"));
+    expect(screen.getByRole("group", { name: "tabsMenu Kitchen" })).toBeInTheDocument();
+  });
+
+  it("is closed when the list opens again", () => {
+    hold(rowButton("Today"));
+    fireEvent.click(within(sheet()).getByRole("button", { name: "sheetClose" }));
+    openList();
+    expect(menu()).not.toBeInTheDocument();
+  });
+
+  it("closes a tab from Close tab", () => {
+    hold(rowButton("Kitchen"));
+    pick("closeTab");
+    expect(order()).toEqual(["Today", "Weekend jobs"]);
+    expect(menu()).not.toBeInTheDocument();
+  });
+
+  it("pins a tab, which comes first with a pin and no x, and unpins it again", () => {
+    hold(rowButton("Kitchen"));
+    pick("tabsPin");
+    expect(menu()).not.toBeInTheDocument();
+    expect(order()).toEqual(["Kitchen", "Today", "Weekend jobs"]);
+    expect(within(sheet()).getByRole("img", { name: "tabPinned" })).toBeInTheDocument();
+    expect(within(sheet()).queryByRole("button", { name: "tabsClose Kitchen" })).not.toBeInTheDocument();
+    expect(within(sheet()).getByRole("button", { name: "tabsClose Today" })).toBeInTheDocument();
+
+    hold(rowButton("Kitchen"));
+    expect(entries()).toEqual(["tabsRename", "tabsUnpin", "closeTab"]);
+    pick("tabsUnpin");
+    expect(within(sheet()).queryByRole("img", { name: "tabPinned" })).not.toBeInTheDocument();
+  });
+
+  it("asks before Close tab closes a pinned one; back answers Cancel and keeps the list", () => {
+    act(() => { strip().setPinned(tabAt(0).id, true); });
+    hold(rowButton("Today"));
+    pick("closeTab");
+    expect(screen.getByRole("dialog", { name: "pinnedCloseHeading Today" })).toBeInTheDocument();
+    act(() => { dismissTopSheet(); });
+    expect(strip().tabs).toHaveLength(3);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+
+    hold(rowButton("Today"));
+    pick("closeTab");
+    fireEvent.click(screen.getByRole("button", { name: "pinnedCloseConfirm" }));
+    expect(order()).toEqual(["Weekend jobs", "Kitchen"]);
+    expect(sheet()).toBeInTheDocument();
+  });
+
+  it("closes when a handle is taken", () => {
+    hold(rowButton("Today"));
+    fireEvent.pointerDown(within(sheet()).getByRole("button", { name: "tabsMove Kitchen" }), { pointerId: 2, clientY: 300 });
+    expect(menu()).not.toBeInTheDocument();
+    fireEvent.pointerUp(window, { pointerId: 2 });
   });
 });
 
@@ -449,7 +563,7 @@ describe("reordering the tab list by its handles", () => {
   });
 
   it("saves a rename under way before it starts, and the renamed row has no handle", () => {
-    hold(rowButton("Today"));
+    holdRename("Today");
     expect(within(sheet()).queryByRole("button", { name: "tabsMove Today" })).not.toBeInTheDocument();
     fireEvent.change(within(sheet()).getByRole("textbox"), { target: { value: "Morning" } });
     down("Weekend jobs");
@@ -498,6 +612,23 @@ describe("reordering the tab list by its handles", () => {
     expect(grip("Today")).toHaveFocus();
     fireEvent.keyDown(grip("Today"), { key: "ArrowUp" });
     expect(order()).toEqual(INITIAL);
+  });
+
+  it("keeps a tab within its own group, by the handle and by the keys", () => {
+    act(() => { strip().setPinned(tabAt(0).id, true); });
+    down("Kitchen");
+    moveBy(-500);
+    expect(rows()[2]?.style.transform).toBe(`translateY(${-ROW - 12}px)`);
+    drop();
+    expect(order()).toEqual(["Today", "Kitchen", "Weekend jobs"]);
+
+    down("Today");
+    moveBy(2 * ROW);
+    expect(rows()[0]?.style.transform).toBe("translateY(12px)");
+    drop();
+    fireEvent.keyDown(grip("Today"), { key: "ArrowDown" });
+    fireEvent.keyDown(grip("Kitchen"), { key: "ArrowUp" });
+    expect(order()).toEqual(["Today", "Kitchen", "Weekend jobs"]);
   });
 
   it("sets the order swipes follow", () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { useTabsStore } from "@/stores/use-tabs-store";
+import { useTabsStore, type Tab } from "@/stores/use-tabs-store";
+import { groupOf } from "@/utils/pinned-tabs";
 import { SCROLL_TICK_MS, edgeScrollStep } from "@/utils/touch/edge-scroll";
 import { draggedOffset, dropPlace, madeRoom, type RowDrag } from "@/utils/touch/tab-drag";
 
@@ -31,8 +32,8 @@ function placeOf(id: string): number {
   return useTabsStore.getState().tabs.findIndex((tab) => tab.id === id);
 }
 
-function asRowDrag(carried: Carried, count: number, from: number): RowDrag {
-  return { from, count, startedAt: carried.startedAt, moved: carried.moved, rowHeight: carried.rowHeight };
+function asRowDrag(carried: Carried, tabs: readonly Tab[], from: number): RowDrag {
+  return { from, ...groupOf(tabs, from), startedAt: carried.startedAt, moved: carried.moved, rowHeight: carried.rowHeight };
 }
 
 /**
@@ -86,7 +87,7 @@ export function useTabDrag(): TabDrag {
       const from = placeOf(held.id);
       const { tabs: now, moveTab } = useTabsStore.getState();
       cancel();
-      if (from !== -1) moveTab(from, dropPlace(asRowDrag(held, now.length, from)));
+      if (from !== -1) moveTab(from, dropPlace(asRowDrag(held, now, from)));
     }
 
     function onCancel(cancelled: globalThis.PointerEvent) {
@@ -116,11 +117,11 @@ export function useTabDrag(): TabDrag {
   const from = carried === null ? -1 : tabs.findIndex((tab) => tab.id === carried.id);
   const row = useCallback((index: number): TabRowDrag | undefined => {
     if (carried === null || from === -1) return undefined;
-    const drag = asRowDrag(carried, tabs.length, from);
+    const drag = asRowDrag(carried, tabs, from);
     const lifted = index === from;
     const offset = lifted ? draggedOffset(drag) : madeRoom(index, from, dropPlace(drag), drag.rowHeight);
     return { lifted, style: { transform: `translateY(${offset}px)` } };
-  }, [carried, from, tabs.length]);
+  }, [carried, from, tabs]);
 
   return { dragging: carried !== null, start, cancel, row };
 }

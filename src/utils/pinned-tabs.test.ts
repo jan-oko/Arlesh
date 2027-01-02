@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canMove, insertionIndex, pinnedFirst } from "./pinned-tabs";
+import { canMove, groupOf, insertionIndex, pinnedFirst } from "./pinned-tabs";
 
 const tab = (id: string, pinned = false) => ({ id, pinned });
 const strip = [tab("a", true), tab("b", true), tab("c"), tab("d")];
@@ -24,6 +24,14 @@ describe("where a tab goes as it arrives", () => {
 
   it.each(["a", "d"])("takes a pinned tab last of the pinned ones (open tab %s)", (active) => {
     expect(insertionIndex(strip, active, true)).toBe(2);
+  });
+});
+
+describe("groupOf", () => {
+  it("bounds a pinned tab to the pinned places and any other to the rest", () => {
+    expect(groupOf(strip, 1)).toEqual({ first: 0, last: 1 });
+    expect(groupOf(strip, 2)).toEqual({ first: 2, last: 3 });
+    expect(groupOf([tab("a")], 0)).toEqual({ first: 0, last: 0 });
   });
 });
 
