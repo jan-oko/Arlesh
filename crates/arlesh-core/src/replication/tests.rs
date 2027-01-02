@@ -152,7 +152,13 @@ fn server_only_tables_are_not_replicated() {
         assert!(!is_replicated(table), "{table} must stay on the server");
     }
     // `answer_drafts` is replicated to devices; keeping it from agents is the MCP's job (ADR 0021).
-    for table in ["tasks", "answer_drafts", "agents", "mcp_roots"] {
+    for table in [
+        "tasks",
+        "answer_drafts",
+        "saved_tabs",
+        "agents",
+        "mcp_roots",
+    ] {
         assert!(is_replicated(table), "{table} travels to devices");
     }
 }

@@ -132,6 +132,10 @@ pub struct MindmapLoad {
     /// snapshot and the wait stream carry none and an agent never sees a draft.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub answer_drafts: Vec<crate::tasks::answer_drafts::AnswerDraft>,
+    /// Every Saved Tab, in the user's order. Filled by the app's board only (`mindmap::board`), as
+    /// [`Self::answer_drafts`] is, so an agent never sees one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saved_tabs: Vec<crate::saved_tabs::SavedTab>,
     /// Every node's effective Plan and every plan rule the board breaks — what the app's facts,
     /// the MCP and the write guard read. Never sent as it is.
     #[serde(skip)]

@@ -6,6 +6,7 @@ import type { Task, TaskDependencyEdge, TaskStatus } from "@/api/tasks";
 import type { Commitment } from "@/api/commitments";
 import type { Expectation } from "@/api/expectations";
 import type { AnswerDraft } from "@/api/answer-drafts";
+import type { SavedTab } from "@/api/saved-tabs";
 import type { Info } from "@/api/infos";
 import type { BlockReason } from "@/api/block-reasons";
 import type {
@@ -181,6 +182,9 @@ export interface MindmapLoad {
   /** Every staged answer (ADR 0021). Absent when none is staged. Only the app's board carries them:
    * an agent never sees a draft. */
   answer_drafts?: AnswerDraft[];
+  /** Every Saved Tab (ADR 0023), each with its place in the user's order. Absent when none is
+   * saved. Only the app's board carries them: an agent never sees one. */
+  saved_tabs?: SavedTab[];
 }
 
 /**

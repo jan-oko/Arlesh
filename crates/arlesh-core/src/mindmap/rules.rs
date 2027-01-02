@@ -450,6 +450,7 @@ pub fn derive_board(
         facts: std::collections::HashMap::new(),
         agent_activity: None,
         answer_drafts: Vec::new(),
+        saved_tabs: Vec::new(),
         plans,
         derived_in_progress,
     })

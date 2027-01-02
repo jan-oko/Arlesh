@@ -18,7 +18,7 @@ pub mod windows;
 // integration test still name the same thing.
 pub use arlesh_core::{
     access, agents, block_reasons, board, database, domains, duplicate, error, filters, flows,
-    infos, knowledge_base, mcp, mindmap, nodes, scopes, tasks, undo, wire,
+    infos, knowledge_base, mcp, mindmap, nodes, saved_tabs, scopes, tasks, undo, wire,
 };
 
 use tauri::Manager;

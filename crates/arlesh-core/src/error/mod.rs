@@ -34,6 +34,9 @@ pub enum AppError {
     /// Agent attach, Claim or account error.
     #[error(transparent)]
     Agents(#[from] crate::agents::error::AgentError),
+    /// Saved Tab operation error.
+    #[error(transparent)]
+    SavedTab(#[from] crate::saved_tabs::SavedTabError),
     /// Undo Journal context error.
     #[error(transparent)]
     Undo(#[from] UndoError),

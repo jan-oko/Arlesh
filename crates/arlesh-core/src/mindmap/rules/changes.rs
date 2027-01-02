@@ -21,6 +21,7 @@ use crate::{
     },
     infos::model::Info,
     mindmap::model::{AgentActivity, FlowHabitEntry, MindmapLoad, NodeFacts},
+    saved_tabs::model::SavedTab,
     tasks::{
         answer_drafts::AnswerDraft,
         lifecycle::ItemLifecycle,
@@ -77,11 +78,13 @@ pub enum Collection {
     AgentActivity,
     /// `answer_drafts`: one entry per staged wait, keyed `draft-<wait id>`.
     AnswerDrafts,
+    /// `saved_tabs`: one entry per Saved Tab, keyed `saved-<id>`.
+    SavedTabs,
 }
 
 impl Collection {
     /// Every collection, in the order of the [`MindmapLoad`] fields.
-    pub const ALL: [Collection; 22] = [
+    pub const ALL: [Collection; 23] = [
         Self::Domains,
         Self::Goals,
         Self::Tasks,
@@ -104,6 +107,7 @@ impl Collection {
         Self::Facts,
         Self::AgentActivity,
         Self::AnswerDrafts,
+        Self::SavedTabs,
     ];
 
     /// The collection's name on the wire: the field's name.
@@ -131,6 +135,7 @@ impl Collection {
             Self::Facts => "facts",
             Self::AgentActivity => "agent_activity",
             Self::AnswerDrafts => "answer_drafts",
+            Self::SavedTabs => "saved_tabs",
         }
     }
 
@@ -189,6 +194,8 @@ pub enum EntryValue<'a> {
     AgentActivity(&'a AgentActivity),
     /// An `answer_drafts` row.
     AnswerDraft(&'a AnswerDraft),
+    /// A `saved_tabs` row.
+    SavedTab(&'a SavedTab),
 }
 
 impl Serialize for EntryValue<'_> {
@@ -216,6 +223,7 @@ impl Serialize for EntryValue<'_> {
             Self::Facts(value) => value.serialize(serializer),
             Self::AgentActivity(value) => value.serialize(serializer),
             Self::AnswerDraft(value) => value.serialize(serializer),
+            Self::SavedTab(value) => value.serialize(serializer),
         }
     }
 }
@@ -301,6 +309,7 @@ pub fn entries(load: &MindmapLoad) -> Vec<Entry<'_>> {
         facts,
         agent_activity,
         answer_drafts,
+        saved_tabs,
         plans: _,
         derived_in_progress: _,
     } = load;
@@ -465,6 +474,13 @@ pub fn entries(load: &MindmapLoad) -> Vec<Entry<'_>> {
         answer_drafts,
         |r| format!("draft-{}", r.wait_id),
         EntryValue::AnswerDraft,
+    );
+    rows(
+        &mut out,
+        Collection::SavedTabs,
+        saved_tabs,
+        |r| format!("saved-{}", r.id),
+        EntryValue::SavedTab,
     );
     out
 }

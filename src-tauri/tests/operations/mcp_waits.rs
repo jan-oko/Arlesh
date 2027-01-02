@@ -427,3 +427,39 @@ async fn a_staged_answer_is_invisible_to_an_agent() {
     assert_eq!(before[0]["status"], "pending");
     assert!(before[0]["answer"].is_null());
 }
+
+/// ADR 0023: Saved Tabs are the user's own, and an agent reads nothing of them — not through `get`,
+/// `get_many`, `list` or the snapshot.
+#[tokio::test]
+async fn a_saved_tab_is_invisible_to_an_agent() {
+    use arlesh_lib::saved_tabs::{create_saved_tab, CreateSavedTabRequest, SavedTabContent};
+    let fixture = fixture().await;
+    let listed = list(&fixture.mcp, listing(None, None, Some(true))).await;
+    let pending = crate::helpers::row_id(&listed["waits"][0]["id"]);
+    let before = what_an_agent_reads(&fixture, pending).await;
+
+    let mut db = helpers::session_factory(&fixture.pool)
+        .begin()
+        .await
+        .unwrap();
+    let request = CreateSavedTabRequest {
+        id: arlesh_lib::nodes::id::test_row_id(1),
+        content: SavedTabContent {
+            name: "a saved tab no agent reads".into(),
+            place: None,
+            setup: "{}".into(),
+        },
+        position: None,
+    };
+    create_saved_tab(&mut db, request, arlesh_lib::tasks::expectations::now())
+        .await
+        .expect("save a tab");
+    db.commit().await.unwrap();
+
+    let after = what_an_agent_reads(&fixture, pending).await;
+
+    assert_eq!(after, before);
+    assert!(!serde_json::to_string(&after)
+        .unwrap()
+        .contains("no agent reads"));
+}

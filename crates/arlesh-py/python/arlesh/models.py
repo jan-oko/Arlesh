@@ -1666,6 +1666,21 @@ class ReviewVerdict(StrEnum):
     """
 
 
+class SavedTabPlace(BaseModel):
+    """
+    The node a Saved Tab is rooted at: the two halves of the app's node key, `<kind>-<id>`.
+    """
+
+    id: str
+    """
+    The node's id. A derived node has no row, so nothing holds this to one.
+    """
+    kind: str
+    """
+    The node's kind, such as `task`, `goal`, `domain` or `habitrun`.
+    """
+
+
 class ScopeKeySeason(BaseModel):
     """
     A Season, by its first day (the 1st of December, March, June or September).
@@ -4410,6 +4425,37 @@ class ReviewDetails(BaseModel):
     """
 
 
+class SavedTab(BaseModel):
+    """
+    A named tab setup to reopen, shared between devices.
+    """
+
+    created_at: datetime
+    """
+    When it was saved.
+    """
+    id: str
+    """
+    The id the saving window chose.
+    """
+    name: str
+    """
+    Its name. Names may repeat.
+    """
+    place: SavedTabPlace | None
+    """
+    Where it is rooted; `None` is the whole board.
+    """
+    position: int
+    """
+    Its place in the user's order, ties broken by id.
+    """
+    setup: str
+    """
+    The tab's setup: a JSON object, as text the core does not interpret.
+    """
+
+
 class Scope(BaseModel):
     """
     A scope as it travels on the wire: its key plus everything derived from it.
@@ -6503,6 +6549,11 @@ class MindmapLoad(BaseModel):
     lifecycles: list[ItemLifecycle]
     """
     Every task's, goal's and commitment's derived lifecycle at `now`, derived rows included.
+    """
+    saved_tabs: list[SavedTab] | None = None
+    """
+    Every Saved Tab, in the user's order. Filled by the app's board only (`mindmap::board`), as
+    [`Self::answer_drafts`] is, so an agent never sees one.
     """
     short_ids: dict[str, str] | None = None
     """

@@ -103,12 +103,15 @@ The renames in the ADR's *Names in the code*, and nothing else.
     after, before)`, `restored_at(order, position)`.
   - `mindmap/{mod,model}.rs`, `mindmap/rules.rs`, `mindmap/rules/changes.rs`: the field and the
     collection, filled only by `board`.
+  - `error/{mod,wire}.rs`: `AppError::SavedTab`, and `from_error` fills `details.reason` for
+    `changed_since`. `src-tauri/src/lib.rs` re-exports the module.
   - `conformance/board-changes.json` (regenerate with `BOARD_CHANGES_REGEN=1`), `src/api/mindmap.ts`,
-    `src/utils/board-changes.ts`.
+    `src/api/saved-tabs.ts` (the `SavedTab` type; slice 4 adds the calls), `src/utils/board-changes.ts`.
+  - The generated `models.py`: the board carries the new field from here, and CI checks the file.
 - **Proof**
   - Unit tests of the rules: blank and over-long names, half a place, a setup that is no object or too
     big, every case of a move (neighbour gone, both gone, itself), a restored position that is taken.
-  - Integration: create twice with one id writes once; `expected` that no longer holds writes nothing;
+  - Against a database (`saved_tabs/tests.rs`, beside the drafts'): create twice with one id writes once; `expected` that no longer holds writes nothing;
     delete is idempotent; deleting the place leaves the row; unknown setup fields come back byte for
     byte.
   - `undo_journal.rs` and `replication/tests.rs` pass: not journaled, replicated, in the source hash. A
