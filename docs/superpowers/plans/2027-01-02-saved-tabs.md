@@ -196,7 +196,7 @@ The renames in the ADR's *Names in the code*, and nothing else.
 - **Proof**
   - `saved-tab-link.test.ts`: matched, changed, renamed only, a place that is gone, several updates
     missed, the same row twice.
-  - `use-saved-tabs.test.tsx`: shown before the answer; taken back on a refusal with its toast; a board
+  - `use-saved-tabs.test.tsx`: nothing shown before the answer; nothing changed on a refusal, with its toast; a board
     that lacks the write does not drop it early; unknown list against empty list; two linked tabs in one
     window; Update's undo keeps the tab's changes and a refused undo restores `base`; a delete's undo
     links again; a failed create leaves no link.
@@ -204,9 +204,11 @@ The renames in the ADR's *Names in the code*, and nothing else.
 ## Slice 8: the desktop
 
 - **Files:** `src/components/SavedTabs/` (new: `SavedTabsButton`, `SavedTabsMenu`, `SavedTabsList`,
-  `SavedTabRow`, `SaveTabForm`, `DeletedPlaceDialog`), `TabStrip.tsx`, `TabContextMenu.tsx`,
-  `src/utils/hotkeys/tab-bindings.ts`, `PendingToast`, `AnchoredToast` and `StatusToast` (an optional
-  action; such a toast stays at least six seconds and keeps while hovered or focused).
+  `SavedTabRow`, `SaveTabForm`, `DeletedPlaceDialog`, `SavedTabsLayer`, `SavedTabsPopover`, `CurrentTabActions`, `NameForm`,
+  `RenameSavedTabForm`, `SavedTabNotice`, `TabDot`), `TabStrip.tsx`, `TabContextMenu.tsx`,
+  `src/utils/hotkeys/tab-bindings.ts` and `StatusToast` (an optional action; such a toast stays at
+  least six seconds and keeps while hovered or focused). The saved-tab notice is the window's own
+  (`SavedTabNotice`), so `PendingToast` and `AnchoredToast` are unchanged.
 - The form, list and row take no layout of their own, so the phone's sheet draws the same ones.
 - The overlay closes on Escape, a press outside and a second `Ctrl+B`, and takes the input capture, so
   view keys are off behind it. Arrow keys move the highlight, `Enter` opens.

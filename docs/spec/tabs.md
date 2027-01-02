@@ -340,6 +340,10 @@ agents. Two may have the same name.
 field with the tab's label filled in and selected. **Enter** saves, **Escape** cancels. The tab takes the
 name and is from then on **linked** to the Saved Tab.
 
+**A change shows once the server has it** (save, Update, rename, remove, reorder). Until then a message
+says *Saving “X”…* (or *Removing*) and the row reads *Saving…*. If it is refused, or the connection is
+lost, a message says *Not saved* and why, and nothing changes.
+
 **The scope filter.** If the tab's Plan scope is the current day, week, month or season, the field
 offers two choices: **Always the current week** (the default) and **Only 27 Dec – 2 Jan**. The first
 opens on whatever week is current then, and moves to the next one by itself when the week turns (a day
@@ -362,7 +366,8 @@ Closing a linked tab drops its changes without asking.
 open tab is linked. At the top are the actions for the open tab: **Save this tab**, or Update, Back to
 saved and Save as new. Below are a search field and the list. A row shows its name, and beneath it
 `place · view · preset`, and the scope if it has one. The search matches both lines; the first hit is
-highlighted and **Enter** opens it. An empty list reads *Nothing saved yet.*
+highlighted, only the arrows move the highlight, and **Enter** opens it. The mouse has a fainter hover of
+its own, and a click opens the row clicked. An empty list reads *Nothing saved yet.*
 
 - **Opening** one goes to the tab linked to it if this window has one, as it was left. Otherwise it
   opens a tab beside the open one.
@@ -370,7 +375,8 @@ highlighted and **Enter** opens it. An empty list reads *Nothing saved yet.*
 - **Rename** changes only the name. Open tabs still called by the old name take the new one.
 - **Remove** takes it off the list, with a toast that offers **Undo**. An open tab linked to it stays, as
   an ordinary tab.
-- The order is the user's own: a row's **grip** drags it, and a new one goes last. There are no folders.
+- The order is the user's own: a row's **grip** drags it (or, with the grip focused, the up and down
+  arrows move it), and a new one goes last. There is no grip while the list is searched. There are no folders.
 
 **A deleted place.** A Saved Tab whose place was deleted is greyed and reads *Its place was deleted*.
 Opening it says so and offers **Keep it** or **Remove from saved**. Undoing the delete revives it. One

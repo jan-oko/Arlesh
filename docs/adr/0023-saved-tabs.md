@@ -93,7 +93,7 @@ mismatch between app and server. **The core validating views and filters**: an o
 refuse, or strip, a newer app's setup. **Refusing to open a setup with an unknown field**: a restored
 tab does not, and one unknown pill would make the Saved Tab useless.
 
-### 2. The list travels with the app's board; its writes go to the server and are shown at once
+### 2. The list travels with the app's board; its writes go to the server and are shown once it answers
 
 **Reading.** `MindmapLoad` gains `saved_tabs`, filled only by `mindmap::board`. It is a collection of
 ADR 0020 (`Collection::SavedTabs`, `"saved_tabs"`, one entry per row keyed `saved-<id>`), hashed and
@@ -120,11 +120,14 @@ because the journal does not see it. The Python server already counts every writ
 | `delete_saved_tab` | `DELETE /saved-tabs/{id}` | `delete_saved_tab` |
 | `move_saved_tab` | `POST /saved-tabs/{id}/move` | `move_saved_tab` |
 
-**Instant.** One window store, `use-saved-tabs-store`, holds the confirmed rows and the changes still
-on their way, and every surface draws the two together. So a save, rename, drag or delete shows at the
-press. A change leaves the overlay when the board that holds it is published (the write's fence, as
-the optimistic lane settles), or when it is refused, with a toast that says why. Other windows and
-devices hear the confirmed row.
+**Shown once answered.** One window store, `use-saved-tabs-store`, holds the board's rows and this
+window's writes, and every surface draws from it. Nothing of a write is drawn before the server answers
+it: a message says *Saving “X”…* meanwhile, and the row it concerns reads *Saving…*. The answered row is
+then laid over the list until the board that holds it is published. A refusal, or a lost connection,
+says *Not saved* with the reason and leaves the list and the tab's link as they were. A connection that
+drops after the server has saved can say so too; the row then appears with the next board, and no tab
+is linked to it. One write of a Saved Tab is out at a time. Other windows and devices hear the
+confirmed row.
 
 **The store tells "no list yet" from "an empty list".** The board store drops its board when no view is
 mounted. The list then stays as it was last heard, and before the first board it is *unknown*:
@@ -147,9 +150,10 @@ and Redo is kept because only a predicted write clears `cancelled` (line 463).
 reconnect and ordering, for a list that is a few kilobytes. **Predicting the writes on the Replica**
 (the kind `write`): a prediction is taken back through the undo journal, so the table would have to be
 journaled, its entries kept off the Undo Stack by a third write source, and `cancel_unsent`, the unsent
-tail and the Redo count all taught to step over them. The window's overlay gives the same speed with
-none of that. Its cost is that a second window of the same device hears of a save one round trip later.
-**Browser storage**: per device.
+tail and the Redo count all taught to step over them. The cost of doing without is that a save shows one
+round trip after the press.
+**Showing the write early from the window's store**, taken back on a refusal: a second, small optimistic
+lane for a write made a few times a day. **Browser storage**: per device.
 
 ### 3. The order is a dense integer, and a move names its neighbours
 

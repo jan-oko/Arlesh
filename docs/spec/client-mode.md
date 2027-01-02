@@ -744,9 +744,9 @@ through after that many seconds. A release build has none of this.
 **Saved tabs** ([ADR 0023](../adr/0023-saved-tabs.md)) travel with the board, as one of its collections, so
 they are in the device snapshot, the change events and the cache, and open with no connection. Writing
 one is **not predicted**: it takes its turn and is answered by the server, and the window shows it
-meanwhile as its own. Another window of the same device hears of it with the server's event.
+once answered, saying a save is under way until then. Another window of the same device hears of it with the server's event.
 
-- A refusal is said in a toast and the list goes back. It is not counted among the changes the Replica
+- A refusal is said in a toast and the list stays as it was. It is not counted among the changes the Replica
   took back, and it does not spend a waiting `Ctrl+Z`.
 - A saved-tab write is never what `Ctrl+Z` undoes, sent or unsent.
 - Before the first board the list is **unknown**, not empty: no tab is unlinked and nothing is greyed.
