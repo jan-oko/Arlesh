@@ -368,6 +368,27 @@ async fn flow(db: &mut Db<Transactional>, project: RowId, instance_type: Instanc
     .expect("an instance");
 }
 
+/// `value` without any short id. One is the shortest suffix of a full id that no other node on the
+/// board shares, so pasting random ids can lengthen another node's: neither the paste nor what is
+/// told ahead of it decides it.
+fn without_short_ids(mut value: Value) -> Value {
+    match &mut value {
+        Value::Object(map) => {
+            map.remove("short_id");
+            for held in map.values_mut() {
+                *held = without_short_ids(held.take());
+            }
+        }
+        Value::Array(items) => {
+            for held in items {
+                *held = without_short_ids(held.take());
+            }
+        }
+        _ => {}
+    }
+    value
+}
+
 /// The rows of each collection of `board`, a map entry counting as `[key, value]`.
 fn rows_of(board: &Value) -> BTreeMap<&str, Vec<String>> {
     Collection::ALL
@@ -485,10 +506,10 @@ async fn assert_told_as_made(onto: Onto) {
     }
     let after = load(&factory).await;
 
-    let before = serde_json::to_value(&before).expect("a board");
-    let after = serde_json::to_value(&after).expect("a board");
+    let before = without_short_ids(serde_json::to_value(&before).expect("a board"));
+    let after = without_short_ids(serde_json::to_value(&after).expect("a board"));
     let (old, new) = (rows_of(&before), rows_of(&after));
-    let predicted = Value::Object(told.added);
+    let predicted = without_short_ids(Value::Object(told.added));
     let predicted = rows_of(&predicted);
     let mut differences = Vec::new();
     for (collection, rows) in &new {
