@@ -44,6 +44,21 @@ describe("planDrop", () => {
     });
   });
 
+  it("leaves ordinary nodes out of a Flow, for one reason whatever their kinds", () => {
+    const flows = node("root", "domain", [
+      node("p1", "project", [
+        node("t1", "task"),
+        node("i1", "info"),
+        node("f", "flow", [node("f-goal", "flow_goal"), node("f-task", "flow_task")]),
+      ]),
+    ]);
+
+    expect(planDrop(flows, flows, ["f-task", "t1", "i1"], "f-goal")).toEqual({
+      moving: ["f-task"],
+      refusals: [{ reason: PASTE_REFUSAL.INTO_FLOW }, { reason: PASTE_REFUSAL.INTO_FLOW }],
+    });
+  });
+
   it("says nothing about a source that travels with a moving ancestor", () => {
     expect(plan(["p1", "occ"], "p2")).toEqual({ moving: ["p1"], refusals: [] });
   });

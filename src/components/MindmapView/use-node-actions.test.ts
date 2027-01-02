@@ -821,6 +821,23 @@ describe("useNodeActions — onPaste", () => {
     });
   });
 
+  // Ordinary nodes kept out of a Flow are one line, whatever their kinds: listing where each does go
+  // would name the labels the Flow's own items wear.
+  it.each([
+    [CLIPBOARD_OP.CUT, "flowtask-4", "pasteSkippedInsideFlowMoved"],
+    [CLIPBOARD_OP.COPY, "flowtask-4", "pasteSkippedInsideFlowCopied"],
+    [CLIPBOARD_OP.CUT, "flow-1", "pasteSkippedOntoFlowMoved"],
+    [CLIPBOARD_OP.COPY, "flow-1", "pasteSkippedOntoFlowCopied"],
+  ])("says once why a Flow keeps out a mixed selection (%s onto %s)", async (operation, target, key) => {
+    const clipboard = { operation, nodeIds: ["goal-2", "domain-3", "task-5"] };
+    const opts = makeOpts({ clipboard });
+    const { result } = renderHook(() => useNodeActions(opts));
+    act(() => { result.current.onPaste(target); });
+    await Promise.resolve();
+    expect(opts.pasteNodes).not.toHaveBeenCalled();
+    expect(opts.showToast).toHaveBeenCalledWith({ nodeId: target, message: `${key}:3:${target}` });
+  });
+
   it("names the Commitment, not the destination, when a copied Commitment is refused", async () => {
     const clipboard = { operation: CLIPBOARD_OP.COPY, nodeIds: ["commitment-7"] };
     const opts = makeOpts({ clipboard });

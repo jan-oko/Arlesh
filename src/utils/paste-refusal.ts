@@ -4,7 +4,7 @@ import { isDerivedWait } from "@/utils/derived-wait";
 import { can } from "@/utils/capabilities";
 import { ALL_NODE_KINDS } from "./tree-layout";
 import { findNode, owningFlowId } from "./mindmap-tree";
-import { canAdoptExistingChild, isFlowKind, validParentKinds } from "./node-meta";
+import { canAdoptExistingChild, isFlowKind, isKeptOutOfFlow, validParentKinds } from "./node-meta";
 
 /**
  * Why one node on the clipboard cannot be pasted onto a given target.
@@ -23,6 +23,8 @@ export const PASTE_REFUSAL = {
   ASPECT: "aspect",
   /** The one refusal that really is about *here*: this kind cannot live under that parent. */
   HERE: "here",
+  /** An ordinary node aimed at a Flow or inside one, which holds only its own items. */
+  INTO_FLOW: "intoFlow",
   /** A COPY of a Commitment: what a copy of a recorded Verdict means has never been decided. */
   COMMITMENT: "commitment",
   /** A COPY of an Expectation: a wait has no duplicate command. */
@@ -92,6 +94,7 @@ export const PASTE_REFUSAL_KEY = {
   repetition: "pasteSkippedRepetition",
   aspect: "pasteSkippedAspect",
   here: "pasteSkippedHere",
+  intoFlow: "pasteSkippedInsideFlowMoved",
   commitment: "pasteSkippedCommitment",
   expectation: "pasteSkippedExpectation",
   derivedWait: "pasteSkippedDerivedWait",
@@ -102,7 +105,10 @@ export const PASTE_REFUSAL_KEY = {
 /** A `warnings` key one refusal line can be said with. */
 export type PasteRefusalMessageKey =
   | (typeof PASTE_REFUSAL_KEY)[PasteRefusalReason]
-  | "pasteSkippedHereInFlow";
+  | "pasteSkippedHereInFlow"
+  | "pasteSkippedInsideFlowCopied"
+  | "pasteSkippedOntoFlowMoved"
+  | "pasteSkippedOntoFlowCopied";
 
 /**
  * How many left-behind rows one sentence names before it counts the rest as "and N more".
@@ -122,6 +128,7 @@ export const NAMED_LEFT_BEHIND_LIMIT = 3;
  */
 const REFUSAL_ORDER: readonly PasteRefusalReason[] = [
   PASTE_REFUSAL.HERE,
+  PASTE_REFUSAL.INTO_FLOW,
   PASTE_REFUSAL.ASPECT,
   PASTE_REFUSAL.REPETITION,
   PASTE_REFUSAL.DERIVED_WAIT,
@@ -168,6 +175,8 @@ export function pasteRefusal(
   // that would say yes, and an occurrence takes no template kind. A target that can adopt nothing at all is
   // refused by the caller before this is ever reached, so what is left here really is about kinds.
   if (!canAdoptExistingChild(target, node.kind)) {
+    // Listing where the kind does go would name labels the Flow's own items wear.
+    if (isKeptOutOfFlow(node.kind, target.kind)) return { reason: PASTE_REFUSAL.INTO_FLOW };
     // The rule that said no also says where yes would have been, in the same breath and from the
     // same predicate — so the sentence and the decision cannot drift apart.
     return { reason: PASTE_REFUSAL.HERE, child: node.kind, validParents: validParentKinds(node.kind) };
@@ -282,6 +291,15 @@ function countByRefusedKind(refusals: readonly PasteRefusal[]): PasteRefusalCoun
     lines.push({ ...first, count: ofKind.length });
   }
   return lines;
+}
+
+/**
+ * The sentence for ordinary nodes a Flow kept out: it says whether the target is the Flow or sits
+ * inside one, and what did not happen to them.
+ */
+export function intoFlowKey(targetKind: NodeKind, isCopy: boolean): PasteRefusalMessageKey {
+  if (targetKind === "flow") return isCopy ? "pasteSkippedOntoFlowCopied" : "pasteSkippedOntoFlowMoved";
+  return isCopy ? "pasteSkippedInsideFlowCopied" : "pasteSkippedInsideFlowMoved";
 }
 
 /**

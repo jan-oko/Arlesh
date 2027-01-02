@@ -4,7 +4,7 @@ import {
   NAMED_LEFT_BEHIND_LIMIT, PASTE_REFUSAL, PASTE_REFUSAL_KEY,
 } from "./paste-refusal";
 import type { OccurrenceChildRefusal, HereRefusal, PasteRefusal, PasteRefusalReason } from "./paste-refusal";
-import { isValidDropTarget, validParentKinds } from "./node-meta";
+import { isValidDropTarget, validParentKinds, isKeptOutOfFlow } from "./node-meta";
 import type { MindmapNode, NodeKind } from "./tree-layout";
 import { ALL_NODE_KINDS } from "./tree-layout";
 import warnings from "@/i18n/locales/en/warnings.json";
@@ -148,7 +148,9 @@ describe("pasteRefusal — the destination refusal", () => {
         expect(refusal).toBeNull();
         continue;
       }
-      expect(refusal).toEqual({ reason: PASTE_REFUSAL.HERE, child, validParents: validParentKinds(child) });
+      expect(refusal).toEqual(isKeptOutOfFlow(child, parentKind)
+        ? { reason: PASTE_REFUSAL.INTO_FLOW }
+        : { reason: PASTE_REFUSAL.HERE, child, validParents: validParentKinds(child) });
     }
   });
 });

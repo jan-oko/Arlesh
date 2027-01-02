@@ -261,6 +261,12 @@ count over both would state a rule true of neither. A flow item is told about it
 being given that list, because a flow item's legal parents carry the same labels real nodes do and
 the list would read as a claim about Tasks and Goals in general.
 
+**A Flow holds only its own items**, so ordinary nodes aimed at a Flow or inside one are one
+sentence whatever their kinds, with no list of parents: "“test” is inside a Flow, which holds only
+its own items, so 4 nodes weren't moved." ("weren't copied" for a copy; "is a Flow" when the target
+is the Flow itself). Paste and drag say it, and creating a named kind there says the same of the one
+kind.
+
 Otherwise a copy is refused exactly where a move would be, by the same
 drop-target rule; it lands at the end of the target's children; it is atomic, so a failure part-way
 leaves the tree untouched rather than half a subtree; and it leaves the clipboard intact, so the same

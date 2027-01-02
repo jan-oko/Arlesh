@@ -4,12 +4,12 @@ import { can } from "@/utils/capabilities";
 import { useTranslation } from "react-i18next";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
 import { findNode, findParent } from "@/utils/mindmap-tree";
-import { canAdoptChildren, canParentNewChild, isCommitmentFlow, typedChildStoredKind, validParentKinds } from "@/utils/node-meta";
+import { canAdoptChildren, canParentNewChild, isCommitmentFlow, typedChildStoredKind } from "@/utils/node-meta";
 import type { LeftBehindChild } from "@/api/duplicate";
 import { pasteRefusal, occurrenceChildrenLeftBehind } from "@/utils/paste-refusal";
 import type { PasteRefusal } from "@/utils/paste-refusal";
 import { topLevelInBoardOrder } from "@/utils/top-level-nodes";
-import { useRefusalSentences } from "@/hooks/use-refusal-sentences";
+import { useRefusalSentences, useTypedChildRefusal } from "@/hooks/use-refusal-sentences";
 import type { TypedChildKind } from "@/utils/node-meta";
 import type { TaskAgentic } from "@/api/tasks";
 import { storedAgenticState } from "@/utils/agentic";
@@ -117,6 +117,8 @@ export function useNodeActions({
     [tree, renameNode, setEditingNodeId, showToast, t],
   );
 
+  const sayTypedChildRefusal = useTypedChildRefusal();
+
   /**
    * Why `parent` cannot take a new `childKind`, as a sentence.
    *
@@ -134,13 +136,9 @@ export function useNodeActions({
       }
       if (parent.virtual === true) return t("warnings:createUnderRepetition");
       if (storedKind === "flow_goal" && isCommitmentFlow(parent)) return t("warnings:goalItemInCommitmentFlowRefused");
-      return t("warnings:typedChildRefused", {
-        child: t(`nodeKinds:${childKind}`),
-        parent: t(`nodeKinds:${parent.kind}`),
-        parents: validParentKinds(storedKind).map((kind) => t(`nodeKinds:${kind}`)).join(", "),
-      });
+      return sayTypedChildRefusal(childKind, storedKind, parent);
     },
-    [t],
+    [t, sayTypedChildRefusal],
   );
 
   const onCreateTypedChild = useCallback(
@@ -291,7 +289,7 @@ export function useNodeActions({
       // once the paste is over, together with the one skip only the copy itself can report: a row
       // hung on a Habit occurrence, which the copy cannot carry because the occurrence is derived.
       const sayRefusals = (more: readonly PasteRefusal[]): string =>
-        sayRefusalList([...refusals, ...more], targetNode.kind);
+        sayRefusalList([...refusals, ...more], targetNode, isCopy ? "copy" : "move");
       if (nodeIds.length === 0) {
         const skipped = sayRefusals([]);
         if (skipped !== "") showToast({ nodeId: targetId, message: skipped });
