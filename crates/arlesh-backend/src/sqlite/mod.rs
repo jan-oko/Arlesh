@@ -28,6 +28,7 @@ mod knowledge_base;
 mod mindmap;
 mod node_gestures;
 mod push;
+mod saved_tabs;
 mod tasks;
 mod undo;
 

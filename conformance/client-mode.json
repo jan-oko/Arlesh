@@ -208,6 +208,10 @@
     "clear_answer_draft": [
       "DELETE /waits/{id}/draft"
     ],
+    "create_saved_tab": ["POST /saved-tabs"],
+    "update_saved_tab": ["PATCH /saved-tabs/{id}"],
+    "delete_saved_tab": ["DELETE /saved-tabs/{id}"],
+    "move_saved_tab": ["POST /saved-tabs/{id}/move"],
     "send_answer_drafts": [
       "POST /drafts/send"
     ],

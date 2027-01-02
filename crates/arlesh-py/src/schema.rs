@@ -6,6 +6,7 @@
 //! (`crates/arlesh-py/generate_models.py`), and CI regenerates them and fails on any difference,
 //! so a Rust type cannot change without its Python model changing with it.
 
+use arlesh_core::saved_tabs::{CreateSavedTabRequest, MoveSavedTabRequest, UpdateSavedTabRequest};
 use arlesh_core::{
     access::model::{EffectiveAccess, McpAccessCatalogue, NodeTable},
     agents::model::{AgentAction, AgentsOverview, IssuedPin},
@@ -96,6 +97,9 @@ fn inputs(generator: &mut SchemaGenerator) {
     add::<UpdateSpawnedWaitRequest>(generator);
     add::<DraftRequest>(generator);
     add::<SendRequest>(generator);
+    add::<CreateSavedTabRequest>(generator);
+    add::<UpdateSavedTabRequest>(generator);
+    add::<MoveSavedTabRequest>(generator);
     add::<CreateInfoRequest>(generator);
     add::<UpdateInfoRequest>(generator);
     add::<CreateDomainRequest>(generator);

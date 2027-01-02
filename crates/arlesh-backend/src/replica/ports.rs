@@ -119,6 +119,24 @@ macro_rules! with_ports {
                 write send_answer_drafts(request: SendRequest) -> Result<SendOutcome, WireError>;
                 }
             }
+            SavedTabsPort in saved_tabs {
+                uses {
+                    use arlesh_core::nodes::id::RowId;
+                    use arlesh_core::{
+                        error::WireError,
+                        saved_tabs::{
+                            CreateSavedTabRequest, MoveSavedTabRequest, SavedTab,
+                            UpdateSavedTabRequest,
+                        },
+                    };
+                }
+                methods {
+                    remote create_saved_tab(request: CreateSavedTabRequest) -> Result<SavedTab, WireError>;
+                    remote update_saved_tab(id: RowId, request: UpdateSavedTabRequest) -> Result<SavedTab, WireError>;
+                    remote delete_saved_tab(id: RowId) -> Result<(), WireError>;
+                    remote move_saved_tab(id: RowId, request: MoveSavedTabRequest) -> Result<(), WireError>;
+                }
+            }
             FlowsPort in flows {
                 uses {
                     use arlesh_core::nodes::id::RowId;

@@ -40,6 +40,7 @@ use arlesh_core::{
         write,
     },
     push::{self, model::ActRequest},
+    saved_tabs::{self, CreateSavedTabRequest, MoveSavedTabRequest, UpdateSavedTabRequest},
     tasks::{
         self,
         answer_drafts::{DraftRequest, SendRequest},
@@ -792,6 +793,33 @@ pub(crate) enum Request {
         /// Its row id.
         #[schemars(with = "String")]
         node_id: RowId,
+    },
+    /// Saves a tab, or answers with the one already saved under its id.
+    CreateSavedTab {
+        /// What to save.
+        request: CreateSavedTabRequest,
+    },
+    /// Replaces a saved tab's name, place and setup, unless it changed since the caller read it.
+    UpdateSavedTab {
+        /// The saved tab.
+        #[schemars(with = "String")]
+        id: RowId,
+        /// What it is to hold, and what the caller expects to overwrite.
+        request: UpdateSavedTabRequest,
+    },
+    /// Deletes a saved tab, if there is one.
+    DeleteSavedTab {
+        /// The saved tab.
+        #[schemars(with = "String")]
+        id: RowId,
+    },
+    /// Moves a saved tab in the list.
+    MoveSavedTab {
+        /// The saved tab.
+        #[schemars(with = "String")]
+        id: RowId,
+        /// The rows it was dropped between.
+        request: MoveSavedTabRequest,
     },
     /// Every Agent and account, with where each Claim stands and why an agent is at capacity.
     ListAgents,
@@ -1888,6 +1916,32 @@ async fn dispatch(
                     .remove_root(NodeKey::new(node_kind, node_id))
                     .await
                     .wired()
+            })
+            .await
+        }
+        Request::CreateSavedTab { request } => {
+            transaction(factory, async |db| {
+                saved_tabs::create_saved_tab(db, request, now())
+                    .await
+                    .wired()
+            })
+            .await
+        }
+        Request::UpdateSavedTab { id, request } => {
+            transaction(factory, async |db| {
+                saved_tabs::update_saved_tab(db, id, request).await.wired()
+            })
+            .await
+        }
+        Request::DeleteSavedTab { id } => {
+            transaction(factory, async |db| {
+                saved_tabs::delete_saved_tab(db, id).await.wired()
+            })
+            .await
+        }
+        Request::MoveSavedTab { id, request } => {
+            transaction(factory, async |db| {
+                saved_tabs::move_saved_tab(db, id, request).await.wired()
             })
             .await
         }

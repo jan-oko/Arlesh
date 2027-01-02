@@ -130,6 +130,11 @@ The renames in the ADR's *Names in the code*, and nothing else.
   - `crates/arlesh-py/src/{request,backend_calls,schema}.rs`, `python/arlesh/database.py`, the
     generated `models.py`, `server/entrypoints/fastapi/routers/saved_tabs.py` and `app.py`;
     `conformance/client-mode.json`.
+  - The ledger of unsaved changes (`replica/stuck.rs`, added after this plan): the four writes are
+    named in `conformance/change-names.json`, `src/utils/change-names.ts` and `stuck.json`. The list
+    titles a change with the tab's name, and `replica/subjects.rs` marks no node for any of them.
+  - The repairs look past every request, not only a save: a refused agent action or PIN request
+    no longer raises `replica-dropped` either, as ADR decision 2 says.
 - **Proof**
   - The parity tests of both sides.
   - `replica/queue/tests.rs` and `write_tests.rs`: a save is not visible as a prediction; `Ctrl+Z` after

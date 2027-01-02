@@ -398,6 +398,12 @@ async fn dispatch(backend: &dyn Backend, request: Request) -> Result<Value, Wire
         Request::RemoveMcpRoot { node_kind, node_id } => {
             json(backend.remove_mcp_root(node_kind, node_id).await?)
         }
+        Request::CreateSavedTab { request } => json(backend.create_saved_tab(request).await?),
+        Request::UpdateSavedTab { id, request } => {
+            json(backend.update_saved_tab(id, request).await?)
+        }
+        Request::DeleteSavedTab { id } => json(backend.delete_saved_tab(id).await?),
+        Request::MoveSavedTab { id, request } => json(backend.move_saved_tab(id, request).await?),
         Request::ListAgents => json(backend.list_agents().await?),
         Request::IssueAgentPin => json(backend.issue_agent_pin().await?),
         Request::ApplyAgentAction { id, action } => {

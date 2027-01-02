@@ -40,6 +40,17 @@ impl Description {
                     .flatten()
             });
         match method {
+            // A Saved Tab is no node: it is named by its own name, when the request gives one.
+            "create_saved_tab" | "update_saved_tab" | "delete_saved_tab" | "move_saved_tab" => {
+                Self {
+                    title: args
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find_map(|request| request["name"].as_str().map(str::to_owned)),
+                    ..Self::named(method)
+                }
+            }
             "run_gesture" => gesture(&args[0], &args[1], node),
             "delete_nodes" => Self {
                 count: args[0].as_array().map_or(0, Vec::len),

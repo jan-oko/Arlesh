@@ -1309,6 +1309,21 @@ class MissPolicy(StrEnum):
     """
 
 
+class MoveSavedTabRequest(BaseModel):
+    """
+    A request to move a Saved Tab: the rows it was dropped between, either `None` at an end.
+    """
+
+    after: str | None = None
+    """
+    The row it was dropped after.
+    """
+    before: str | None = None
+    """
+    The row it was dropped before.
+    """
+
+
 class NodeKind(StrEnum):
     """
     The kinds a filter distinguishes, in the frontend's own vocabulary.
@@ -3334,6 +3349,33 @@ class CreateInfoRequest(BaseModel):
     """
 
 
+class CreateSavedTabRequest(BaseModel):
+    """
+    A request to save a tab, or to restore a deleted one.
+    """
+
+    id: str
+    """
+    The id the saving window chose. One that is already saved writes nothing.
+    """
+    name: str
+    """
+    Its name. Names may repeat.
+    """
+    place: SavedTabPlace | None = None
+    """
+    Where it is rooted; `None` is the whole board.
+    """
+    position: int | None = None
+    """
+    The position a restored Saved Tab had; a new one goes last.
+    """
+    setup: str
+    """
+    The tab's setup: a JSON object, as text the core does not interpret.
+    """
+
+
 class CycleLevel(BaseModel):
     """
     One level of the cycle navigator: `count` sibling slots of `kind`.
@@ -4456,6 +4498,25 @@ class SavedTab(BaseModel):
     """
 
 
+class SavedTabContent(BaseModel):
+    """
+    What a Saved Tab holds: what a save writes and an update replaces.
+    """
+
+    name: str
+    """
+    Its name. Names may repeat.
+    """
+    place: SavedTabPlace | None = None
+    """
+    Where it is rooted; `None` is the whole board.
+    """
+    setup: str
+    """
+    The tab's setup: a JSON object, as text the core does not interpret.
+    """
+
+
 class Scope(BaseModel):
     """
     A scope as it travels on the wire: its key plus everything derived from it.
@@ -5458,6 +5519,29 @@ class UpdateFlowRequest(BaseModel):
     verdict_window_n: int | None = None
     """
     Verdict Window count (`Some(None)` clears it, leaving iterations answerable indefinitely).
+    """
+
+
+class UpdateSavedTabRequest(BaseModel):
+    """
+    A request to replace what a Saved Tab holds.
+    """
+
+    expected: SavedTabContent | None = None
+    """
+    What the caller expects to overwrite. The write is refused if that no longer holds.
+    """
+    name: str
+    """
+    Its name. Names may repeat.
+    """
+    place: SavedTabPlace | None = None
+    """
+    Where it is rooted; `None` is the whole board.
+    """
+    setup: str
+    """
+    The tab's setup: a JSON object, as text the core does not interpret.
     """
 
 

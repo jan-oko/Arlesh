@@ -70,6 +70,20 @@ fn a_write_is_named_by_its_node_and_the_title_it_gives() {
 }
 
 #[test]
+fn a_saved_tab_change_is_named_by_the_tabs_name_and_marks_no_node() {
+    let saved = Description::of("create_saved_tab", &json!([{"id": "t", "name": "Work"}]));
+    let renamed = Description::of("update_saved_tab", &json!(["t", {"name": "Home"}]));
+    let deleted = Description::of("delete_saved_tab", &json!(["t"]));
+
+    assert_eq!((saved.node, saved.title.as_deref()), (None, Some("Work")));
+    assert_eq!(
+        (renamed.node, renamed.title.as_deref()),
+        (None, Some("Home"))
+    );
+    assert_eq!((deleted.node, deleted.title), (None, None));
+}
+
+#[test]
 fn a_paste_is_counted_by_the_nodes_it_pastes() {
     let paste = Description::of(
         "run_gesture",

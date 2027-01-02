@@ -7,8 +7,14 @@ use std::{
 };
 
 use arlesh_core::{
-    nodes::{id::NodeId, new_id::new_row_id},
+    error::WireError,
+    nodes::{
+        id::{NodeId, RowId},
+        new_id::new_row_id,
+    },
+    saved_tabs::{CreateSavedTabRequest, SavedTab, SavedTabContent, UpdateSavedTabRequest},
     tasks::model::{Task, UpdateTaskRequest},
+    undo::model::GestureSummary,
 };
 
 use super::{
@@ -17,7 +23,7 @@ use super::{
 };
 use crate::{
     expectations::WaitsPort, gestures::GesturesPort, http::ReadOnlyReason, mindmap::BoardPort,
-    tasks::TasksPort, undo::UndoPort, Backend,
+    saved_tabs::SavedTabsPort, tasks::TasksPort, undo::UndoPort, Backend,
 };
 
 async fn tasks(rig: &Rig) -> Vec<Task> {
@@ -723,4 +729,226 @@ async fn a_derived_value_shows_before_the_server_answers() {
     rig.gate.release();
     rig.converge().await;
     assert_eq!(shown_status(&rig, &parent.id).await, after);
+}
+
+// ---- Saved Tabs: requests, neither predicted nor undone (ADR 0023, decision 2) -----------------
+
+fn content(name: &str) -> SavedTabContent {
+    SavedTabContent {
+        name: name.into(),
+        place: None,
+        setup: "{}".into(),
+    }
+}
+
+/// Saves a tab from another task, as a press does.
+fn save(rig: &Rig, name: &str) -> tokio::task::JoinHandle<Result<SavedTab, WireError>> {
+    let replica = std::sync::Arc::clone(&rig.replica);
+    let request = CreateSavedTabRequest {
+        id: new_row_id(),
+        content: content(name),
+        position: None,
+    };
+    tokio::spawn(async move { replica.create_saved_tab(request).await })
+}
+
+/// An update of a tab nobody saved, which the server refuses.
+fn doomed_save(rig: &Rig) -> tokio::task::JoinHandle<Result<SavedTab, WireError>> {
+    let replica = std::sync::Arc::clone(&rig.replica);
+    let missing: RowId = new_row_id();
+    let request = UpdateSavedTabRequest {
+        content: content("Gone"),
+        expected: None,
+    };
+    tokio::spawn(async move { replica.update_saved_tab(missing, request).await })
+}
+
+/// Gives a spawned press the time to reach the queue.
+async fn queued() {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+}
+
+/// An undo that answers without the server: one that waits on it would never return here.
+async fn undo_now(rig: &Rig) -> Option<GestureSummary> {
+    tokio::time::timeout(Duration::from_secs(5), rig.replica.undo())
+        .await
+        .expect("the undo answers without the server")
+        .expect("an answer")
+}
+
+async fn saved_names(rig: &Rig) -> Vec<String> {
+    let local = rig.local().await;
+    let mut db = local.factory().begin_read().await.expect("a read");
+    let saved = db.saved_tabs().list().await.expect("saved tabs");
+    saved.into_iter().map(|tab| tab.name).collect()
+}
+
+async fn titles(rig: &Rig) -> Vec<String> {
+    tasks(rig)
+        .await
+        .into_iter()
+        .map(|task| task.title)
+        .collect()
+}
+
+/// A settled Replica with one write on its way and held there.
+async fn with_a_write_in_flight() -> Rig {
+    let rig = settled().await;
+    let parent = project(&rig).await;
+    rig.gate.hold();
+    rig.replica
+        .create_task(task("In flight", "project", parent))
+        .await
+        .expect("shown at once");
+    until("the first write is on its way", || {
+        rig.gate.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    rig
+}
+
+#[tokio::test]
+async fn a_save_is_not_predicted_and_answers_with_what_the_server_stored() {
+    let rig = settled().await;
+    rig.gate.hold();
+
+    let saving = save(&rig, "Work");
+    queued().await;
+
+    assert!(!saving.is_finished(), "only the server can answer it");
+    assert!(saved_names(&rig).await.is_empty(), "nothing is shown early");
+    rig.gate.release();
+    assert_eq!(saving.await.expect("ran").expect("saved").name, "Work");
+    rig.converge().await;
+    assert_eq!(saved_names(&rig).await, ["Work"]);
+}
+
+#[tokio::test]
+async fn undo_after_an_unsent_board_write_and_a_save_takes_back_the_board_write() {
+    let rig = with_a_write_in_flight().await;
+    let parent = project(&rig).await;
+    rig.replica
+        .create_task(task("Unsent", "project", parent))
+        .await
+        .expect("shown at once");
+    let saving = save(&rig, "Work");
+    queued().await;
+
+    let status = rig.replica.undo_status().await.expect("a status");
+    let undone = undo_now(&rig).await;
+
+    assert!(
+        status.undo.is_some_and(|summary| summary.inserted >= 1),
+        "the board write is what Ctrl+Z would undo"
+    );
+    assert!(undone.is_some_and(|summary| summary.inserted >= 1));
+    assert!(!titles(&rig).await.contains(&"Unsent".to_owned()));
+    rig.gate.release();
+    saving.await.expect("ran").expect("saved");
+    rig.converge().await;
+    assert_eq!(rig.gate.calls.load(Ordering::SeqCst), 2, "no undo was sent");
+    assert!(titles(&rig).await.contains(&"In flight".to_owned()));
+}
+
+#[tokio::test]
+async fn a_refused_save_spends_no_waiting_undo_and_raises_no_notice() {
+    let rig = with_a_write_in_flight().await;
+    let refused = doomed_save(&rig);
+    queued().await;
+    let undo = tokio::spawn({
+        let replica = std::sync::Arc::clone(&rig.replica);
+        async move { replica.undo().await }
+    });
+    queued().await;
+
+    rig.gate.release();
+
+    assert!(refused.await.expect("ran").is_err(), "the caller is told");
+    let undone = undo.await.expect("ran").expect("the server's answer");
+    assert!(undone.is_some(), "the undo still ran");
+    rig.converge().await;
+    assert!(!titles(&rig).await.contains(&"In flight".to_owned()));
+    assert!(rig.dropped.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn a_save_queued_behind_a_parked_write_does_not_hide_it_from_undo() {
+    let rig = settled().await;
+    let source = named(&rig, "Second, renamed").await;
+    let target = project(&rig).await;
+    rig.gate.hold();
+    let copy = rig
+        .replica
+        .duplicate_task(
+            source.require_stored().expect("stored"),
+            "project".into(),
+            target.require_stored().expect("stored"),
+            0,
+        )
+        .await
+        .expect("shown at once");
+    let press = tokio::spawn({
+        let replica = std::sync::Arc::clone(&rig.replica);
+        let copied = copy.copy.id.clone();
+        async move {
+            replica
+                .update_task(copied, retitle("On the copy"), None)
+                .await
+        }
+    });
+    queued().await;
+    let saving = save(&rig, "Work");
+    queued().await;
+
+    let undone = undo_now(&rig).await;
+
+    assert!(undone.is_some());
+    assert!(press.await.expect("ran").is_err(), "the parked press");
+    rig.gate.release();
+    saving.await.expect("ran").expect("saved");
+    rig.converge().await;
+    assert!(tasks(&rig).await.iter().any(|task| task.id == copy.copy.id));
+}
+
+#[tokio::test]
+async fn redo_survives_a_save() {
+    let rig = with_a_write_in_flight().await;
+    let parent = project(&rig).await;
+    rig.replica
+        .create_task(task("Unsent", "project", parent))
+        .await
+        .expect("shown at once");
+    undo_now(&rig).await;
+    let saving = save(&rig, "Work");
+    queued().await;
+
+    let redone = tokio::time::timeout(Duration::from_secs(5), rig.replica.redo())
+        .await
+        .expect("the redo answers without the server")
+        .expect("an answer");
+
+    assert!(redone.is_none(), "the cancelled write is still remembered");
+    rig.gate.release();
+    saving.await.expect("ran").expect("saved");
+    rig.converge().await;
+    assert_eq!(rig.gate.calls.load(Ordering::SeqCst), 2, "no redo was sent");
+}
+
+#[tokio::test]
+async fn a_save_without_the_server_is_refused_as_unreachable() {
+    let rig = settled().await;
+    rig.gate.unreachable.store(true, Ordering::SeqCst);
+    rig.source.down.store(true, Ordering::SeqCst);
+    rig.source.break_streams();
+
+    let first = save(&rig, "Lost").await.expect("ran");
+    let second = save(&rig, "Refused at once").await.expect("ran");
+
+    for refused in [first, second] {
+        let error = refused.expect_err("offline");
+        assert_eq!(
+            error.details().and_then(|details| details.get("reason")),
+            Some(&serde_json::json!(ReadOnlyReason::ServerUnreachable))
+        );
+    }
 }

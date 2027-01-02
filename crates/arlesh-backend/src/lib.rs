@@ -39,6 +39,7 @@ pub mod node_gestures;
 #[cfg(feature = "replica")]
 pub mod replica;
 pub mod revision;
+pub mod saved_tabs;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 pub mod tasks;
@@ -47,6 +48,7 @@ pub mod undo;
 /// Every operation a backend serves: the union of the per-domain ports.
 pub trait Backend:
     access::AccessPort
+    + saved_tabs::SavedTabsPort
     + agents::AgentsPort
     + block_reasons::BlockReasonsPort
     + commitments::CommitmentsPort
@@ -65,6 +67,7 @@ pub trait Backend:
 
 impl<T> Backend for T where
     T: access::AccessPort
+        + saved_tabs::SavedTabsPort
         + agents::AgentsPort
         + block_reasons::BlockReasonsPort
         + commitments::CommitmentsPort

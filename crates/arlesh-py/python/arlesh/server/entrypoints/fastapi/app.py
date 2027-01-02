@@ -49,6 +49,7 @@ from arlesh.server.entrypoints.fastapi.routers.infos import InfosRouter
 from arlesh.server.entrypoints.fastapi.routers.nodes import NodesRouter
 from arlesh.server.entrypoints.fastapi.routers.pair import PairRouter
 from arlesh.server.entrypoints.fastapi.routers.push import PushRouter
+from arlesh.server.entrypoints.fastapi.routers.saved_tabs import SavedTabsRouter
 from arlesh.server.entrypoints.fastapi.routers.scopes import RulesRouter, ScopesRouter
 from arlesh.server.entrypoints.fastapi.routers.tasks import TasksRouter
 from arlesh.server.entrypoints.fastapi.routers.undo import UndoRouter
@@ -138,6 +139,7 @@ class AppRouter(APIRouter):
         self.include_router(UndoRouter(*routed, tag="undo"))
         self.include_router(GesturesRouter(*routed, tag="gestures"), prefix="/gestures")
         self.include_router(TasksRouter(*routed, tag="tasks"), prefix="/tasks")
+        self.include_router(SavedTabsRouter(*routed, tag="saved-tabs"), prefix="/saved-tabs")
         self.include_router(GoalsRouter(*routed, tag="goals"), prefix="/goals")
         self.include_router(CommitmentsRouter(*routed, tag="commitments"), prefix="/commitments")
         self.include_router(WaitsRouter(*routed, tag="waits"), prefix="/waits")
