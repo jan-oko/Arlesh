@@ -405,7 +405,8 @@ a client one redundant event, so it is harmless.
 `pairing_pins`, `agent_pins`, `agent_pin_failures`, `connect_tokens`), the accounts' usage reports
 (`agent_account_usage`), the push registrations (`push_devices`, `push_sent`), the journal and the
 change log itself. `answer_drafts` travels (a device shows what it staged); keeping it from agents
-is the MCP's job ([ADR 0021](../adr/0021-staged-answers-sent-as-a-batch.md)).
+is the MCP's job ([ADR 0021](../adr/0021-staged-answers-sent-as-a-batch.md)). `saved_tabs` is the one
+table that travels and is not journaled ([ADR 0023](../adr/0023-saved-tabs.md)).
 
 **Stand-ins in `agents`.** `agents.token_sha256` is a credential and is `NOT NULL UNIQUE`, so its
 image holds `'redacted:' || id` (unique, deterministic, secret-free) and the row applies under the
@@ -678,8 +679,19 @@ fetches a whole board and makes the board writable again.
 
 ## Shared and local state
 
-- **Shared, on the server:** the board, and the agents with their Claims and accounts, which have their own routes (`/agents`).
-- **Local to each device:** preferences, and the window and tab session.
+- **Shared, on the server:** the board, the [saved tabs](tabs.md#saved-tabs), and the agents with their Claims and accounts, which have their own routes (`/agents`).
+- **Local to each device:** preferences, and the window and tab session: which tabs are open, which are
+  pinned, and which Saved Tab each is linked to.
+
+**Saved tabs** ([ADR 0023](../adr/0023-saved-tabs.md)) travel with the board, as one of its collections, so
+they are in the device snapshot, the change events and the cache, and open with no connection. Writing
+one is **not predicted**: it takes its turn and is answered by the server, and the window shows it
+meanwhile as its own. Another window of the same device hears of it with the server's event.
+
+- A refusal is said in a toast and the list goes back. It is not counted among the changes the Replica
+  took back, and it does not spend a waiting `Ctrl+Z`.
+- A saved-tab write is never what `Ctrl+Z` undoes, sent or unsent.
+- Before the first board the list is **unknown**, not empty: no tab is unlinked and nothing is greyed.
 
 ## MCP
 
@@ -793,6 +805,10 @@ head and `GET /board/snapshot` are additive, and an app that does not know them 
 it does need is a **schema version** (migration 0111 added the change log), and ADR 0017 decision
 13 says client and server must share one: the snapshot carries `schema_version`, the newest migration
 the server has applied, and a Replica compares it with its own.
+
+Saved tabs (ADR 0023) do not bump it. Migration 0113 changes the schema version, so an app and a server on
+either side of it do not share a board until the other is updated, server first. Between two builds on
+one schema, a saved setup keeps any view or filter the older build does not know.
 
 Changed nodes (ADR 0020) did not bump it: they are additive both ways. An app that knows only
 revisions reloads on each `board-changed` and ignores `board-head`; an app on a server without
