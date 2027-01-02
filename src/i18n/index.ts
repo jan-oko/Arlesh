@@ -22,6 +22,7 @@ import en_settings from "./locales/en/settings.json";
 import en_zenView from "./locales/en/zenView.json";
 import en_server from "./locales/en/server.json";
 import en_help from "./locales/en/help.json";
+import en_stuck from "./locales/en/stuck.json";
 
 // English is the only locale. i18next stays in place so every user-facing string keeps a key
 // (see docs/TRANSLATIONS.md) and a second locale can be added without touching components.
@@ -49,6 +50,7 @@ void i18n.use(initReactI18next).init({
       zenView: en_zenView,
       server: en_server,
       help: en_help,
+      stuck: en_stuck,
     },
   },
   lng: "en",

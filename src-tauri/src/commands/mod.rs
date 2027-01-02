@@ -26,6 +26,7 @@ pub mod replica;
 pub mod reply_window;
 pub mod rules;
 pub mod scopes;
+pub mod stuck;
 pub mod tasks;
 /// The tray and close-to-tray are desktop-only; a phone has neither, and `mobile_shell` answers
 /// their commands under the same names.

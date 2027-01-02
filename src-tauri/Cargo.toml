@@ -23,6 +23,9 @@ test = false
 [features]
 default = ["standalone"]
 standalone = []
+# A box build's way to get a change stuck on purpose (`arlesh_backend`'s `replica/hook.rs`). Never
+# on in a release.
+stuck-hook = ["arlesh-backend/stuck-hook"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -687,6 +687,53 @@ nothing, with `not_permitted` and `details.reason = "server_unreachable"`; nothi
 in flight when the connection drops are taken back (*The Replica*). The change stream reconnecting
 fetches a whole board and makes the board writable again.
 
+## A change that gets stuck
+
+A write that never finishes holds everything behind it: later changes look made and are only in
+memory. The app says so.
+
+**When.** The running change has not finished after **15 seconds**. A change runs while it is being
+made on the Replica, and while it is on its way to the server; the time counts from when it starts,
+not from when it was asked for, so a long queue that keeps moving shows nothing. The queue's task
+being stuck on anything else (a settle, a snapshot) while a change is not saved counts the same. Only
+time the app was awake counts: a laptop that slept has not been stuck all night.
+
+**The strip**, under the top bar in every window, in the place and look of the server banner:
+*"4 changes aren't saved yet. Arlesh is stuck on: Paste 1 node"*, with **Show** and **Restart**. It
+cannot be dismissed while it is true, and a window opened meanwhile shows it. **Show** lists the
+stuck change with how long it has been stuck, and every change waiting behind it, in order, in plain
+words: a gesture as the undo names it, a single write with its node's title
+(`src/utils/change-names.ts`, pinned to every queued port method and gesture by
+`conformance/change-names.json`). A change sent to the server with no answer is listed as *No response
+from server - unknown state*, not as waiting: the server may have saved it.
+
+**Leaving.** **Restart** opens a dialog listing what would be lost, with **Copy the list**, **Keep
+waiting** (which has the focus; Escape means it) and **Restart**. Quitting asks the same way, only
+while the strip is up (*Windows & Tray*). After a restart that lost changes, a toast says how many.
+A phone has the same strip and dialog; Android can close the app without asking, so nothing is asked
+there on closing.
+
+**When it ends.** If the change finishes, the strip and any open dialog go by themselves; once every
+change the strip listed is saved, a toast says so. A change that was refused or lost with the
+connection is reported by the notices above instead, and never as saved. Nothing is cancelled,
+skipped or retried automatically. A request to the server already times out after 30 seconds, which
+is a lost connection: the strip a silent server brings up is gone by then.
+
+**How it watches.** The task that runs the queue is the one that gets stuck, so it cannot be what
+notices. The Replica keeps a ledger of unsaved changes beside the queue (`replica/stuck.rs`), which
+the queue tells as each change moves, and a thread of its own reads it once a second, taking no
+lock a write holds.
+
+**Standalone** has no write queue: each command writes the local database itself, and one that
+waits on another's transaction fails after SQLite's five-second busy timeout instead of being
+accepted. So Standalone shows no strip.
+
+**Trying it.** A debug build, or one built with the `stuck-hook` feature (a box's phone build),
+holds any write whose text has `!stuck` in it: rename a node to `!stuck` and it never finishes on
+the device; `!stuck-server` is never sent, as if the server did not answer (until the 30-second
+timeout of a real request, which this hold does not have). A number after it, `!stuck 40`, lets it
+through after that many seconds. A release build has none of this.
+
 ## Shared and local state
 
 - **Shared, on the server:** the board, and the agents with their Claims and accounts, which have their own routes (`/agents`).

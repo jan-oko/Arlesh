@@ -19,12 +19,14 @@ import type en_settings from "./locales/en/settings.json";
 import type en_zenView from "./locales/en/zenView.json";
 import type en_help from "./locales/en/help.json";
 import type en_server from "./locales/en/server.json";
+import type en_stuck from "./locales/en/stuck.json";
 
 declare module "i18next" {
   interface CustomTypeOptions {
     defaultNS: "common";
     resources: {
       common: typeof en_common;
+      stuck: typeof en_stuck;
       contextMenu: typeof en_contextMenu;
       editor: typeof en_editor;
       nodeKinds: typeof en_nodeKinds;

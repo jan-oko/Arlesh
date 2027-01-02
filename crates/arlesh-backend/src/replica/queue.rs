@@ -29,7 +29,7 @@ use arlesh_core::{
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::{source::SourceEvent, sync::Syncer, BoxFuture};
+use super::{source::SourceEvent, stuck, sync::Syncer, BoxFuture};
 use crate::{
     http::{read_only_error, ReadOnlyReason},
     revision::BoardRevision,
@@ -110,6 +110,8 @@ pub struct Op {
     pub undo: Option<UndoAnswer>,
     /// Set for a redo.
     pub redo: bool,
+    /// Its place among the changes a stuck warning lists.
+    pub entry: stuck::Entry,
 }
 
 /// An undo that may be answered by cancelling the newest write, unsent.
@@ -388,6 +390,7 @@ impl Syncer {
 
     /// Handles one command.
     pub(super) async fn on_command(&mut self, command: Command) -> Result<(), WireError> {
+        let _busy = self.shared.watch.busy();
         let handled = self.handle(command).await;
         self.publish_pending();
         handled
@@ -540,6 +543,7 @@ impl Syncer {
             self.queue.buffer = self.fresh_buffer();
         }
         let queue_wait = op.submitted.elapsed();
+        op.entry.writing();
         let seed = arlesh_core::nodes::new_id::new_row_id();
         let ahead = self.show_ahead(&backend, &op, seed);
         let shown_after = ahead.as_ref().map(|_| op.submitted.elapsed());
@@ -753,10 +757,22 @@ impl Syncer {
         }
         item.state = State::InFlight;
         let (ticket, seed, send) = (item.ticket, item.seed, Arc::clone(&item.op.remote));
+        let watched = item.op.entry.handle();
+        if let Some(watched) = &watched {
+            watched.sending();
+        }
         let remote = Arc::clone(&self.remote);
         let commands = self.commands_tx.clone();
         tokio::spawn(async move {
             let outcome = super::seeded(seed, send(Arc::clone(&remote))).await;
+            // Noted here and not by the queue's task, which may be too stuck to read the answer.
+            if let Some(watched) = watched {
+                watched.answered(match &outcome {
+                    Ok(_) => stuck::Outcome::Saved,
+                    Err(error) if is_unreachable(error) => stuck::Outcome::Unknown,
+                    Err(_) => stuck::Outcome::Refused,
+                });
+            }
             let stamp = remote.board_fence().await;
             let _ = commands.send(Command::Answered {
                 ticket,
@@ -985,6 +1001,7 @@ impl Syncer {
             return false;
         };
         let after = replica::journal_mark(&self.factory).await.unwrap_or(0);
+        item.op.entry.writing();
         let outcome = super::seeded(item.seed, local(backend as Arc<dyn Backend>)).await;
         let through = replica::journal_mark(&self.factory).await.unwrap_or(after);
         let range = (through > after).then_some(JournalRange { after, through });

@@ -3824,6 +3824,16 @@ def check_tauri_versions(wt: Path) -> None:
         raise die(res.stderr.strip() or "Tauri npm packages and Rust crates are on different versions.")
 
 
+def android_cargo_args(wt: Path) -> list[str]:
+    """What cargo is told for a box's Android build: no Standalone mode, and, on a branch that has
+    it, the hook that gets a change stuck on purpose (a box phone build has no debug assertions)."""
+    args = ["--no-default-features"]
+    manifest = wt / "src-tauri" / "Cargo.toml"
+    if manifest.is_file() and "\nstuck-hook = " in manifest.read_text():
+        args += ["--features", "stuck-hook"]
+    return args
+
+
 def build_android(name: str, wt: Path, firebase: bool) -> None:
     package, label = box_package(name), box_label(name)
     android_env()
@@ -3874,7 +3884,7 @@ def build_android(name: str, wt: Path, firebase: bool) -> None:
         shutil.rmtree(app_dir / "build" / "outputs" / "apk", ignore_errors=True)
         run_cmd(
             ["npx", "tauri", "android", "build", "--apk", "--target", "aarch64", "--ci",
-             "--", "--no-default-features"],
+             "--", *android_cargo_args(wt)],
             cwd=wt, env={"CARGO_TARGET_DIR": str(target)}, what=f"{name}: the Android build",
         )  # fmt: skip
     if first:

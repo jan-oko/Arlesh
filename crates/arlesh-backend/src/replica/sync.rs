@@ -53,6 +53,8 @@ pub struct Timings {
     /// How long settling waits for the events to reach what the server answered before it fetches
     /// a whole board instead.
     pub settle_wait: Duration,
+    /// How long a change runs before the windows are told it is stuck.
+    pub stuck_after: Duration,
 }
 
 impl Default for Timings {
@@ -64,6 +66,7 @@ impl Default for Timings {
             tick: Duration::from_secs(1),
             max_backoff: Duration::from_secs(30),
             settle_wait: Duration::from_secs(5),
+            stuck_after: Duration::from_secs(15),
         }
     }
 }
@@ -94,6 +97,8 @@ pub struct Shared {
     pub presses: std::sync::Mutex<std::collections::VecDeque<super::press::PressTiming>>,
     /// The unfinished nodes as the windows were last told them.
     pub pending: std::sync::Mutex<super::pending::PendingNodes>,
+    /// The ledger of changes that are not saved, which the stuck warning is read from.
+    pub watch: super::stuck::Watch,
 }
 
 /// Why a session with the server ended.
@@ -366,6 +371,7 @@ impl Syncer {
                 }
             }
             if self.needs_snapshot && !self.queue.holding() {
+                let _busy = self.shared.watch.busy();
                 if let Err(end) = self.install_snapshot().await {
                     return end;
                 }
@@ -465,6 +471,7 @@ impl Syncer {
     }
 
     async fn on_incoming(&mut self, incoming: Incoming) -> Result<(), WireError> {
+        let _busy = self.shared.watch.busy();
         match incoming {
             Incoming::Changed(event) => self.on_event(event).await,
             Incoming::Head(head) => {
@@ -610,6 +617,7 @@ impl Syncer {
     }
 
     async fn on_tick(&mut self) -> Result<(), WireError> {
+        let _busy = self.shared.watch.busy();
         if self.queue.holding() {
             return self.settle_on_tick().await;
         }
