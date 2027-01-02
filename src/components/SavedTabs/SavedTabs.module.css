@@ -85,6 +85,12 @@
   border-radius: var(--node-radius);
 }
 
+.field:focus-visible,
+.popover button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .rows {
   list-style: none;
   margin: 0;
@@ -99,24 +105,17 @@
   color: var(--text-secondary);
 }
 
+/* The two looks of an option in a list the keyboard walks: the highlight is the keyboard's, and
+   the mouse has a fainter wash of its own. */
 .row {
+  composes: pointed from "@/styles/option-looks.module.css";
   display: flex;
   align-items: center;
   border-radius: var(--node-radius);
 }
 
-/* The mouse's look is a fainter one of its own, and only where there is a mouse; the highlight is
-   the keyboard's (the rule for lists with a search field). */
-@media (hover: hover) {
-  .row:hover {
-    background: color-mix(in srgb, var(--surface-hover) 50%, transparent);
-  }
-}
-
-.row.highlighted,
-.row.highlighted:hover {
-  background: var(--surface-hover);
-  box-shadow: inset 3px 0 0 var(--accent);
+.highlighted {
+  composes: highlighted from "@/styles/option-looks.module.css";
 }
 
 .open {

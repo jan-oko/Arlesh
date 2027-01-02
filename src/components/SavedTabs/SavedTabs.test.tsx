@@ -187,11 +187,11 @@ describe("the menu", () => {
     fireEvent.click(screen.getByRole("button", { name: /^לימודים/ }));
     openMenu();
     expect(screen.getByText("This tab: לימודים")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Update saved tab" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Back to saved" })).toBeNull();
     act(() => activeTab().stores.view.getState().setView("list"));
     expect(screen.getByText("This tab: לימודים, changed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Update saved tab" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Back to saved" }));
     expect(activeTab().stores.view.getState().view).toBe("mindmap");
   });

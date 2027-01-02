@@ -36,14 +36,14 @@ export default function CurrentTabActions({ tab, onSaveAs, onDone }: Props) {
               disabled={!canUpdate}
               onClick={() => { onDone(); void update(tab.id); }}
             >
-              {t("update")}
+              {t("updateShort")}
             </button>
             {changed && (
               <button type="button" className={styles.plain} onClick={() => { onDone(); back(tab.id); }}>
                 {t("back")}
               </button>
             )}
-            <button type="button" className={styles.plain} onClick={onSaveAs}>{t("saveAsNew")}</button>
+            <button type="button" className={styles.plain} onClick={onSaveAs}>{t("saveAsNewShort")}</button>
           </>
         )}
       </div>
