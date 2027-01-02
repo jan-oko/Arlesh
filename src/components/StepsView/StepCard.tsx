@@ -1,4 +1,5 @@
 import { useDrawnNode } from "@/hooks/use-drawn-node";
+import type { ClipboardOperation } from "@/stores/use-clipboard-store";
 import { useEffect, useId, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,8 +40,8 @@ interface Props {
   /** Whether this is the card for the Step you are standing on, drawn above its children. */
   isHeader: boolean;
   isSelected: boolean;
-  /** Cut, or beneath a cut node: faded, with a dashed outline. */
-  isCut?: boolean;
+  /** Cut or copied, or beneath such a node: a dashed outline, and for a cut faded too. */
+  mark?: ClipboardOperation | null;
   /** What descending will show, against what the board holds — `null` on a card that holds none. */
   counts: StepChildCounts | null;
   onSelect: () => void;
@@ -79,7 +80,7 @@ interface Props {
  * lets the fill spend itself on where the node lives instead.
  */
 export default function StepCard({
-  node: held, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, isCut = false, counts, onSelect, onDescend, onOpenEditor,
+  node: held, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, mark = null, counts, onSelect, onDescend, onOpenEditor,
   isEditingTitle, onCommitTitle, onCancelTitleEdit, path = [],
 }: Props) {
   const node = useDrawnNode(held ?? undefined) ?? null;
@@ -100,7 +101,7 @@ export default function StepCard({
     isHeader ? styles.header : styles.child,
     overdue ? styles.overdue : "",
     isSelected ? styles.selected : "",
-    isCut ? styles.cut : "",
+    mark === null ? "" : styles.marked,
   ].filter((name) => name !== "").join(" ");
 
   if (node === null) {
@@ -124,7 +125,7 @@ export default function StepCard({
   const bullets = infoBullets(infoChildTitles(node), bulletCapacity(cardHeight, fields.length));
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(aspectColor),
-    opacity: node.archived === true || isCut ? DIMMED_OPACITY : 1,
+    opacity: node.archived === true || mark === "cut" ? DIMMED_OPACITY : 1,
   };
   const steppable = onStepStatus !== undefined && STEPPABLE_KINDS.has(node.kind);
 

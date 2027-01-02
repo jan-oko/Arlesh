@@ -2,26 +2,27 @@ import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import ContextMenuShell from "@/components/ContextMenuShell/ContextMenuShell";
-import { useCutNodes } from "@/hooks/use-cut-nodes";
-import { useClipboardStore } from "@/stores/use-clipboard-store";
+import { useClipboardNodes } from "@/hooks/use-clipboard-nodes";
+import { useClipboardStore, type ClipboardOperation } from "@/stores/use-clipboard-store";
 import { useTabStores } from "@/stores/tab-stores-context";
-import CutList, { CUT_LIST_WIDTH } from "./CutList";
-import ScissorsIcon from "./ScissorsIcon";
-import styles from "./CutChip.module.css";
+import ClipboardIcon from "./ClipboardIcon";
+import ClipboardList, { CLIPBOARD_LIST_WIDTH } from "./ClipboardList";
+import styles from "./ClipboardChip.module.css";
 
-/** The × that cancels; its accessible name is the translated "Cancel the cut". */
+/** The × that cancels; its accessible name is the translated "Cancel the cut" or "… copy". */
 const CANCEL_GLYPH = "×";
 /** Room kept between the popover and the chip, and the window's edge. */
 const GAP_PX = 8;
 
 interface Props {
+  operation: ClipboardOperation;
   compact: boolean;
 }
 
-/** The chip while a cut is pending: the count, which opens the list, and the ×. */
-export default function CutChipShown({ compact }: Props) {
+/** The chip while a cut or a copy is pending: the count, which opens the list, and the ×. */
+export default function ClipboardChipShown({ operation, compact }: Props) {
   const { t } = useTranslation("common");
-  const nodes = useCutNodes();
+  const nodes = useClipboardNodes();
   const setClipboard = useClipboardStore((s) => s.setClipboard);
   const { view, mindmap } = useTabStores();
   const openRef = useRef<HTMLButtonElement>(null);
@@ -30,13 +31,14 @@ export default function CutChipShown({ compact }: Props) {
 
   if (nodes.length === 0) return null;
 
-  const count = t("cutChip.count", { count: nodes.length });
+  const count = t(`clipboardChip.${operation}.count`, { count: nodes.length });
+  const cancelLabel = t(`clipboardChip.${operation}.cancel`);
   const cancel = () => setClipboard(null);
 
   function toggle() {
     const box = openRef.current?.getBoundingClientRect();
     if (at !== null || box === undefined) { close(); return; }
-    const x = Math.max(GAP_PX, Math.min(box.right - CUT_LIST_WIDTH, window.innerWidth - CUT_LIST_WIDTH - GAP_PX));
+    const x = Math.max(GAP_PX, Math.min(box.right - CLIPBOARD_LIST_WIDTH, window.innerWidth - CLIPBOARD_LIST_WIDTH - GAP_PX));
     setAt({ x, y: box.bottom + GAP_PX });
   }
 
@@ -61,16 +63,16 @@ export default function CutChipShown({ compact }: Props) {
         onMouseDown={(event) => event.stopPropagation()}
         onClick={toggle}
       >
-        <ScissorsIcon />
+        <ClipboardIcon operation={operation} />
         {!compact && <span className={styles.wide}>{count}</span>}
         <span className={compact ? undefined : styles.narrow}>{nodes.length}</span>
       </button>
-      <button type="button" className={styles.cancel} aria-label={t("cutChip.cancel")} title={t("cutChip.cancel")} onClick={cancel}>
+      <button type="button" className={styles.cancel} aria-label={cancelLabel} title={cancelLabel} onClick={cancel}>
         {CANCEL_GLYPH}
       </button>
       {at !== null && createPortal(
         <ContextMenuShell x={at.x} y={at.y} onClose={close}>
-          <CutList nodes={nodes} heading={count} onGoTo={goTo} onCancel={cancel} />
+          <ClipboardList operation={operation} nodes={nodes} heading={count} onGoTo={goTo} onCancel={cancel} />
         </ContextMenuShell>,
         document.body,
       )}

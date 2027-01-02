@@ -1,5 +1,5 @@
 import type { Binding } from "@/utils/hotkeys/chord";
-import { cancellingCutFirst } from "@/utils/cut-escape";
+import { clearingClipboardFirst } from "@/utils/clipboard-escape";
 import type { PlanSelectionContext } from "./selection";
 
 /** What clearing the selection acts on. */
@@ -7,7 +7,7 @@ export interface PlanDeselectContext extends PlanSelectionContext {
   onDeselect: () => void;
 }
 
-export const PLAN_DESELECT_BINDINGS: readonly Binding<PlanDeselectContext>[] = cancellingCutFirst<PlanDeselectContext>([
+export const PLAN_DESELECT_BINDINGS: readonly Binding<PlanDeselectContext>[] = clearingClipboardFirst<PlanDeselectContext>([
   {
     id: "planView.deselect", section: "planView", chord: { code: "Escape" },
     labelKey: "deselect",

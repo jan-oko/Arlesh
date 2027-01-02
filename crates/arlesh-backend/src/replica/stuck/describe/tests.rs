@@ -81,6 +81,13 @@ fn a_paste_is_counted_by_the_nodes_it_pastes() {
 
     assert_eq!(paste.name, "paste");
     assert_eq!(paste.count, 2);
+
+    // A copy has no id until it is made: the gesture's own name is not taken for a node.
+    let copy = Description::of(
+        "run_gesture",
+        &json!(["paste", [{"op": "duplicate", "id": "b"}]]),
+    );
+    assert_eq!(copy.node, None);
 }
 
 #[test]

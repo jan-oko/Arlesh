@@ -821,6 +821,61 @@ describe("useNodeActions — onPaste", () => {
     });
   });
 
+  // Ordinary nodes kept out of a Flow are one line, whatever their kinds: listing where each does go
+  // would name the labels the Flow's own items wear.
+  it.each([
+    [CLIPBOARD_OP.CUT, "flowtask-4", "pasteSkippedInsideFlowMoved"],
+    [CLIPBOARD_OP.COPY, "flowtask-4", "pasteSkippedInsideFlowCopied"],
+    [CLIPBOARD_OP.CUT, "flow-1", "pasteSkippedOntoFlowMoved"],
+    [CLIPBOARD_OP.COPY, "flow-1", "pasteSkippedOntoFlowCopied"],
+  ])("says once why a Flow keeps out a mixed selection (%s onto %s)", async (operation, target, key) => {
+    const clipboard = { operation, nodeIds: ["goal-2", "domain-3", "task-5"] };
+    const opts = makeOpts({ clipboard });
+    const { result } = renderHook(() => useNodeActions(opts));
+    act(() => { result.current.onPaste(target); });
+    await Promise.resolve();
+    expect(opts.pasteNodes).not.toHaveBeenCalled();
+    expect(opts.showToast).toHaveBeenCalledWith({ nodeId: target, message: `${key}:3:${target}` });
+  });
+
+  // What a canvas centres on: told as the paste starts, before the write is answered.
+  it.each([
+    [CLIPBOARD_OP.CUT, { ids: ["task-5"] }],
+    [CLIPBOARD_OP.COPY, {}],
+  ])("tells where a %s lands, counting only what is pasted", async (operation, ids) => {
+    const clipboard = { operation, nodeIds: ["task-5", "aspect-1"] };
+    const onLanding = vi.fn();
+    const opts = makeOpts({ clipboard, onLanding });
+    const { result } = renderHook(() => useNodeActions(opts));
+    act(() => { result.current.onPaste("goal-2"); });
+
+    expect(onLanding).toHaveBeenCalledWith({
+      targetId: "goal-2", position: 0, count: 1, ...ids, moved: expect.any(Promise),
+    });
+    await expect(onLanding.mock.calls[0]?.[0].moved).resolves.toBe(true);
+  });
+
+  it("says a refused paste didn't land", async () => {
+    const onLanding = vi.fn();
+    const opts = makeOpts({
+      clipboard: { operation: CLIPBOARD_OP.CUT, nodeIds: ["task-5"] }, onLanding,
+      pasteNodes: vi.fn().mockRejectedValue(new Error("no")),
+    });
+    const { result } = renderHook(() => useNodeActions(opts));
+    act(() => { result.current.onPaste("goal-2"); });
+
+    await expect(onLanding.mock.calls[0]?.[0].moved).resolves.toBe(false);
+  });
+
+  it("lands nothing when everything is refused", () => {
+    const onLanding = vi.fn();
+    const opts = makeOpts({ clipboard: { operation: CLIPBOARD_OP.CUT, nodeIds: ["aspect-1"] }, onLanding });
+    const { result } = renderHook(() => useNodeActions(opts));
+    act(() => { result.current.onPaste("goal-2"); });
+
+    expect(onLanding).not.toHaveBeenCalled();
+  });
+
   it("names the Commitment, not the destination, when a copied Commitment is refused", async () => {
     const clipboard = { operation: CLIPBOARD_OP.COPY, nodeIds: ["commitment-7"] };
     const opts = makeOpts({ clipboard });

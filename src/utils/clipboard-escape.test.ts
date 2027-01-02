@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cancellingCutFirst } from "./cut-escape";
+import { clearingClipboardFirst } from "./clipboard-escape";
 import { useClipboardStore } from "@/stores/use-clipboard-store";
 import type { Binding } from "./hotkeys/chord";
 
 interface Context { selected: boolean; deselect: () => void }
 
-const [escape] = cancellingCutFirst<Context>([{
+const [escape] = clearingClipboardFirst<Context>([{
   id: "test.deselect", section: "mindmap", chord: { code: "Escape" }, labelKey: "deselect",
   when: (c) => c.selected,
   run: (c) => c.deselect(),
@@ -46,12 +46,18 @@ describe("Escape with a cut pending", () => {
     expect(c.deselect).not.toHaveBeenCalled();
   });
 
-  it("does nothing different for a copy", () => {
+  it("clears a copy first too, and deselects on the next press", () => {
     useClipboardStore.setState({ clipboard: { operation: "copy", nodeIds: ["a"] } });
-    expect(binding.when?.(context(false))).toBe(false);
+    expect(binding.when?.(context(false))).toBe(true);
     const c = context(true);
     binding.run(c);
+    expect(useClipboardStore.getState().clipboard).toBeNull();
+    expect(c.deselect).not.toHaveBeenCalled();
+    binding.run(c);
     expect(c.deselect).toHaveBeenCalled();
-    expect(useClipboardStore.getState().clipboard).not.toBeNull();
+  });
+
+  it("changes nothing with an empty clipboard", () => {
+    expect(binding.when?.(context(false))).toBe(false);
   });
 });

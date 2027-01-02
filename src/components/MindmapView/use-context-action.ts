@@ -15,6 +15,8 @@ interface Options {
   setEditingNodeId: (id: string | null) => void;
   setClipboard: (entry: ClipboardEntry | null) => void;
   clipboard: ClipboardEntry | null;
+  /** Copies the named nodes, leaving out what cannot be held. */
+  onCopy: (ids: string[]) => void;
   onPaste: (targetId: string) => void;
   toggleCollapsed: (id: string) => void;
   onDelete: (ids: string[]) => void;
@@ -33,7 +35,7 @@ interface Result {
 
 export function useContextAction({
   findNodeById, enterSubtree, setEditingNodeId,
-  setClipboard, clipboard, onPaste, toggleCollapsed, onDelete, onNewFlow, onConvertToFlow, onStartFlow, onToggleArchive, onEdit,
+  setClipboard, clipboard, onCopy, onPaste, toggleCollapsed, onDelete, onNewFlow, onConvertToFlow, onStartFlow, onToggleArchive, onEdit,
 }: Options): Result {
   const onContextAction = useCallback(
     (nodeId: string, action: ContextMenuAction) => {
@@ -43,7 +45,7 @@ export function useContextAction({
         case CONTEXT_ACTION.EDIT: onEdit(nodeId); break;
         case CONTEXT_ACTION.RENAME: setEditingNodeId(nodeId); break;
         case CONTEXT_ACTION.CUT: setClipboard({ operation: CLIPBOARD_OP.CUT, nodeIds: [nodeId] }); break;
-        case CONTEXT_ACTION.COPY: setClipboard({ operation: CLIPBOARD_OP.COPY, nodeIds: [nodeId] }); break;
+        case CONTEXT_ACTION.COPY: onCopy([nodeId]); break;
         case CONTEXT_ACTION.PASTE: if (clipboard !== null) onPaste(nodeId); break;
         case CONTEXT_ACTION.COLLAPSE: case CONTEXT_ACTION.EXPAND: toggleCollapsed(nodeId); break;
         case CONTEXT_ACTION.NEW_FLOW: onNewFlow(nodeId); break;
@@ -53,7 +55,7 @@ export function useContextAction({
         case CONTEXT_ACTION.DELETE: onDelete([nodeId]); break;
       }
     },
-    [findNodeById, enterSubtree, setEditingNodeId, setClipboard, clipboard, onPaste, toggleCollapsed, onDelete, onNewFlow, onConvertToFlow, onStartFlow, onToggleArchive, onEdit],
+    [findNodeById, enterSubtree, setEditingNodeId, setClipboard, clipboard, onCopy, onPaste, toggleCollapsed, onDelete, onNewFlow, onConvertToFlow, onStartFlow, onToggleArchive, onEdit],
   );
 
   return { onContextAction };

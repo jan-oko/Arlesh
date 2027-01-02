@@ -694,3 +694,164 @@ async fn a_refused_paste_takes_back_what_it_showed() {
     assert_eq!(shown[1].revision, shown[0].revision);
     assert_eq!(shown[1].items[0].id, made.id.to_string());
 }
+
+/// The steps of a copy pasted under `target`: each of `ids` copied there, in order.
+fn copy_under(ids: &[&NodeId], target: arlesh_core::nodes::id::RowId) -> Vec<StepEntry> {
+    ids.iter()
+        .enumerate()
+        .map(|(position, id)| {
+            serde_json::from_value(json!({
+                "op": "duplicate", "kind": "task", "id": id,
+                "parent_kind": "project", "parent_id": target, "position": position,
+            }))
+            .expect("a step")
+        })
+        .collect()
+}
+
+/// A rig holding one Task with one sub-task, both on the published board.
+async fn rig_with_subtree() -> (Rig, Task, Task) {
+    let (rig, made) = rig_with_task().await;
+    let child = rig
+        .replica
+        .create_task(task("Beneath", "task", made.id.clone()))
+        .await
+        .expect("a sub-task");
+    rig.converge().await;
+    quiet(&rig).await;
+    (rig, made, child)
+}
+
+/// The ids of the Tasks an item adds to the board.
+fn added_tasks(item: &ItemPaint) -> Vec<String> {
+    item.added
+        .get("tasks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|task| task["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The ids of the Tasks on the Replica's latest board titled `title`.
+async fn titled(rig: &Rig, title: &str) -> Vec<String> {
+    let publication = rig.local().await.publisher().latest().expect("a board");
+    publication
+        .load
+        .tasks
+        .iter()
+        .filter(|task| task.title == title)
+        .map(|task| task.id.to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_pasted_copy_is_shown_with_what_is_beneath_it_under_the_ids_it_gets() {
+    let (rig, made, child) = rig_with_subtree().await;
+    let project = first_project(&rig).await;
+    let before = items(&rig).len();
+    rig.gate.hold();
+
+    rig.replica
+        .run_gesture(GestureName::Paste, copy_under(&[&made.id], project))
+        .await
+        .expect("a paste");
+
+    let shown = items(&rig)[before].clone();
+    let copies = added_tasks(&shown);
+    assert_eq!(copies.len(), 2);
+    let tasks = shown.added["tasks"].as_array().expect("tasks");
+    let copy_of = |title: &str| {
+        tasks
+            .iter()
+            .find(|task| task["title"] == title)
+            .expect("a copy")
+    };
+    let root = copy_of("Stepped");
+    assert_eq!(root["parent_id"], json!(project));
+    assert_eq!(root["position"], 0);
+    assert_eq!(copy_of("Beneath")["parent_id"], root["id"]);
+    assert!(!copies.contains(&made.id.to_string()) && !copies.contains(&child.id.to_string()));
+    let told = rig.pendings.lock().expect("lock").last().cloned();
+    let marked: Vec<String> = told
+        .expect("a telling")
+        .nodes
+        .iter()
+        .map(|node| node.id.clone())
+        .collect();
+    assert!(marked.contains(&root["id"].as_str().expect("an id").to_owned()));
+
+    // The write, and the server's, make the nodes under the very ids shown.
+    rig.gate.release();
+    rig.converge().await;
+    quiet(&rig).await;
+    for title in ["Stepped", "Beneath"] {
+        assert_eq!(
+            titled(&rig, title).await.len(),
+            2,
+            "no duplicate of {title}"
+        );
+    }
+    for id in copies {
+        let held = [titled(&rig, "Stepped").await, titled(&rig, "Beneath").await].concat();
+        assert!(held.contains(&id), "{id} is the node the server made");
+    }
+}
+
+#[tokio::test]
+async fn one_copy_pasted_twice_makes_two_sets_and_one_undo_takes_one_back() {
+    let (rig, made, _) = rig_with_subtree().await;
+    let project = first_project(&rig).await;
+    let before = items(&rig).len();
+
+    for _ in 0..2 {
+        rig.replica
+            .run_gesture(GestureName::Paste, copy_under(&[&made.id], project))
+            .await
+            .expect("a paste");
+    }
+    rig.converge().await;
+    quiet(&rig).await;
+
+    let adds: Vec<Vec<String>> = items(&rig)[before..]
+        .iter()
+        .filter(|item| !item.added.is_empty())
+        .map(added_tasks)
+        .collect();
+    assert_eq!(adds.len(), 2);
+    assert!(adds[0].iter().all(|id| !adds[1].contains(id)));
+    assert_eq!(titled(&rig, "Beneath").await.len(), 3);
+
+    rig.replica.undo().await.expect("an undo");
+    rig.converge().await;
+    quiet(&rig).await;
+
+    assert_eq!(titled(&rig, "Stepped").await.len(), 2);
+    assert_eq!(titled(&rig, "Beneath").await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_refused_paste_of_a_copy_takes_back_what_it_showed() {
+    let (rig, made, _) = rig_with_subtree().await;
+    let project = first_project(&rig).await;
+    let before = items(&rig).len();
+    let missing = NodeId::from(arlesh_core::nodes::id::nil_row_id());
+
+    rig.replica
+        .run_gesture(
+            GestureName::Paste,
+            copy_under(&[&made.id, &missing], project),
+        )
+        .await
+        .expect_err("no such Task");
+    // The caller hears the refusal as the write fails, which may be before the window does.
+    quiet(&rig).await;
+
+    let shown = items(&rig)[before..].to_vec();
+    assert_eq!(shown.len(), 2);
+    assert!(!shown[0].withdrawn);
+    assert!(shown[1].withdrawn);
+    assert_eq!(shown[1].revision, shown[0].revision);
+    assert_eq!(added_tasks(&shown[1]), added_tasks(&shown[0]));
+    assert_eq!(titled(&rig, "Stepped").await.len(), 1);
+}

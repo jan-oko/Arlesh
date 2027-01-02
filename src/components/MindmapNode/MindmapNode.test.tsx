@@ -12,7 +12,7 @@ function node(extra: Partial<MindmapNodeData> = {}): MindmapNodeData {
   return { id: "task-1", rowId: storedRowId(1), kind: "task", title: "Late work", status: "todo", position: 0, tagIds: [], children: [], ...extra };
 }
 
-function draw(data: MindmapNodeData, isSelected = false, handlers: { onSelect?: (id: string) => void; onStatusClick?: (id: string) => void; isCut?: boolean } = {}) {
+function draw(data: MindmapNodeData, isSelected = false, handlers: { onSelect?: (id: string) => void; onStatusClick?: (id: string) => void; mark?: "cut" | "copy" } = {}) {
   return render(
     <svg>
       <MindmapNode
@@ -21,7 +21,7 @@ function draw(data: MindmapNodeData, isSelected = false, handlers: { onSelect?: 
         position={{ x: 0, y: 0, depth: 1 }}
         isSelected={isSelected}
         isFocusExempt={false}
-        isCut={handlers.isCut === true}
+        mark={handlers.mark ?? null}
         isCollapsed={false}
         isDragTarget={false}
         hasClipboard={false}
@@ -108,28 +108,44 @@ describe("MindmapNode — cut", () => {
   const dashes = (container: HTMLElement) => container.querySelector("rect")?.getAttribute("stroke-dasharray") ?? null;
 
   it("is faded with a dashed outline", () => {
-    const { container, getByRole } = draw(node(), false, { isCut: true });
+    const { container, getByRole } = draw(node(), false, { mark: "cut" });
     expect(dashes(container)).toBe("5 4");
     expect(outline(container)).toBe("var(--node-text)");
     expect(getByRole("treeitem").style.opacity).toBe("0.45");
   });
 
   it("keeps the selection and Overdue colours, dashed", () => {
-    const selected = draw(node(), true, { isCut: true });
+    const selected = draw(node(), true, { mark: "cut" });
     expect(outline(selected.container)).toBe("var(--node-border-selected)");
     expect(dashes(selected.container)).toBe("5 4");
     selected.unmount();
-    const overdue = draw(node({ overdue: true }), false, { isCut: true });
+    const overdue = draw(node({ overdue: true }), false, { mark: "cut" });
     expect(outline(overdue.container)).toBe("var(--overdue)");
     expect(dashes(overdue.container)).toBe("5 4");
   });
 
   it("is not faded twice when it is archived too", () => {
-    const { getByRole } = draw(node({ archived: true }), false, { isCut: true });
+    const { getByRole } = draw(node({ archived: true }), false, { mark: "cut" });
     expect(getByRole("treeitem").style.opacity).toBe("0.45");
   });
 
-  it("has a solid outline when it is not cut", () => {
+  it("has a solid outline when it is neither cut nor copied", () => {
     expect(dashes(draw(node()).container)).toBeNull();
+  });
+});
+
+describe("MindmapNode — copied", () => {
+  it("has the dashed outline and keeps its full colours", () => {
+    const plain = draw(node());
+    const opacity = plain.getByRole("treeitem").style.opacity;
+    plain.unmount();
+    const { container, getByRole } = draw(node(), false, { mark: "copy" });
+    expect(container.querySelector("rect")?.getAttribute("stroke-dasharray")).toBe("5 4");
+    expect(getByRole("treeitem").style.opacity).toBe(opacity);
+  });
+
+  it("keeps the selection colour, dashed", () => {
+    const { container } = draw(node(), true, { mark: "copy" });
+    expect(outline(container)).toBe("var(--node-border-selected)");
   });
 });

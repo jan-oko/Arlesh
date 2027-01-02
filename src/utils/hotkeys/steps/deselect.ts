@@ -1,5 +1,5 @@
 import type { Binding } from "@/utils/hotkeys/chord";
-import { cancellingCutFirst } from "@/utils/cut-escape";
+import { clearingClipboardFirst } from "@/utils/clipboard-escape";
 import type { StepsSelectionContext } from "./selection";
 import { hasSelection } from "./selection";
 
@@ -8,7 +8,7 @@ export interface StepsDeselectContext extends StepsSelectionContext {
   onDeselect: () => void;
 }
 
-export const STEPS_DESELECT_BINDINGS: readonly Binding<StepsDeselectContext>[] = cancellingCutFirst<StepsDeselectContext>([
+export const STEPS_DESELECT_BINDINGS: readonly Binding<StepsDeselectContext>[] = clearingClipboardFirst<StepsDeselectContext>([
   {
     // Bare Escape, and only bare: the two modified Escapes leave the *subtree*, which is the tab's
     // and not this view's, and are declared once in the global table.

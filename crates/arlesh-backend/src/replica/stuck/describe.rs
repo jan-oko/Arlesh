@@ -34,7 +34,11 @@ impl Description {
             .into_iter()
             .next()
             // A duplicate's copy has no id yet: name it by what is copied.
-            .or_else(|| args[0].as_str().map(str::to_owned));
+            .or_else(|| {
+                (method != "run_gesture")
+                    .then(|| args[0].as_str().map(str::to_owned))
+                    .flatten()
+            });
         match method {
             "run_gesture" => gesture(&args[0], &args[1], node),
             "delete_nodes" => Self {

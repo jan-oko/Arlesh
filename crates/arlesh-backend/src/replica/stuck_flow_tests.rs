@@ -7,7 +7,10 @@ use std::{
 };
 
 use arlesh_core::{
-    nodes::id::NodeId,
+    nodes::{
+        gestures::{steps::StepEntry, GestureName},
+        id::NodeId,
+    },
     replication::replica,
     tasks::{model::Task, rules::gestures::StatusStep},
 };
@@ -19,7 +22,7 @@ use super::{
     sync::Timings,
     tests::{fast, first_project, session, task, Rig},
 };
-use crate::{gestures::GesturesPort, tasks::TasksPort};
+use crate::{gestures::GesturesPort, node_gestures::NodeGesturesPort, tasks::TasksPort};
 
 /// Long enough that a write is never stuck by being slow on a loaded machine.
 const LIMIT: Duration = Duration::from_millis(600);
@@ -211,6 +214,40 @@ async fn a_stuck_change_the_connection_loses_is_not_called_saved() {
         .iter()
         .skip(before)
         .all(|report| report.saved.is_none()));
+}
+
+#[tokio::test]
+async fn a_paste_is_listed_as_one_and_cleared_when_saved() {
+    let (rig, made, _) = rig().await;
+    let project = first_project(&rig).await;
+    for op in ["duplicate", "move"] {
+        let target = if op == "move" { "parent" } else { "parent_id" };
+        let mut step = serde_json::json!({
+            "op": op, "kind": "task", "id": made.id,
+            "parent_kind": "project", "position": 0,
+        });
+        step[target] = serde_json::json!(project);
+        let steps: Vec<StepEntry> = vec![serde_json::from_value(step).expect("a step")];
+        let before = rig.stucks.lock().expect("lock").len();
+        rig.gate.hold();
+        let replica = Arc::clone(&rig.replica);
+        tokio::spawn(async move { replica.run_gesture(GestureName::Paste, steps).await });
+
+        until("warned", || !last(&rig).changes.is_empty()).await;
+        assert_eq!(names(&last(&rig)), ["paste"]);
+        assert_eq!(last(&rig).changes[0].count, 1);
+
+        rig.gate.release();
+        until("saved", || {
+            let told = rig.stucks.lock().expect("lock");
+            told.iter()
+                .skip(before)
+                .any(|report| report.saved == Some(1))
+        })
+        .await;
+        assert!(last(&rig).changes.is_empty());
+        rig.converge().await;
+    }
 }
 
 #[tokio::test]

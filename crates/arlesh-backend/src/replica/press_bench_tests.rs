@@ -275,7 +275,8 @@ async fn busy_press_bench() {
     );
 }
 
-/// How long a cut-paste takes to show and to land, one subtree and then twenty leaves.
+/// How long a cut-paste and a copy-paste take to show and to land, one subtree and then twenty
+/// leaves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs ARLESH_BENCH_DB, a copy of a database"]
 async fn paste_bench() {
@@ -353,7 +354,7 @@ async fn paste_bench() {
             }
             // Only a node that may go there: tried alone and taken back.
             for target in &targets {
-                if paste(&rig, std::slice::from_ref(&node), *target)
+                if paste(&rig, "move", std::slice::from_ref(&node), *target)
                     .await
                     .is_ok()
                 {
@@ -363,50 +364,63 @@ async fn paste_bench() {
                 }
             }
         }
-        for target in targets.iter().skip(1) {
-            let items = rig.items.lock().expect("lock").len();
-            let published = rig.published.lock().expect("lock").len();
-            let started = Instant::now();
-            let pasting = paste(&rig, &chosen, *target);
-            let item = async {
-                while rig.items.lock().expect("lock").len() == items {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
+        for op in ["move", "duplicate"] {
+            for target in targets.iter().skip(1) {
+                let items = rig.items.lock().expect("lock").len();
+                let published = rig.published.lock().expect("lock").len();
+                let started = Instant::now();
+                let pasting = paste(&rig, op, &chosen, *target);
+                let item = async {
+                    while rig.items.lock().expect("lock").len() == items {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                    started.elapsed()
+                };
+                let board = async {
+                    while rig.published.lock().expect("lock").len() == published {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                    started.elapsed()
+                };
+                let (answered, item, board) = tokio::join!(
+                    async { (pasting.await, started.elapsed()) },
+                    async { tokio::time::timeout(Duration::from_secs(10), item).await },
+                    board
+                );
+                if answered.0.is_err() {
+                    continue;
                 }
-                started.elapsed()
-            };
-            let (answered, item) =
-                tokio::join!(async { (pasting.await, started.elapsed()) }, async {
-                    tokio::time::timeout(Duration::from_secs(30), item).await
-                });
-            if answered.0.is_err() {
-                continue;
+                println!(
+                    "{label} {op}: {} node(s), subtree {}: item {item:?} answered {:?} board {board:?}",
+                    chosen.len(),
+                    chosen.first().map(&beneath).unwrap_or_default(),
+                    answered.1
+                );
+                quiet(&rig).await;
+                break;
             }
-            while rig.published.lock().expect("lock").len() == published {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-            println!(
-                "{label}: {} node(s), subtree {}: item {item:?} answered {:?} board {:?}",
-                chosen.len(),
-                chosen.first().map(&beneath).unwrap_or_default(),
-                answered.1,
-                started.elapsed()
-            );
-            quiet(&rig).await;
-            break;
         }
     }
 }
 
-async fn paste(rig: &Rig, nodes: &[NodeId], target: RowId) -> Result<(), WireError> {
+/// Pastes `nodes` under `target`: moves them (`move`) or copies them (`duplicate`).
+async fn paste(rig: &Rig, op: &str, nodes: &[NodeId], target: RowId) -> Result<(), WireError> {
     let steps = nodes
         .iter()
         .enumerate()
         .map(|(position, id)| {
-            serde_json::from_value(serde_json::json!({
-                "op": "move", "kind": "task", "id": id,
-                "parent_kind": "project", "parent": target, "position": position,
-            }))
-            .expect("a step")
+            let step = if op == "move" {
+                serde_json::json!({
+                    "op": "move", "kind": "task", "id": id,
+                    "parent_kind": "project", "parent": target, "position": position,
+                })
+            } else {
+                serde_json::json!({
+                    "op": "duplicate", "kind": "task", "id": id,
+                    "parent_kind": "project", "parent_id": target, "position": position,
+                })
+            };
+            serde_json::from_value(step).expect("a step")
         })
         .collect();
     rig.replica

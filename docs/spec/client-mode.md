@@ -533,8 +533,8 @@ of one connection that never closes), and every command is served from it. The s
   row does. A Task's status among them is the one the board will serve, read from the Task's row or from
   the Task and what is beneath it; it is left out for a Task with a Habit beneath, one hung on a
   Habit occurrence, one with something put away above it, and an occurrence with anything beneath
-  it. Derived values, a created node and a write whose answer carries no
-  node wait for the board. A window paints the fields over its copy without changing that copy, its
+  it. Derived values, a created node (a pasted copy apart, below) and a write
+  whose answer carries no node wait for the board. A window paints the fields over its copy without changing that copy, its
   digests or its stamp, and drops them on the first publication of that epoch at or past `revision`.
   What a node is drawn with is its row where both the row and its lifecycle say it: a Commitment's
   verdict is the row's, and a row that says it is archived is drawn archived, whatever the
@@ -549,14 +549,24 @@ of one connection that never closes), and every command is served from it. The s
   changes**: what a view draws comes off the board it holds (the List, Plan and Zen Views take the
   dependency edges from it). A read a gesture asks for (the dependency picker's) can still make a
   press wait.
-- **The paste of a cut is shown before it is written.** Its write is long enough to be seen, and
-  where the nodes go is said by the gesture's own arguments: the shell emits `board-item` with each
-  moved node's new `parent_id`, `parent_type` and `position`, marked unfinished, and only then runs
-  the write. A write the Replica then refuses is followed by the same item with `withdrawn: true`,
-  and the window takes that paint off. The window ends the cut as it asks for the paste, and brings
-  it back if the paste is refused, by the gesture or later by the server (`replica-dropped` names
-  the nodes of the writes that were lost), unless something else was cut or copied meanwhile. A
-  copy's paste and a drag are shown once written, as other presses are.
+- **A paste is shown before it is written.** Its write is long enough to be seen, and what it does
+  can be told from the gesture's own arguments: the shell emits `board-item`, its nodes marked
+  unfinished, and only then runs the write.
+  - For a **cut**, the item paints each moved node's new `parent_id`, `parent_type` and `position`.
+  - For a **copy**, the item carries whole new rows in `added`, by board collection: each copied
+    node and every stored node, Flow and template item beneath it, read off the board last
+    published, with what that board says of them (lifecycles, block reasons, dependencies, facts). A
+    window holds them beside its board, and drops them on the first publication of that epoch at or
+    past `revision`, or at once when that board already holds one. Their ids are the ones the write
+    makes: a copy's id is told from the write's seed and the original's id alone (*Ids and times*
+    below). Habit occurrences, what is hung on them and derived waits are not among them and come
+    with the derived board.
+
+  A write the Replica then refuses is followed by the same item with `withdrawn: true`, and the
+  window takes off what it showed. The window ends a cut as it asks for the paste, and brings it back
+  if the paste is refused, by the gesture or later by the server (`replica-dropped` names the nodes
+  of the writes that were lost), unless something else was cut or copied meanwhile; a copy stays on
+  the clipboard either way. A drag is shown once written, as other presses are.
 - **The pressed node is drawn before the views are rebuilt.** Rebuilding a view's tree takes long
   enough to be felt, so whatever draws one node (a Mindmap node, a row, a card, its toast) takes
   that node's row from the window's board at once, over the tree it has (a glyph it is given to
@@ -602,7 +612,8 @@ of one connection that never closes), and every command is served from it. The s
 - **Ids and times.** A create carries the id of the row it makes (chosen on the device, a UUID v7 the server
   accepts), so the Replica and the server make the row under the same id. Rows a write makes that its
   arguments never name (a Flow's started copies, a duplicate's children, a spawned wait) get their ids
-  from the write's **seed**: the app puts a fresh UUID in `X-Arlesh-Request-Id` on every write, and
+  from the write's **seed** (a duplicate's from the seed and the id of the node copied, so that it can
+  be told before the write): the app puts a fresh UUID in `X-Arlesh-Request-Id` on every write, and
   both the Replica's run and the server's run draw their ids from it, so the two agree whenever
   both ran the same code over the same state, the overlay and wait-check rows of a status, verdict,
   release or check among them. The seed is a UUID v7, so it also carries **when the write was

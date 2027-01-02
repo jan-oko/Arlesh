@@ -46,7 +46,7 @@ The root of the map is "Arlesh" (top level). Aspect cells are its direct childre
 - `Ctrl+O` — search for a node by title *(a [global binding](tabs.md) — declared once, not per view)*; archived nodes are left out unless Settings says otherwise (see [*Archived nodes in search*](#search-archived))
 - `Alt+Enter`, `Alt+E`, `Alt+S` *in the `Ctrl+O` search* — act on the highlighted row, see [*Acting on a search result*](#search-result-actions)
 - `Alt+F` — toggle the [Filter menu](#filter-menu); `Ctrl+F` — the [filter search](#filter-search) *(both [global bindings](tabs.md) — declared once, not per view)*; `Alt+A` / `Alt+P` / `Alt+S` / `Alt+D` / `Alt+B` — jump to the **All / Plan / Start / Do / Backlog** status preset (matched by physical key)
-- `Escape` — cancel a [pending cut](#a-pending-cut), else deselect (this one stays per view: only a view knows its selection); `Shift+Escape` — go back one level when inside a subtree; `Ctrl+Escape` — go back to the root *(a [global binding](tabs.md) — declared once, not per view)*
+- `Escape` — cancel a [pending cut or copy](#a-pending-cut-or-copy), else deselect (this one stays per view: only a view knows its selection); `Shift+Escape` — go back one level when inside a subtree; `Ctrl+Escape` — go back to the root *(a [global binding](tabs.md) — declared once, not per view)*
 - `Ctrl+Z` — undo the last thing you did to the board; `Ctrl+Shift+Z` (or `Ctrl+Y`) — redo it
 - `Ctrl+L` — show the List View, `Ctrl+P` the Plan View, `Ctrl+S` the Steps View, `Ctrl+J` the [Zen View](zen-view.md), `Ctrl+M` the Mindmap (one chord per view, not a cycle — see [*Tabs*](tabs.md)); `Ctrl+Shift+/` — open the keyboard cheat-sheet; `Ctrl+Q` — quit; `F1` — open [Help](tabs.md) *(global bindings, as are the [tab shortcuts](tabs.md))*
 - `Right-click` — context menu (enter subtree, rename, cut / copy / paste, flows, **Archive** / **Unarchive** on a stored Task or Commitment, delete)
@@ -68,6 +68,8 @@ What can't go under the target is held to the rule a **cut and paste** is: an As
 
 **After a drop** (ruled by the user, 2027-01-01) the canvas **centres on the node that was dropped onto**, the new parent, for one node as for a selection and whether or not some were left behind, keeping the zoom and with the canvas's usual animation. It centres on where the target is once the move is drawn, once: again only if the target itself moves before the write is answered. A drop that asks about Time Scopes centres after the answer. A cancelled or refused drop, a drop on empty canvas and a drag given up move nothing, and a pan or zoom of your own before it happens keeps the canvas where you put it. It takes the place of the recentring a layout change would otherwise do. The selection stays, undo centres on nothing, and a finger's hold-and-drag on the phone drops the same way.
 
+**After a paste** (ruled by the user, 2027-01-02) the canvas centres on the node pasted onto, for a cut and a copy, by `Ctrl+V` or **Paste as Child**, on the same rules as a drop: the zoom is kept, once per paste, for whatever was pasted when part of the selection was left behind. It happens as the pasted nodes show, which in client mode is before the write; if the derived board then shifts the target, it is centred again, unless you have panned or zoomed. A paste refused before anything shows moves nothing; one the server refuses later leaves the canvas where it is. The phone does the same. The Steps View has no canvas, so a paste there moves nothing.
+
 **While a node is dragged.** The canvas does not move by itself: a left press cannot pan it, and the recentring that follows a layout change waits until the drag is over (the wheel still zooms and the middle button still pans). A drag is **given up**, dropping nothing and leaving the selection, by `Escape`, by the window losing focus, by a pointer move that arrives with no button held, and by a second left press, which then does nothing else — the last two mean the release was lost, and a pan ends the same way. A press on a node starts neither a text selection nor the webview's own drag. The count sits on the ghost's top corner away from the status glyph.
 
 **One gesture, one message** (the [card toast](#search-result-actions) of `Alt+Enter` stacks over it rather than taking its slot). The view holds a single pending toast — a slot, not a queue, and it stays one: a queue would leave the user reading notices about a gesture that finished two gestures ago, and the second call would in any case overwrite the first. So a gesture with several things to say composes them into one message: a paste names every reason it skipped something, and a delete refused for two reasons says both. A message the same gesture raises **later** replaces an earlier one only by **containing** it, carrying both sentences, so nothing the gesture said is taken off screen unsaid. A paste goes further and says nothing until it has finished: its skips, what the copy reported it left behind, and a backend refusal if there was one, in that order, in one toast.
@@ -78,32 +80,37 @@ What can't go under the target is held to the rule a **cut and paste** is: an As
 
 **Modals and focus.** `Escape` dismisses any modal, and a modal is dismissable the instant it appears — so every modal **takes focus when it opens**, because dismissal is handled on the dialog element itself and a dialog holding no focus would not hear the key until the user tabbed or clicked into it first. Where that focus lands is decided per modal, not by DOM order. An **editor** focuses its own first field and selects its contents, so typing replaces the title rather than appending to it. A modal that exists to be **answered** focuses the answer that is safe to give by reflex: `WarningConfirmModal`, the convert-to-flow prompt and the commitment-window prompt focus **Cancel**, so the consequences are read before anything acts on them, while `DeleteConfirmModal` focuses **Delete**, the one case where the answer is known before the modal opens and confirming should stay a single key. Opening focus never lands on a toggle, where a reflex `Space` would change a stored setting instead of dismissing the dialog.
 
-## A pending cut
+## A pending cut or copy
 
-**On the nodes.** A cut node, and everything beneath it, is **faded with a dashed outline** (user,
-2027-01-01). The selection's and Overdue's outline colours still show, dashed; an outline with no
-colour of its own takes the text colour, so the dashes read. The fade is the one archived and
-focus-exempt nodes already have, never applied twice: the dashes are what tells a cut node apart.
-**A copy marks nothing.** Habit history folded into one node cannot be cut: it is left out of the
-cut, and said.
+**On the nodes.** A cut or copied node, and everything beneath it, takes a **dashed outline**
+(user, 2027-01-01). The selection's and Overdue's outline colours still show, dashed; an outline
+with no colour of its own takes the text colour, so the dashes read. A **cut** one is also
+**faded**: the fade is the one archived and focus-exempt nodes already have, never applied twice,
+and the dashes are what tells a cut node apart. A **copied** one is **not** faded: the origin stays
+where it is and keeps its colours (user, 2027-01-01: “give copy the same UI (without muting the
+origin)”). Habit history folded into one node can be neither cut nor copied: it is left out, and
+said.
 
-**From anywhere.** While something is cut, every tab's top bar holds a chip filled in the accent:
-scissors, the count (“3 cut”) and an **×** that cancels. The count is of the nodes you cut, not of
-what is beneath them, and a cut node beneath another cut one is left out. A narrow window draws the
-scissors and the number only. Clicking the chip opens a popover naming the cut nodes, each with its
-kind's glyph, in a list that scrolls, with a **Cancel the cut** button. `Escape`, a click outside or
-a second click on the chip closes the popover, and leaves the cut alone.
+**From anywhere.** While something is cut or copied, every tab's top bar holds a chip filled in the
+accent: scissors for a cut or two sheets for a copy, the count (“3 cut”, “3 copied”) and an **×**
+that clears it. The count is of the nodes you cut or copied, not of what is beneath them, and one
+beneath another is left out. A narrow window draws the glyph and the number only. Clicking the chip
+opens a popover naming those nodes, each with its kind's glyph, in a list that scrolls, with a
+**Cancel the cut** or **Cancel the copy** button. `Escape`, a click outside or a second click on the
+chip closes the popover, and leaves the cut or copy alone.
 
-**Clicking a name** goes to that node and keeps the cut. On the Mindmap it is selected and brought
-into view; one the filter, a collapsed branch or the entered subtree keeps off the canvas is
+**Clicking a name** goes to that node and keeps the cut or copy. On the Mindmap it is selected and
+brought into view; one the filter, a collapsed branch or the entered subtree keeps off the canvas is
 **entered**, as `Ctrl+O` does. In every other view it is entered, as `Ctrl+O` does there.
 
-**How it ends.** Pasting (as the paste is asked for, not when it is saved; a refused paste leaves
-the cut as it was), copying something else, the ×, or `Escape`. A cut node deleted meanwhile
-leaves the cut, and a cut left with none ends.
+**How it ends.** A **cut** ends as it is pasted (as the paste is asked for, not when it is saved; a
+refused paste leaves the cut as it was). A **copy** stays after a paste, so it can be pasted again,
+each paste making its own new nodes and being its own undo step. Either ends by cutting or copying
+something else, by the ×, or by `Escape`. A node deleted meanwhile leaves it, and one left with
+none ends.
 
-**Escape order**, in every view: an open modal, popover, menu or rename first, then the cut, then the
-selection. `Shift+Escape` and `Ctrl+Escape` are unchanged.
+**Escape order**, in every view: an open modal, popover, menu or rename first, then the cut or copy,
+then the selection. `Shift+Escape` and `Ctrl+Escape` are unchanged.
 
 **Entering a subtree:** Right-clicking a cell and selecting "Enter" re-roots the map at that cell; `Ctrl+O` does the same from the node search, in either view. Navigation back: any ancestor segment of the top bar's **breadcrumb** — including the middle of a deep chain, which the keys cannot reach in one step — `Shift+Escape` (up one level), or `Ctrl+Escape` (straight back to the root).
 
@@ -201,9 +208,9 @@ that is the model to reach for if this proves wrong.)
 Projects, Domains, Tags, Goals, Tasks, Infos, **Flows and flow items** are duplicable, and a Flow
 hanging under a copied node is copied with it (see [*Copying a Flow with its subtree*](flows.md)).
 **Commitments and waits under a copied node** are copied too, each with its own subtree and as
-stored (ruled by the user, 2026-10-03): a Commitment keeps its verdict, as a copied Task keeps its
-status, and a wait keeps its status, archive, checks and agent fields. Neither holds dependencies of
-its own, and a Task that waits on a copied wait keeps waiting on the original, like every copied
+stored (ruled by the user, 2026-10-03): a Commitment keeps its verdict and its archive, as a copied
+Task keeps its status and archive, and a wait keeps its status, archive, checks and agent fields.
+Neither holds dependencies of its own. A Task that waits on a copied wait keeps waiting on the original, like every copied
 dependency. A copied node that a started Flow materialised still reads "from flow X", naming the
 original Flow. A Commitment or a wait **on the clipboard** is still refused, though: there is no
 command that copies one on its own, only as part of what holds it. The copy finds a node's children
@@ -256,10 +263,22 @@ count over both would state a rule true of neither. A flow item is told about it
 being given that list, because a flow item's legal parents carry the same labels real nodes do and
 the list would read as a claim about Tasks and Goals in general.
 
+**A Flow holds only its own items**, so ordinary nodes aimed at a Flow or inside one are one
+sentence whatever their kinds, with no list of parents: "“test” is inside a Flow, which holds only
+its own items, so 4 nodes weren't moved." ("weren't copied" for a copy; "is a Flow" when the target
+is the Flow itself). Paste and drag say it, and creating a named kind there says the same of the one
+kind.
+
 Otherwise a copy is refused exactly where a move would be, by the same
 drop-target rule; it lands at the end of the target's children; it is atomic, so a failure part-way
 leaves the tree untouched rather than half a subtree; and it leaves the clipboard intact, so the same
 subtree can be pasted into several places.
+
+**Pasting into what was copied.** A copy may be pasted onto the copied node itself, or anywhere
+beneath it: it takes the subtree **as it stood before the paste**, once. The same holds for a flow
+item pasted beneath itself, and for a paste of several nodes, where each copy takes the board as it
+stood before any of them landed, so a copy pasted inside another copied node is not part of that
+node's copy.
 
 **Copying a Flow.** A Flow is usually built by copying the one next to it and changing the schedule
 or the target, so the copy is a **complete** clone of the template *and* its Recurrence: the flow
