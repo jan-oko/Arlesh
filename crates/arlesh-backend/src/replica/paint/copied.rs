@@ -219,20 +219,12 @@ pub fn copied(args: &Value, seed: RowId, load: &MindmapLoad) -> Option<Copied> {
         .filter_map(|id| Some((id, copy_id_under(seed, stored(id)?).to_string())))
         .collect();
     let mut shown = Copied::default();
-    // A Commitment's copy starts live: the write does not carry the original's archive.
-    let revived: HashSet<&str> = rows(&board, Collection::Commitments.as_str())
-        .filter(|row| row["archival"] != "live")
-        .filter_map(|row| ids.get(row["id"].as_str()?).map(String::as_str))
-        .collect();
     for collection in node_collections() {
         let copies: Vec<Value> = rows(&board, collection)
             .filter_map(|row| {
                 let old = row["id"].as_str()?;
                 ids.get(old)?;
                 let mut copy = renamed(row, &["id", "parent_id", "flow_id", "target_id"], &ids);
-                if revived.contains(ids[old].as_str()) {
-                    copy["archival"] = "live".into();
-                }
                 if let Some(root) = roots.iter().find(|root| root.id == old) {
                     land(&mut copy, root);
                     shown.roots.push(ids[old].clone());
@@ -259,12 +251,6 @@ pub fn copied(args: &Value, seed: RowId, load: &MindmapLoad) -> Option<Copied> {
                 // A row with an id of its own gets one no other row has, until the board says which.
                 if let Some(own) = row["id"].as_str().and_then(stored) {
                     copy["id"] = copy_id_under(seed, own).to_string().into();
-                }
-                if copy["node_id"]
-                    .as_str()
-                    .is_some_and(|id| revived.contains(id))
-                {
-                    copy["archival"] = "live".into();
                 }
                 copy
             })

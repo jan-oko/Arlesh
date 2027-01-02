@@ -360,3 +360,75 @@ async fn a_flow_copied_after_an_item_was_pasted_into_it_is_copied_as_it_stood() 
     assert_eq!(copied.len(), 1);
     assert_eq!(item_titles(&mut db, copied[0]).await, titles(1, 1));
 }
+
+/// A node archived by hand is still archived in its copy, whichever kind it is.
+#[tokio::test]
+async fn an_archived_task_and_commitment_are_copied_archived() {
+    use crate::tasks::model::{
+        CommitmentArchival, CommitmentId, CreateCommitmentRequest, TaskArchival, TaskId, TimeScope,
+        UpdateCommitmentRequest, UpdateTaskRequest,
+    };
+    let (_factory, mut db) = session().await;
+    let tree = tree(&mut db).await;
+    let today = crate::scopes::key::ScopeKey::day(chrono::Local::now().date_naive());
+    let commitment = crate::tasks::commitments::create_commitment(
+        &mut db,
+        CreateCommitmentRequest {
+            title: "C".to_owned(),
+            parent_type: "task".to_owned(),
+            parent_id: tree.a.into(),
+            time_scope: Some(TimeScope {
+                start_id: today,
+                end_id: today,
+                duration: None,
+            }),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("a commitment")
+    .id
+    .require_stored()
+    .expect("stored");
+    crate::tasks::commitments::update_commitment(
+        &mut db,
+        CommitmentId(commitment),
+        UpdateCommitmentRequest {
+            archival: Some(CommitmentArchival::Archived),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("archived");
+    crate::tasks::update_task(
+        &mut db,
+        TaskId(tree.a1),
+        UpdateTaskRequest {
+            archival: Some(TaskArchival::Archived),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("archived");
+
+    let made = paste(&mut db, vec![duplicate("task", tree.a, "task", tree.b)]).await;
+
+    let tasks = db
+        .tasks()
+        .child_ids("task", made[0])
+        .await
+        .expect("sub-tasks");
+    let task = db.tasks().get(TaskId(tasks[0])).await.expect("a task");
+    assert_eq!(task.archival, TaskArchival::Archived);
+    let commitments = db
+        .commitments()
+        .child_ids("task", made[0])
+        .await
+        .expect("commitments");
+    let commitment = db
+        .commitments()
+        .get(CommitmentId(commitments[0]))
+        .await
+        .expect("a commitment");
+    assert_eq!(commitment.archival, CommitmentArchival::Archived);
+}

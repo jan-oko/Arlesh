@@ -294,7 +294,7 @@ impl<'session> CommitmentOperator<'session> {
     }
 
     /// Copies one commitment row **as stored** — verdict, Verdict Window, window, privacy,
-    /// position and tags — under `(parent_type, parent_id)`, and returns the copy's id.
+    /// archive, position and tags — under `(parent_type, parent_id)`, and returns the copy's id.
     ///
     /// Crate-private and unvalidated: it is correct only where the new parent is the copy of the
     /// original's parent, so every window the row satisfied it still satisfies. That is the subtree
@@ -310,10 +310,10 @@ impl<'session> CommitmentOperator<'session> {
             "INSERT INTO commitments
                 (id, title, parent_type, parent_id, verdict, time_scope_start_id, time_scope_end_id,
                  time_scope_duration_n, time_scope_duration_kind, verdict_window_n,
-                 verdict_window_kind, position, is_private, verdict_at)
+                 verdict_window_kind, position, is_private, verdict_at, archival)
              SELECT ?, title, ?, ?, verdict, time_scope_start_id, time_scope_end_id,
                     time_scope_duration_n, time_scope_duration_kind, verdict_window_n,
-                    verdict_window_kind, position, is_private, verdict_at
+                    verdict_window_kind, position, is_private, verdict_at, archival
              FROM commitments WHERE id = ?",
         )
         .bind(copy_id)
