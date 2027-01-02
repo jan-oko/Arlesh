@@ -1,0 +1,96 @@
+/* The place and look of the server banner: under the top bar, edged in the warning colour. */
+.strip {
+  padding: var(--space-1) var(--space-4);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--overdue);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.text {
+  flex: 1;
+  min-width: 190px;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  color: var(--overdue);
+}
+
+.button {
+  background: var(--surface-raised);
+  border: 1px solid var(--node-border);
+  border-radius: var(--node-radius);
+  color: var(--text-primary);
+  font: inherit;
+  padding: 3px var(--space-3);
+  cursor: pointer;
+}
+
+.button:focus-visible,
+.list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.list {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+  max-height: 190px;
+  overflow: auto;
+  border: 1px solid var(--node-border);
+  border-radius: var(--node-radius);
+}
+
+.item {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+}
+
+.item + .item {
+  border-top: 1px solid var(--node-border);
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.state,
+.stuckState {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.stuckState {
+  color: var(--overdue);
+}
+
+@media (max-width: 699.98px) {
+  .text {
+    flex-basis: 100%;
+  }
+
+  .button {
+    flex: 1;
+    min-height: 40px;
+  }
+
+  .state,
+  .stuckState {
+    white-space: normal;
+    text-align: end;
+    max-width: 45%;
+  }
+}
