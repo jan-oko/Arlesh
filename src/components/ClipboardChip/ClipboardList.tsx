@@ -1,8 +1,8 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import NodeIcon from "@/components/NodeIcon/NodeIcon";
+import NodeGlyph from "@/components/NodeIcon/NodeGlyph";
 import { useInputCapture } from "@/hooks/use-input-capture";
-import { isNodeBlocked, type MindmapNode } from "@/utils/tree-layout";
+import { isDrawnAsHabit, isNodeBlocked, type MindmapNode } from "@/utils/tree-layout";
 import type { ClipboardOperation } from "@/stores/use-clipboard-store";
 import styles from "./ClipboardList.module.css";
 
@@ -44,13 +44,12 @@ export default function ClipboardList({ operation, nodes, heading, onGoTo, onCan
           const tint: CSSProperties & Record<`--${string}`, string> = node.color === undefined ? {} : { "--clipboard-tint": node.color };
           return (
             <button key={node.id} type="button" role="menuitem" className={styles.node} style={tint} onClick={() => onGoTo(node.id)}>
-              <svg width={ICON_R * 2} height={ICON_R * 2} viewBox={`0 0 ${ICON_R * 2} ${ICON_R * 2}`} aria-hidden="true">
-                <NodeIcon
-                  kind={node.kind} status={node.status} verdict={node.verdict} expired={node.expired === true}
-                  isBlocked={isNodeBlocked(node)} isHabit={node.flow?.isHabit === true} compound={node.compound === true}
-                  cx={ICON_R} cy={ICON_R} r={ICON_R * 0.9} color={node.color ?? "var(--text-secondary)"} opacity={1}
-                />
-              </svg>
+              <NodeGlyph
+                halfSize={ICON_R}
+                kind={node.kind} status={node.status} verdict={node.verdict} expired={node.expired === true}
+                isBlocked={isNodeBlocked(node)} isHabit={isDrawnAsHabit(node)} compound={node.compound === true}
+                color={node.color ?? "var(--text-secondary)"}
+              />
               <span className={styles.title} dir="auto">{node.title}</span>
             </button>
           );

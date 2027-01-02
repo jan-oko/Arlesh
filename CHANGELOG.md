@@ -10,6 +10,12 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ## [Unreleased]
 
 ### Added
+- **A warning when a change gets stuck while saving.** With a server, if a change has not finished
+  after 15 seconds, a strip under the top bar says how many changes aren't saved yet and which one
+  Arlesh is stuck on. **Show** lists them all, and **Restart**, like quitting while the strip is up,
+  first lists what would be lost, with a way to copy the list. If the change finishes after all, the
+  strip goes and a short notice says your changes are saved.
+
 - **Copied nodes are marked, and shown from anywhere.** A copied node and everything beneath it get a
   dashed outline, without fading. The top bar of every tab and view shows how many were copied; click
   it to see them and go to one, or clear the copy with its × or `Escape`. Folded Habit history can't
@@ -21,6 +27,9 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Escape now cancels a pending cut first, and deselects on the next press.
 
 ### Changed
+- **Flow items are marked as such.** A task, goal, commitment or wait inside a Flow now carries a
+  little Flow icon above its own, or the Habit icon when the Flow is a Habit.
+
 - **Pasting centres on the node you pasted onto.** For a cut and a copy, as a drop does. The zoom is
   kept, and a pan of your own keeps the Mindmap where you put it.
 

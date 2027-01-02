@@ -30,4 +30,14 @@ describe("DragGhost", () => {
     render(<DragGhost node={NODE} depth={1} count={1} position={AT} />);
     expect(screen.queryByTestId("drag-count")).toBeNull();
   });
+
+  it.each([true, false])("draws a Flow item's little icon by whether its Flow is a Habit (%s)", (isHabit) => {
+    const item: MindmapNode = {
+      ...NODE, id: "flow-task-1", kind: "flow_task",
+      flowItem: { itemType: "flow_task", flowId: "5", isHabit, flowScopeN: null, flowScopeKind: null, cycles: [], dependsOn: [], template: {} },
+    };
+    render(<DragGhost node={item} depth={1} count={1} position={AT} />);
+    const mark = document.querySelector("[data-flow-mark]");
+    expect(mark?.getAttribute("data-flow-mark")).toBe(isHabit ? "habit" : "flow");
+  });
 });

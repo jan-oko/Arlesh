@@ -35,6 +35,11 @@ export function isNodeKind(value: string): value is NodeKind {
   return ALL_NODE_KINDS.some((kind) => kind === value);
 }
 
+/** Whether `node`'s icon says Habit: a Flow that is one, or an item of such a Flow. */
+export function isDrawnAsHabit(node: MindmapNode): boolean {
+  return node.flow?.isHabit === true || node.flowItem?.isHabit === true;
+}
+
 /** A task/goal is blocked when it has any block reason — explicit or virtual (from an unmet dependency). */
 export function isNodeBlocked(node: MindmapNode): boolean {
   // A Commitment carries derived reasons only — its Habit's cooldown — and is blocked by them.
@@ -124,6 +129,8 @@ export interface FlowItemDep {
 export interface FlowItemData {
   itemType: FlowItemType;
   flowId: string;
+  /** Whether that Flow is a Habit — which little icon the item wears. */
+  isHabit?: boolean;
   flowScopeN: number | null;
   flowScopeKind: string | null;
   cycles: FlowCyclePair[];
