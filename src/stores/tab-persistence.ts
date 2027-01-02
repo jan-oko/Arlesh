@@ -1,4 +1,4 @@
-import type { FilterState, TagFilter } from "@/utils/filter-tree";
+import type { FilterState, StatusMode, TagFilter } from "@/utils/filter-tree";
 import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { ListFilterState } from "@/utils/list-filter";
 import { DEFAULT_LIST_FILTER, isListPreset, withCurrentPillDimensions } from "@/utils/list-filter";
@@ -146,7 +146,19 @@ function readFilterState(value: unknown): FilterState {
   delete merged.startHidesCheckedWaits;
   delete merged.startShowsStarted;
   delete merged.doShowsStarted;
-  return { ...merged, planScope: scopeKeyFrom(merged.planScope), tagFilters: readTagFilters(merged.tagFilters) };
+  return {
+    ...merged,
+    statusMode: readStatusMode(merged.statusMode),
+    planScope: scopeKeyFrom(merged.planScope),
+    tagFilters: readTagFilters(merged.tagFilters),
+  };
+}
+
+const STATUS_MODES: readonly StatusMode[] = ["all", "plan", "start", "do", "backlog"];
+
+/** A preset this build does not know reads as the fallback, as an unknown view does. */
+function readStatusMode(value: unknown): StatusMode {
+  return STATUS_MODES.find((mode) => mode === value) ?? RESTORED_FILTER_FALLBACK.statusMode;
 }
 
 /** Stored tag filters, with an id stored as an integer (before row ids were UUIDs) carried over. */

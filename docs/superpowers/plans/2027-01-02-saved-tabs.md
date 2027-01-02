@@ -139,12 +139,15 @@ The renames in the ADR's *Names in the code*, and nothing else.
 
 ## Slice 5: the pure setup module
 
-- **Files:** `src/utils/saved-tab-setup.ts` (new). Export the readers it shares from
-  `tab-persistence.ts` rather than copying them. Its types: `SavedSetup`, `SavedContent {name, place,
+- **Files:** `src/utils/saved-tab-setup.ts` (new). It reads through
+  `tab-persistence.ts`'s `parseTabState` rather than copying its readers, which now also reads an
+  unknown status preset as the fallback. `FilterState.planScopeFollows` is declared here, unset, as
+  the comparison reads it. Its types: `SavedSetup`, `SavedContent {name, place,
   setup}`, `SavedScope = ScopeKey | {kind: "current", scope} | null`.
 - `readSetup(raw)`, `writeSetup(raw | null, tab, scopeChoice)`, `differs(tab, content)`,
   `hasAnythingToSave(tab, content)` (`differs`, or other opened Habit histories), `resolveScope(saved,
-  now)`, `scopeChoiceFor(key, now)`, `placeOf(nodeKey)`, `nodeKeyOf(place)`,
+  now)`, `scopeChoiceFor(key, now)`, `scopeOnUpdate(raw, filter, now)` (the day turns at 02:00 on the
+  local clock), `placeOf(nodeKey)`, `nodeKeyOf(place)`,
   `isGone(place, boardKeys)`.
 - **Proof:** `saved-tab-setup.test.ts`
   - The table of every `TabState` leaf, typed with `satisfies`, each making `differs` true, and the
@@ -158,7 +161,7 @@ The renames in the ADR's *Names in the code*, and nothing else.
 
 ## Slice 6: following the current scope
 
-- **Files:** `src/utils/filter-tree.ts` (`planScopeFollows?`), `src/stores/use-filter-store.ts` (picking
+- **Files:** `src/stores/use-filter-store.ts` (picking
   clears it), `tab-persistence.ts` (kept, and resolved on restore), `src/hooks/use-current-scopes.ts`
   (new, mounted once in `App.tsx`), `src/components/ScopePicker/PlanScopeField.tsx` (its tooltip says the
   scope follows).
