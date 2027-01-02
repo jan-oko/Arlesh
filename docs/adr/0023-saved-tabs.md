@@ -271,7 +271,7 @@ it wrong. **Clearing the link when a row is missing**: a stale cache or an undon
 ### 8. Undo from the toast is a second, checked write
 
 `saved_tabs` is on `undo::EXCLUDED_TABLES` and off `UNREPLICATED_TABLES`, the first table in that
-position. `Ctrl+Z`, the Redo Stack and the editors' revert-only-if-unchanged check never meet it.
+position. `Ctrl+Z` and the Redo Stack never meet it.
 
 - **Undo an Update**: `update_saved_tab(id, previous, expected = what Update wrote)`. The core compares
   name, place and setup text with `expected`, in the same transaction. If another write got there first

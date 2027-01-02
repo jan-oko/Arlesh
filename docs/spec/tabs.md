@@ -25,8 +25,9 @@ theme is.
 
 **The strip** sits above the top bar, so the top bar stays the active tab's controls and does not
 have to know that tabs exist. Each tab is labelled by the subtree it is rooted at; one showing the
-whole tree is labelled **All** rather than left nameless. The strip offers a **+**, an **×** per
-tab, **middle-click** to close, and **drag** to reorder.
+whole tree is labelled **All** rather than left nameless. The strip offers a **+**, a **bookmark**
+button beside it ([Saved tabs](#saved-tabs)), an **×** per tab (a pin on a [pinned](#pinned-tabs)
+one), **middle-click** to close, and **drag** to reorder.
 
 **On the phone** there is no strip: the touch layout reaches tabs through a control after the top
 bar's title, a tab list and swipes on the bottom bars, and shows and renames them there — see [Phone
@@ -34,7 +35,8 @@ Layout & Touch](touch.md#tabs-in-the-touch-layout).
 
 **Naming a tab.** A tab can be given a name of its own — right-click it for a small menu of
 **Rename tab** and **Close tab** (the second doing exactly what the × does, last tab included),
-along with the entries that move the tab to another window, described under *Tearing a tab off*.
+along with the entries for [saving](#saved-tabs) and [pinning](#pinned-tabs) it, and those that move
+the tab to another window, described under *Dragging a tab out, and dragging it back*.
 Rename turns the label into a text field in place: **Enter** commits, **Escape** cancels and leaves
 the name as it was, clicking away commits what was typed, and the field opens focused and selected.
 The strip truncates as it always did, so a long name reads in the tab's tooltip.
@@ -80,16 +82,19 @@ binding is (`src/utils/hotkeys/`), so the cheat-sheet lists them with the rest:
   Arlesh declares no native menu accelerator that would claim either first.
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` — cycle forward and back, wrapping at both ends
 - `Ctrl+1`–`Ctrl+9` — jump to a tab by position
+- `Ctrl+D` — save the tab, or update the Saved Tab it is linked to ([Saved tabs](#saved-tabs)). It
+  carries the `isInputCaptured` guard, as it may open a field
+- `Ctrl+B` — open the saved-tabs menu. The same guard
 
 These are **global** bindings: unlike the view-level ones they stay live while a modal or the
 cheat-sheet is open, because opening or switching a tab is never ambiguous about what it would act
 on. They are still suppressed inside a text input, like every other binding.
 
-`Ctrl+Alt+N` is the **one exception**, and the difference is real rather than cautious. A tear-off
+`Ctrl+Alt+N` is the **exception among the chords that move or close a tab**, and the difference is real rather than cautious. A tear-off
 carries the tab's *persisted* state across, and an open modal or inline editor is state inside the
 tab that is not persisted — so tearing off from under one would silently drop whatever is being
 typed into it. `Ctrl+W` loses it too, but a close is a gesture that says "throw this away"; a move
-that quietly drops the contents is a different thing. So it alone takes the same
+that quietly drops the contents is a different thing. So it takes the same
 `isInputCaptured` guard the view chords carry.
 
 **Help.** `F1` opens Help, and pressing it again closes it. Help is a full view, left like a modal:
@@ -187,15 +192,16 @@ reload, and each view owns its own. They stay per view until the loaded board is
 **Persistence.** The tab list, its order, which tab was active, any name a tab was given, and each
 tab's subtree root, view, orientation, Plan scope kind, Steps card size, both filter sets and
 opened Habit histories are restored on reopening. A stored view this build does not recognise falls back to the default
-rather than leaving the tab rendering nothing. A restored
-tab keeps the status preset it was saved on; one saved without a preset reads **All**, the default it
-was saved under, not today's Plan. A strip
+rather than leaving the tab rendering nothing. What comes back this way is a **restored tab** (a
+[Saved Tab](#saved-tabs) is something else). A restored
+tab keeps the status preset it was on; one stored without a preset reads **All**, the default of its
+time, not today's Plan. Whether a tab is pinned, and the Saved Tab it is linked to, are restored too. A strip
 written down before tabs could be named comes back as tabs with no names, labelled as they were. Selection, collapsed nodes and pan/zoom
 are **not**: they are working state, and coming back to a stale selection is worse than coming back
 to none. An opened Habit history is on the restored side of that line for a reason of its own: a
 collapsed run is folded on *every* load, so forgetting the expansion would undo the only gesture
 that opens it, where forgetting a collapse merely shows something again. A restored subtree root whose node no longer exists falls back to the true root rather than
-leaving a tab rooted at nothing. A session saved before tabs existed comes back as a single tab
+leaving a tab rooted at nothing. A session stored before tabs existed comes back as a single tab
 carrying its view, orientation and filters.
 
 **A strip per window.** Every window is a tab strip, so the stored strip is **one key per window**,
@@ -283,7 +289,8 @@ takes it back only if the hand-over fails, so a tab is never in two windows at o
 build sent first and removed once the send resolved, and a drop on another window left the tab in
 both. A window never adopts a tab it already holds, so a hand-over delivered twice is still one tab.
 
-A dragged tab lands **at the end** of the receiving window's strip, wherever it was dropped on it.
+A dragged tab lands **after the receiving window's open tab**, wherever it was dropped; a pinned
+one lands last of the pinned tabs there.
 Where a new window appears is the window manager's decision: a tiling compositor places it like any
 other window.
 
@@ -300,7 +307,8 @@ tab, because that is the one thing about another window the user can see from he
 **The window's last tab**, in all three ways a tab can leave:
 
 - **Closed** (`Ctrl+W`, ×, middle-click, **Close tab**) — the window closes, as its close button
-  would close it; the last window of all hides to the tray or quits by the same rule.
+  would close it; the last window of all hides to the tray or quits by the same rule. A pinned last
+  tab asks first.
 - **Moved into another window** (dragged there, or **Move tab to "…"**) — the tab arrives there and
   the source window **closes**: its only content is now somewhere else, and an empty window is not
   a state the app has.
@@ -318,3 +326,77 @@ event that could arrive before the window listening for it does; a window that f
 the tab straight back. Moving to an existing window removes it first and sends it second, taking
 it back if the send fails, so a tab is never in two windows and a hand-over that fails leaves it
 where it was.
+
+## Saved tabs
+
+Ruled by the user, 2027-01-02, on a mock. How it is built: [ADR 0023](../adr/0023-saved-tabs.md).
+
+A **Saved Tab** is a named setup to reopen: the place, the view, both filter sets, the branch
+direction, the Plan scope kind, the Steps card size, the Zen strips and the opened Habit histories.
+Saved tabs are shared through the server with every device, are in the backups, and are never shown to
+agents. Two may have the same name.
+
+**Saving.** `Ctrl+D`, or **Save tab…** in the tab's right-click menu or the bookmark menu, opens a small
+field with the tab's label filled in and selected. **Enter** saves, **Escape** cancels. The tab takes the
+name and is from then on **linked** to the Saved Tab.
+
+**The scope filter.** If the tab's Plan scope is the current day, week, month or season, the field
+offers two choices: **Always the current week** (the default) and **Only 27 Dec – 2 Jan**. The first
+opens on whatever week is current then, and moves to the next one by itself when the week turns (a day
+turns at 02:00). Any other scope is fixed, and the field offers nothing.
+
+**A linked tab** wears no mark while it matches what was saved. Once it differs it shows a **dot**, with
+*Changed from “X”* as its tooltip. Its name, place, view and filters count; opened Habit histories,
+selection, folds and pan do not. Changing something and changing it back takes the dot away. The Saved
+Tab itself changes only when told to:
+
+- **Update** (`Ctrl+D` on a linked tab) saves the tab's name and setup over it, with a toast, *Updated
+  “X”*, that offers **Undo**. It is greyed in the menus while there is nothing to save; `Ctrl+D` then
+  says *“X” is up to date*. A scope saved as fixed stays fixed while the tab is still on it.
+- **Back to saved**, offered only once the tab differs, puts the tab back to what was saved.
+- **Save as new…** makes another Saved Tab and links the tab to that one.
+
+Closing a linked tab drops its changes without asking.
+
+**The menu.** The bookmark button by the **+**, or `Ctrl+B`, opens it. The button is filled while the
+open tab is linked. At the top are the actions for the open tab: **Save this tab**, or Update, Back to
+saved and Save as new. Below are a search field and the list. A row shows its name, and beneath it
+`place · view · preset`, and the scope if it has one. The search matches both lines; the first hit is
+highlighted and **Enter** opens it. An empty list reads *Nothing saved yet.*
+
+- **Opening** one goes to the tab linked to it if this window has one, as it was left. Otherwise it
+  opens a tab beside the open one.
+- A row's **⋯** holds **Open in a new tab** (a second one, whatever is open), **Rename** and **Remove**.
+- **Rename** changes only the name. Open tabs still called by the old name take the new one.
+- **Remove** takes it off the list, with a toast that offers **Undo**. An open tab linked to it stays, as
+  an ordinary tab.
+- The order is the user's own: a row's **grip** drags it, and a new one goes last. There are no folders.
+
+**A deleted place.** A Saved Tab whose place was deleted is greyed and reads *Its place was deleted*.
+Opening it says so and offers **Keep it** or **Remove from saved**. Undoing the delete revives it. One
+whose place is archived opens normally.
+
+**Another device updates it.** An open linked tab that still matched follows, keeping its opened Habit
+histories. One that was changed here stays as it is and keeps its dot; its name follows if it still had
+the old one. A device that was closed or offline does the same when it hears of it.
+
+**Undo.** `Ctrl+Z` is for the board and never touches saved tabs; the toast's **Undo** is the way back. The
+tab where Update was pressed keeps its changes, and its dot returns. If another device changed the
+Saved Tab in the meantime, nothing is undone and a toast says so.
+
+**With no connection**, saved tabs open from the copy on the device, and saving, renaming, removing and
+reordering are refused as every write is.
+
+## Pinned tabs
+
+Ruled by the user, 2027-01-02. A pin belongs to the device: it is stored with the window's strip, and
+other devices do not see it. Saving and pinning are independent of each other.
+
+- **Pin tab** and **Unpin tab** are in the tab's right-click menu, and nowhere else on the desktop.
+- Pinned tabs sit **first**, with a small gap after them. They show their full label, and a pin where the
+  × would be. Pinning puts a tab last of the pinned ones; unpinning puts it first of the others. A new
+  tab never opens among the pinned ones.
+- **Dragging** reorders a tab within its own group. Across the boundary nothing moves.
+- **Closing one asks first**, *Close the pinned tab “X”?*, however it is closed: `Ctrl+W`, middle-click
+  or **Close tab**. Closing its **window** does not ask, and neither does moving the tab to another
+  window, where it stays pinned.
