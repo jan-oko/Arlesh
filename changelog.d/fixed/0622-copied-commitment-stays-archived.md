@@ -1,2 +1,2 @@
-- **A copied Commitment stays archived.** Copying an archived Commitment, or anything holding one,
-  gave a live copy. The copy is now archived, as a copied Task is.
+- **A copied Commitment stays archived.** Copying something that holds an archived Commitment gave a
+  live Commitment in the copy. It is now archived, as an archived Task's copy is.
