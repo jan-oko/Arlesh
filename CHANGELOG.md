@@ -27,6 +27,9 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Escape now cancels a pending cut first, and deselects on the next press.
 
 ### Changed
+- **Flow items are marked as such.** A task, goal, commitment or wait inside a Flow now carries a
+  little Flow icon above its own, or the Habit icon when the Flow is a Habit.
+
 - **Pasting centres on the node you pasted onto.** For a cut and a copy, as a drop does. The zoom is
   kept, and a pan of your own keeps the Mindmap where you put it.
 
