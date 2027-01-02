@@ -266,6 +266,12 @@ drop-target rule; it lands at the end of the target's children; it is atomic, so
 leaves the tree untouched rather than half a subtree; and it leaves the clipboard intact, so the same
 subtree can be pasted into several places.
 
+**Pasting into what was copied.** A copy may be pasted onto the copied node itself, or anywhere
+beneath it: it takes the subtree **as it stood before the paste**, once. The same holds for a flow
+item pasted beneath itself, and for a paste of several nodes, where each copy takes the board as it
+stood before any of them landed, so a copy pasted inside another copied node is not part of that
+node's copy.
+
 **Copying a Flow.** A Flow is usually built by copying the one next to it and changing the schedule
 or the target, so the copy is a **complete** clone of the template *and* its Recurrence: the flow
 row, its items, their Cycle Scope / Cycle Plan pairs, intra-flow dependencies remapped onto the
