@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { MindmapNode } from "@/utils/tree-layout";
-import { isNodeBlocked } from "@/utils/tree-layout";
+import { isDrawnAsHabit, isNodeBlocked } from "@/utils/tree-layout";
 import { deriveStatusIndicators } from "@/utils/node-status-indicators";
 import { DIMMED_OPACITY, aspectWashStyle } from "@/utils/node-visuals";
 import {
@@ -12,7 +12,8 @@ import {
 } from "@/utils/steps-card";
 import { isRtlText } from "@/utils/text-direction";
 import { useInputCapture } from "@/hooks/use-input-capture";
-import NodeIcon from "@/components/NodeIcon/NodeIcon";
+import NodeGlyph from "@/components/NodeIcon/NodeGlyph";
+import { glyphHeight } from "@/components/NodeIcon/flow-mark";
 import TaskRowBadges from "@/components/ListView/TaskRowBadges";
 import StatusStepButton from "@/components/StatusStepButton/StatusStepButton";
 import OverdueNote from "@/components/OverdueNote/OverdueNote";
@@ -76,8 +77,8 @@ interface Props {
  * The *behaviour* is unchanged: every gesture that would act on a node is refused out loud there.
  *
  * Badges and glyph are **reused, not re-derived**: `deriveStatusIndicators` and `NodeIcon` are the
- * shared ones, so a node's state reads the same whichever surface you meet it on — which is what
- * lets the fill spend itself on where the node lives instead.
+ * shared ones (the latter through `NodeGlyph`), so a node's state reads the same whichever surface
+ * you meet it on — which is what lets the fill spend itself on where the node lives instead.
  */
 export default function StepCard({
   node: held, aspectColor, cardHeight, onStepStatus, isHeader, isSelected, mark = null, counts, onSelect, onDescend, onOpenEditor,
@@ -122,7 +123,9 @@ export default function StepCard({
   const fields = stepCardFields(node);
   // The Info children the bullets are the titles of, in the same order.
   const notes = node.children.filter((child) => child.kind === "info");
-  const bullets = infoBullets(infoChildTitles(node), bulletCapacity(cardHeight, fields.length));
+  // A Flow item's stacked icons make the title row taller, which the notes give up.
+  const glyphRise = glyphHeight(node.kind, ICON_R) - 2 * ICON_R;
+  const bullets = infoBullets(infoChildTitles(node), bulletCapacity(cardHeight - glyphRise, fields.length));
   const cardStyle: CSSProperties & Record<`--${string}`, string | number> = {
     ...aspectWashStyle(aspectColor),
     opacity: node.archived === true || mark === "cut" ? DIMMED_OPACITY : 1,
@@ -130,17 +133,16 @@ export default function StepCard({
   const steppable = onStepStatus !== undefined && STEPPABLE_KINDS.has(node.kind);
 
   const glyph = (
-    <svg width={ICON_R * 2} height={ICON_R * 2} viewBox={`0 0 ${ICON_R * 2} ${ICON_R * 2}`}>
-      <NodeIcon
-        kind={node.kind} status={node.status} verdict={node.verdict}
-        expired={node.expired === true}
-        isBlocked={isNodeBlocked(node)}
-        isHabit={node.flow?.isHabit === true} compound={node.compound === true}
-        // The card's muted colour, not the full text colour: a solid glyph at full strength
-        // was half of what made the top line read as a band over the card.
-        cx={ICON_R} cy={ICON_R} r={ICON_R * 0.9} color="var(--card-text-muted)" opacity={1}
-      />
-    </svg>
+    <NodeGlyph
+      halfSize={ICON_R}
+      kind={node.kind} status={node.status} verdict={node.verdict}
+      expired={node.expired === true}
+      isBlocked={isNodeBlocked(node)}
+      isHabit={isDrawnAsHabit(node)} compound={node.compound === true}
+      // The card's muted colour, not the full text colour: a solid glyph at full strength
+      // was half of what made the top line read as a band over the card.
+      color="var(--card-text-muted)"
+    />
   );
 
   return (

@@ -700,6 +700,7 @@ export function buildTree(
       flowItem: {
         itemType,
         flowId: item.flow_id,
+        isHabit: owningFlow?.is_habit === true,
         flowScopeN: owningFlow?.flow_duration_n ?? null,
         flowScopeKind: owningFlow?.flow_duration_kind ?? null,
         cycles: cyclesByItem.get(id) ?? [],

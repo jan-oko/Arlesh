@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import type { GhostPosition } from "@/components/MindmapView/use-drag";
-import type { MindmapNode } from "@/utils/tree-layout";
+import { isDrawnAsHabit, type MindmapNode } from "@/utils/tree-layout";
 import { computeNodeDimensions } from "@/utils/node-meta";
 import { computeNodeAppearance } from "@/utils/node-visuals";
 import { isRtlText } from "@/utils/text-direction";
@@ -44,7 +44,7 @@ export default function DragGhost({ node, depth, count, position }: Props) {
       <g transform={`translate(${BLEED}, ${BLEED})`}>
         <g opacity={0.65}>
           <rect width={width} height={height} rx={6} fill={fillColor} fillOpacity={fillOpacity} stroke="var(--accent)" strokeWidth={2} />
-          <NodeIcon kind={node.kind} status={node.status} verdict={node.verdict} expired={node.expired === true} isBlocked={isBlocked} isHabit={node.flow?.isHabit === true} compound={node.compound === true} cx={iconCx} cy={height / 2} r={(iconWidth - 8) / 2} color={iconColor} opacity={iconOpacity} />
+          <NodeIcon kind={node.kind} status={node.status} verdict={node.verdict} expired={node.expired === true} isBlocked={isBlocked} isHabit={isDrawnAsHabit(node)} compound={node.compound === true} cx={iconCx} cy={height / 2} r={(iconWidth - 8) / 2} color={iconColor} opacity={iconOpacity} />
           <foreignObject x={textX} y={4} width={textAreaWidth} height={height - 8} pointerEvents="none">
             <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", fontSize, color: textFill, fontFamily: "var(--font-sans)", whiteSpace: "pre-wrap", wordBreak: "break-word", userSelect: "none", WebkitUserSelect: "none", lineHeight: 1.3, direction: isRtl ? "rtl" : "ltr" }}>
               {node.title}

@@ -12,6 +12,8 @@ import InfoIcon from "./InfoIcon";
 import FlowIcon from "./FlowIcon";
 import HabitIcon from "./HabitIcon";
 import HabitGroupIcon from "./HabitGroupIcon";
+import { isFlowItemType } from "@/api/flows";
+import { flowMarkLayout } from "./flow-mark";
 
 interface Props {
   kind: NodeKind;
@@ -21,6 +23,7 @@ interface Props {
   /** A Commitment whose Verdict Window ran out before anything was recorded (the load's fact). */
   expired?: boolean | undefined;
   isBlocked: boolean;
+  /** A Flow that is a Habit, or an item of one. */
   isHabit: boolean;
   /** A Task that consists of its sub-items: its glyph's outer ring is dashed. */
   compound?: boolean | undefined;
@@ -31,7 +34,29 @@ interface Props {
   opacity: number;
 }
 
-export default function NodeIcon({ kind, status, verdict, expired = false, isBlocked, isHabit, compound = false, cx, cy, r, color, opacity }: Props) {
+/**
+ * A node's icon, drawn into the caller's `svg` around `(cx, cy)`. A Flow item's carries a little Flow
+ * or Habit icon above it, the pair centred on that point.
+ */
+export default function NodeIcon(props: Props) {
+  const { kind, isHabit, cx, cy, r, color, opacity } = props;
+  if (!isFlowItemType(kind)) return <KindIcon {...props} />;
+  const layout = flowMarkLayout(r);
+  const Mark = isHabit ? HabitIcon : FlowIcon;
+  return (
+    <>
+      <g data-flow-mark={isHabit ? "habit" : "flow"} transform={`translate(0 ${layout.markOffset})`}>
+        <Mark cx={cx} cy={cy} r={layout.markRadius} color={color} opacity={opacity} weight={layout.markWeight} />
+      </g>
+      <g data-flow-own-icon="" transform={`translate(0 ${layout.ownOffset})`}>
+        <KindIcon {...props} />
+      </g>
+    </>
+  );
+}
+
+/** The icon the node's kind alone has. */
+function KindIcon({ kind, status, verdict, expired = false, isBlocked, isHabit, compound = false, cx, cy, r, color, opacity }: Props) {
   if (kind === "aspect") return null;
   if (kind === "domain") return <DomainIcon cx={cx} cy={cy} r={r} color={color} opacity={opacity} />;
   if (kind === "project") return <ProjectIcon cx={cx} cy={cy} r={r} color={color} opacity={opacity} />;
