@@ -29,6 +29,7 @@
 //!
 //! See `docs/adr/0004-database-sessions-and-resource-operators.md`.
 
+use std::collections::HashSet;
 use std::ops::DerefMut;
 
 use sqlx::pool::PoolConnection;
@@ -42,6 +43,7 @@ use crate::domains::DomainOperator;
 use crate::flows::FlowOperator;
 use crate::infos::InfoOperator;
 use crate::knowledge_base::{EventOperator, PersonOperator, ThreadOperator};
+use crate::nodes::id::RowId;
 use crate::nodes::overlay::OverlayOperator;
 use crate::nodes::relations::RelationOperator;
 use crate::push::PushOperator;
@@ -167,6 +169,9 @@ pub struct Db<M: SessionMode> {
     restore_client: Option<String>,
     /// The plan checks of a run of writes, held back to be made once.
     plans: PlanChecks,
+    /// The ids the copy now running has written, or `None` outside one: what its walks skip, so
+    /// that a copy pasted into what it copies takes that as it stood.
+    copied: Option<HashSet<RowId>>,
 }
 
 /// What a session knows of its own plan checks (`crate::mindmap::plan_guard`).
@@ -300,6 +305,38 @@ impl<M: SessionMode> Db<M> {
 }
 
 impl Db<Transactional> {
+    /// Starts a copy run unless one is already under way, answering whether this call did.
+    fn begin_copies(&mut self) -> bool {
+        let began = self.copied.is_none();
+        if began {
+            self.copied = Some(HashSet::new());
+        }
+        began
+    }
+
+    /// Runs `copy` as part of the copy run under way, or as one of its own. Whatever it writes
+    /// under one run is recorded with [`Self::note_copied`] and left out of what the run copies.
+    pub(crate) async fn copying<T>(&mut self, copy: impl AsyncFnOnce(&mut Self) -> T) -> T {
+        let began = self.begin_copies();
+        let answer = copy(self).await;
+        if began {
+            self.copied = None;
+        }
+        answer
+    }
+
+    /// Records rows the copy run under way has written.
+    pub(crate) fn note_copied(&mut self, ids: impl IntoIterator<Item = RowId>) {
+        if let Some(copied) = &mut self.copied {
+            copied.extend(ids);
+        }
+    }
+
+    /// The rows the copy run under way has written.
+    pub(crate) fn copied(&self) -> HashSet<RowId> {
+        self.copied.clone().unwrap_or_default()
+    }
+
     /// Holds back the plan checks of the writes that follow, until [`Self::release_plan_checks`].
     /// For a run of writes made or refused together, which one audit of the board can judge.
     pub(crate) fn hold_plan_checks(&mut self) {
@@ -492,6 +529,7 @@ impl SessionFactory {
             client: self.client.clone(),
             restore_client: None,
             plans: PlanChecks::default(),
+            copied: None,
         })
     }
 
@@ -531,6 +569,7 @@ impl SessionFactory {
                 client: self.client.clone(),
                 restore_client: None,
                 plans: PlanChecks::default(),
+                copied: None,
             });
         }
         let mut handle = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -544,6 +583,7 @@ impl SessionFactory {
             client: self.client.clone(),
             restore_client,
             plans: PlanChecks::default(),
+            copied: None,
         })
     }
 }
@@ -566,6 +606,7 @@ impl SessionFactory {
             client: self.client.clone(),
             restore_client: None,
             plans: PlanChecks::default(),
+            copied: None,
         })
     }
 }

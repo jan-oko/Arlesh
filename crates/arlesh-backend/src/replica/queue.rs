@@ -540,10 +540,10 @@ impl Syncer {
             self.queue.buffer = self.fresh_buffer();
         }
         let queue_wait = op.submitted.elapsed();
-        let ahead = self.show_ahead(&backend, &op);
+        let seed = arlesh_core::nodes::new_id::new_row_id();
+        let ahead = self.show_ahead(&backend, &op, seed);
         let shown_after = ahead.as_ref().map(|_| op.submitted.elapsed());
         let written = std::time::Instant::now();
-        let seed = arlesh_core::nodes::new_id::new_row_id();
         let outcome = super::seeded(seed, local(Arc::clone(&backend) as Arc<dyn Backend>)).await;
         let write = written.elapsed();
         self.queue.running.clear();
@@ -617,19 +617,31 @@ impl Syncer {
             // The revision the write is about to be counted at.
             revision: fence.revision + 1,
             items,
+            added: serde_json::Map::new(),
             withdrawn: false,
         });
         true
     }
 
-    /// Shows what can be told of `op` before it is written ([`super::paint::moved`]), its nodes
+    /// Shows what can be told of `op` before it is written under `seed` (where a cut's nodes go,
+    /// [`super::paint::moved`]; what a copy's paste makes, [`super::paint::copied()`]), its nodes
     /// marked unfinished, and answers what was shown.
-    fn show_ahead(&mut self, backend: &SqliteBackend, op: &Op) -> Option<super::paint::ItemPaint> {
+    fn show_ahead(
+        &mut self,
+        backend: &SqliteBackend,
+        op: &Op,
+        seed: RowId,
+    ) -> Option<super::paint::ItemPaint> {
         if op.name != "run_gesture" {
             return None;
         }
         let items = super::paint::moved(&op.args);
-        if items.is_empty() {
+        let copies = backend
+            .publisher()
+            .latest()
+            .and_then(|publication| super::paint::copied(&op.args, seed, &publication.load))
+            .unwrap_or_default();
+        if items.is_empty() && copies.added.is_empty() {
             return None;
         }
         let fence = backend.publisher().fence();
@@ -638,9 +650,11 @@ impl Syncer {
             // The revision the write will be counted at.
             revision: fence.revision + 1,
             items,
+            added: copies.added,
             withdrawn: false,
         };
         self.queue.running = super::subjects::subjects(op.name, &op.args, &Value::Null);
+        self.queue.running.extend(copies.roots);
         (self.on_item)(&shown);
         self.publish_pending();
         Some(shown)

@@ -944,8 +944,8 @@ describe("an Overdue card", () => {
   });
 });
 
-describe("a pending cut", () => {
-  const cutCards = () => [...document.querySelectorAll('[data-step-card][class*="cut"]')]
+describe("a pending cut or copy", () => {
+  const cutCards = () => [...document.querySelectorAll('[data-step-card][class*="marked"]')]
     .map((el) => el.getAttribute("data-step-card"));
   const goal = `goal-${storedRowId(1)}`;
   const task = `task-${storedRowId(1)}`;
@@ -962,11 +962,15 @@ describe("a pending cut", () => {
     expect(cutCards()).toEqual([goal, task]);
   });
 
-  it("marks nothing for a copy", () => {
+  it("outlines a copied card and what is beneath it, without fading them", () => {
     board();
+    useMindmapStore.setState({ subtreeRootId: goal });
     useClipboardStore.setState({ clipboard: { operation: "copy", nodeIds: [goal] } });
     render(<StepsView />);
-    expect(cutCards()).toEqual([]);
+    expect(cutCards()).toEqual([goal, task]);
+    for (const card of document.querySelectorAll<HTMLElement>("[data-step-card]")) {
+      expect(card.style.opacity).not.toBe("0.45");
+    }
   });
 
   it("is cancelled by the first Escape, and the second deselects", () => {

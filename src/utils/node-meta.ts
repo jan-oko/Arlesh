@@ -130,6 +130,15 @@ export function isFlowKind(kind: NodeKind): boolean {
 }
 
 /**
+ * Whether a node of `childKind` is refused under `parentKind` because a Flow holds only its own
+ * items: the parent is a Flow or one of its items, and the child is not an item.
+ */
+export function isKeptOutOfFlow(childKind: NodeKind, parentKind: NodeKind): boolean {
+  const isItem = isFlowKind(childKind) && childKind !== "flow";
+  return isFlowKind(parentKind) && !isItem && !isValidDropTarget(childKind, parentKind);
+}
+
+/**
  * Returns true if `sourceKind` is a valid child of `targetKind`. There is no TypeScript copy of the
  * table: this reads the table `nodes::rules::parenting::may_parent` answers (`src/utils/rule-tables.ts`), the
  * one every writer asks. `conformance/parenting.json` writes the whole matrix down.

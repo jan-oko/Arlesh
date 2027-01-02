@@ -49,6 +49,7 @@
 //! It also makes the paste, Flows included, a single undo step: one command, one Gesture.
 
 use crate::nodes::id::RowId;
+use crate::nodes::new_id::copy_id;
 use std::collections::{HashSet, VecDeque};
 
 use serde::Serialize;
@@ -203,24 +204,31 @@ pub async fn duplicate_subtree(
     target_id: RowId,
     position: i64,
 ) -> Result<SubtreeCopy, AppError> {
+    db.copying(async |db| {
+        let root = PendingClone {
+            kind,
+            old_id: id,
+            new_parent_kind: target_kind.to_string(),
+            new_parent_id: target_id,
+            forced_position: Some(position),
+        };
+        walk_subtree(db, root).await
+    })
+    .await
+}
+
+/// [`duplicate_subtree`], within its copy run.
+async fn walk_subtree(
+    db: &mut Db<Transactional>,
+    root: PendingClone,
+) -> Result<SubtreeCopy, AppError> {
     let mut walk = Walk {
         attached: attached_children(db).await?,
         copies: CopiedNodes::default(),
         queue: VecDeque::new(),
         flows: Vec::new(),
     };
-    let root_id = walk
-        .visit(
-            db,
-            PendingClone {
-                kind,
-                old_id: id,
-                new_parent_kind: target_kind.to_string(),
-                new_parent_id: target_id,
-                forced_position: Some(position),
-            },
-        )
-        .await?;
+    let root_id = walk.visit(db, root).await?;
     while let Some(item) = walk.queue.pop_front() {
         walk.visit(db, item).await?;
     }
@@ -265,6 +273,7 @@ impl Walk {
         item: PendingClone,
     ) -> Result<RowId, AppError> {
         let cloned = clone_node(db, &item).await?;
+        db.note_copied([cloned.new_id]);
         self.copies
             .record(item.kind.table(), item.old_id, cloned.new_id);
         let children = children_of(db, &item, &cloned, &self.attached).await?;
@@ -389,6 +398,8 @@ async fn children_of(
     attached: &HashSet<(String, RowId)>,
 ) -> Result<Children, AppError> {
     let old_id = item.old_id;
+    // What this run wrote is no part of the original, even where it was pasted under it.
+    let written = db.copied();
     let mut children: Vec<(DuplicableKind, RowId)> = Vec::new();
     if item.kind == DuplicableKind::Domain {
         // The `domains` table names its parent by `parent_id` alone, so no spelling applies.
@@ -403,6 +414,7 @@ async fn children_of(
     let nodes = children
         .into_iter()
         // `derived_children.child_type` names a row by its table, as `NodeTable` spells it.
+        .filter(|(_, child_id)| !written.contains(child_id))
         .filter(|(kind, child_id)| {
             !attached.contains(&(kind.table().as_str().to_string(), *child_id))
         })
@@ -420,6 +432,7 @@ async fn children_of(
         .ids_under(item.kind.table(), old_id)
         .await?
         .into_iter()
+        .filter(|flow_id| !written.contains(flow_id))
         .map(|flow_id| PendingFlow {
             old_id: flow_id,
             new_parent_kind: cloned.kind.clone(),
@@ -476,7 +489,7 @@ async fn clone_domain(
     let created = db
         .domains()
         .create(CreateDomainRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             title: original.title.clone(),
             description: original.description.clone(),
             subtype,
@@ -510,7 +523,7 @@ async fn clone_goal(
     let created = crate::tasks::create_goal(
         db,
         CreateGoalRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             title: original.title.clone(),
             parent_type: stored_reference(&item.new_parent_kind).to_string(),
             parent_id: item.new_parent_id.into(),
@@ -550,7 +563,7 @@ async fn clone_task(
     let created = crate::tasks::create_task(
         db,
         CreateTaskRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             title: original.title.clone(),
             parent_type: stored_reference(&item.new_parent_kind).to_string(),
             parent_id: item.new_parent_id.into(),
@@ -658,7 +671,7 @@ async fn clone_info(
     let created = db
         .infos()
         .create(CreateInfoRequest {
-            id: None,
+            id: Some(copy_id(item.old_id)),
             body: original.body.clone(),
             details: original.details.clone(),
             parent_type: stored_reference(&item.new_parent_kind).to_string(),
@@ -700,3 +713,6 @@ async fn carry_block_reasons(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod self_paste_tests;

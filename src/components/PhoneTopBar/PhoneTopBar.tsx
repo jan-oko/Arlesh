@@ -17,7 +17,7 @@ import { lockedStatusMode } from "@/utils/view-preset";
 import PresetSheet from "./PresetSheet";
 import PhoneMenuSheet from "./PhoneMenuSheet";
 import TopBarSquare from "./TopBarSquare";
-import CutChip from "@/components/CutChip/CutChip";
+import ClipboardChip from "@/components/ClipboardChip/ClipboardChip";
 import TabsButton from "@/components/PhoneTabs/TabsButton";
 import { useTabsStore } from "@/stores/use-tabs-store";
 import styles from "./PhoneTopBar.module.css";
@@ -85,7 +85,7 @@ export default function PhoneTopBar() {
         >
           {presetLabel} {CHEVRON_GLYPH}
         </button>
-        <CutChip compact />
+        <ClipboardChip compact />
         <AgentStatus />
         <TopBarSquare />
       </header>

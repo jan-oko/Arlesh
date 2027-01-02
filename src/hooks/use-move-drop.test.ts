@@ -118,6 +118,14 @@ describe("useMoveDrop", () => {
     expect(showToast).toHaveBeenCalledWith({ nodeId: "project-4", message: "pasteSkippedAspect:1" });
   });
 
+  it("says once that a Flow kept the dragged nodes out", async () => {
+    const { drop, showToast } = setup();
+
+    await drop({ ...DROP, refusals: [{ reason: PASTE_REFUSAL.INTO_FLOW }, { reason: PASTE_REFUSAL.INTO_FLOW }] });
+
+    expect(showToast).toHaveBeenCalledWith({ nodeId: "project-4", message: "pasteSkippedInsideFlowMoved:2" });
+  });
+
   it("says a refused move failed, along with what was left behind", async () => {
     backend.fail = true;
     const { drop, showToast } = setup();

@@ -240,8 +240,14 @@ async fn assert_nothing_left_under(db: &mut Db<Transactional>, project: RowId) {
 async fn duplicate_under(seed: RowId) -> (RowId, Vec<RowId>, Vec<RowId>) {
     let (_factory, mut db) = session().await;
     let aspect = first_aspect(&mut db).await;
-    let original = project(&mut db, "Original", aspect).await;
-    fill(&mut db, original).await;
+    // Filled under the copy's own seed too, so both databases copy the same rows, as a server and
+    // its Replica do: a copy's id is told from the seed and the id of what it copies.
+    let original = crate::nodes::new_id::with_seed(seed, async {
+        let original = project(&mut db, "Original", aspect).await;
+        fill(&mut db, original).await;
+        original
+    })
+    .await;
     let copy = crate::nodes::new_id::with_seed(
         seed,
         duplicate_subtree(&mut db, DuplicableKind::Domain, original, "", aspect, 5),

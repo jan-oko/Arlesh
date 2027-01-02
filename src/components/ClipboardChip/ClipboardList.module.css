@@ -1,4 +1,4 @@
-/* `CUT_LIST_WIDTH` in `CutList.tsx` is this width. */
+/* `CUT_LIST_WIDTH` in `ClipboardList.tsx` is this width. */
 .panel {
   box-sizing: border-box;
   width: 250px;
@@ -29,7 +29,7 @@
   padding: 5px var(--space-2);
   border: 1.5px dashed var(--text-secondary);
   border-radius: var(--node-radius);
-  background: color-mix(in srgb, var(--cut-tint, var(--text-secondary)) 16%, transparent);
+  background: color-mix(in srgb, var(--clipboard-tint, var(--text-secondary)) 16%, transparent);
   color: var(--text-primary);
   cursor: pointer;
   font: inherit;

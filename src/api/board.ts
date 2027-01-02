@@ -1,3 +1,4 @@
+import type { MindmapLoad } from "@/api/mindmap";
 import { invokeOutsideGesture } from "@/api/gesture";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
@@ -97,6 +98,27 @@ export interface PaintedNode {
   fields: Record<string, unknown>;
 }
 
+/** The board collections that hold nodes, which a copy adds rows to. */
+export const NODE_COLLECTIONS = [
+  "domains", "goals", "tasks", "commitments", "expectations", "infos",
+  "flows", "flow_goals", "flow_tasks", "flow_commitments", "flow_expectations",
+] as const;
+
+/** The board collections of what is said about a node, which come with an added node. */
+export const ABOUT_COLLECTIONS = [
+  "lifecycles", "block_reasons", "task_dependencies", "flow_instance_nodes", "flow_cycles", "flow_dependencies",
+] as const;
+
+/** Rows a board does not hold yet, by the collection each belongs in. */
+export type AddedRows = Partial<Pick<MindmapLoad,
+  (typeof NODE_COLLECTIONS)[number] | (typeof ABOUT_COLLECTIONS)[number] | "facts">>;
+
+function isAddedRows(value: unknown): value is AddedRows {
+  if (typeof value !== "object" || value === null) return false;
+  return Object.entries(value).every(([collection, rows]: [string, unknown]) =>
+    collection === "facts" ? typeof rows === "object" && rows !== null : Array.isArray(rows));
+}
+
 /**
  * What a press shows before the board is derived: a layer over the window's board, dropped when the
  * board holds `revision` (ADR 0017, *Three stages*).
@@ -105,6 +127,8 @@ export interface BoardItem {
   epoch: string;
   revision: number;
   items: PaintedNode[];
+  /** Whole new rows to hold beside the board until then: the copies a paste is about to make. */
+  added?: AddedRows;
   /** These nodes were shown ahead of a write that was then refused: take them back. */
   withdrawn?: boolean;
 }
@@ -157,7 +181,9 @@ function isPaintedNode(value: unknown): value is PaintedNode {
 export function isBoardItem(value: unknown): value is BoardItem {
   if (typeof value !== "object" || value === null) return false;
   const items: unknown = Reflect.get(value, "items");
+  const added: unknown = Reflect.get(value, "added");
   return (
+    (added === undefined || isAddedRows(added)) &&
     typeof Reflect.get(value, "epoch") === "string" &&
     typeof Reflect.get(value, "revision") === "number" &&
     Array.isArray(items) && items.every(isPaintedNode)

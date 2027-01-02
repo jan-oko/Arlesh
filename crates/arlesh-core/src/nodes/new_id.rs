@@ -15,8 +15,10 @@
 //! the positions it gives come from that ([`write_instant`], [`insertion_position`]), within the
 //! bounds of [`write_time`](super::rules::write_time), so the two runs agree on those too.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
@@ -31,6 +33,8 @@ struct Seed {
     id: RowId,
     minted: AtomicU32,
     positioned: AtomicU32,
+    /// How many copies each original has had under this seed.
+    copied: Mutex<HashMap<RowId, u32>>,
 }
 
 tokio::task_local! {
@@ -44,6 +48,47 @@ pub fn new_row_id() -> RowId {
         .hyphenated()
 }
 
+/// The id of a copy of the node `original`. Under a seed it is a function of the two alone, not of
+/// what else the write minted, so whoever knows the seed can tell it before the copy is made
+/// ([`copy_id_under`]): a pasted copy is shown ahead of its write by that. A second copy of one
+/// original under one seed gets another id. Without a seed, a fresh UUIDv7.
+pub fn copy_id(original: RowId) -> RowId {
+    SEED.try_with(|seed| {
+        let mut copied = seed
+            .copied
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let earlier = copied.entry(original).or_insert(0);
+        let id = seeded_copy_id(seed.id, original, *earlier);
+        *earlier += 1;
+        id
+    })
+    .unwrap_or_else(|_| Uuid::now_v7().hyphenated())
+}
+
+/// The id [`copy_id`] gives the first copy of `original` made by a write running under `seed`.
+pub fn copy_id_under(seed: RowId, original: RowId) -> RowId {
+    seeded_copy_id(seed, original, 0)
+}
+
+fn seeded_copy_id(seed: RowId, original: RowId, earlier: u32) -> RowId {
+    let digest = Sha256::new()
+        .chain_update(seed.as_uuid().as_bytes())
+        .chain_update(b"copy")
+        .chain_update(original.as_uuid().as_bytes())
+        .chain_update(earlier.to_be_bytes());
+    stamped_like(seed, &digest.finalize()).hyphenated()
+}
+
+/// A UUIDv7 with `seed`'s millisecond timestamp and `digest`'s first bytes as its random bits.
+fn stamped_like(seed: RowId, digest: &[u8]) -> Uuid {
+    let mut random = [0u8; 10];
+    random.copy_from_slice(&digest[..10]);
+    // The seed's top 48 bits are a UUIDv7's millisecond timestamp; any other seed has bits there too.
+    let milliseconds = (seed.as_uuid().as_u128() >> 80) as u64;
+    uuid::Builder::from_unix_timestamp_millis(milliseconds, &random).into_uuid()
+}
+
 /// Runs `work` with every id it mints a function of `seed`.
 ///
 /// The seed lasts for the task `work` runs on: a task it spawns mints at random.
@@ -53,6 +98,7 @@ pub async fn with_seed<F: Future>(seed: RowId, work: F) -> F::Output {
             id: seed,
             minted: AtomicU32::new(0),
             positioned: AtomicU32::new(0),
+            copied: Mutex::default(),
         },
         work,
     )
@@ -120,11 +166,7 @@ impl Seed {
             .chain_update(self.id.as_uuid().as_bytes())
             .chain_update(count.to_be_bytes())
             .finalize();
-        let mut random = [0u8; 10];
-        random.copy_from_slice(&digest[..10]);
-        // The seed's top 48 bits are a UUIDv7's millisecond timestamp; any other seed has bits there too.
-        let milliseconds = (self.id.as_uuid().as_u128() >> 80) as u64;
-        uuid::Builder::from_unix_timestamp_millis(milliseconds, &random).into_uuid()
+        stamped_like(self.id, &digest)
     }
 }
 

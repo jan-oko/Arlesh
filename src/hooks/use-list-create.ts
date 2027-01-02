@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MindmapNode, NodeKind } from "@/utils/tree-layout";
-import { canParentNewTask, validParentKinds } from "@/utils/node-meta";
+import { canParentNewTask } from "@/utils/node-meta";
+import { useTypedChildRefusal } from "@/hooks/use-refusal-sentences";
 import type { TaskAgentic } from "@/api/tasks";
 import { getErrorMessage } from "@/api/errors";
 
@@ -52,6 +53,7 @@ export function useListCreate({
   const { t } = useTranslation(["warnings", "nodeKinds"]);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [unnamedTaskId, setUnnamedTaskId] = useState<string | null>(null);
+  const sayTypedChildRefusal = useTypedChildRefusal();
 
   const discard = useCallback(
     (id: string) => {
@@ -83,11 +85,7 @@ export function useListCreate({
       if (!canParentNewTask(parent)) {
         showToast({
           nodeId: parent.id,
-          message: t("warnings:typedChildRefused", {
-            child: t("nodeKinds:task"),
-            parent: t(`nodeKinds:${parent.kind}`),
-            parents: validParentKinds("task").map((kind) => t(`nodeKinds:${kind}`)).join(", "),
-          }),
+          message: sayTypedChildRefusal("task", "task", parent),
         });
         return;
       }
@@ -103,7 +101,7 @@ export function useListCreate({
         }
       })();
     },
-    [createTask, selectRow, showToast, t],
+    [createTask, selectRow, showToast, sayTypedChildRefusal, t],
   );
 
   const commitTitle = useCallback(
