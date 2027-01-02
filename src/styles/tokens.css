@@ -91,6 +91,8 @@ html, body, #root {
   /* A Mindmap node that is selected *and* Overdue: brighter than the unselected amber and far from
      the accent, so it reads as both at once. 7.7:1 on the selected node fill. */
   --overdue-selected: #ffc233;
+  /* The dot on a linked tab that has changed from its Saved Tab. */
+  --changed: var(--overdue-selected);
   /* The agents' status row's capacity padlock: a held, not an alarming, state — the overdue amber,
      named for its own use so the two can part. Follows the theme through --overdue. */
   --agent-capacity: var(--overdue);

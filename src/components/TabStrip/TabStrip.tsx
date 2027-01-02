@@ -14,6 +14,10 @@ import { currentWindowLabel } from "@/api/window-label";
 import { boxInstanceName } from "@/api/box-instance";
 import ActionIcon from "@/components/ActionIcon/ActionIcon";
 import TabContextMenu from "@/components/TabContextMenu/TabContextMenu";
+import SavedTabsButton from "@/components/SavedTabs/SavedTabsButton";
+import TabDot from "@/components/SavedTabs/TabDot";
+import { useSavedTabMenuItems } from "@/hooks/use-saved-tab-menu-items";
+import { useSavedTabsStore } from "@/stores/use-saved-tabs-store";
 import { useTouchLayout } from "@/hooks/use-media-query";
 import styles from "./TabStrip.module.css";
 
@@ -45,18 +49,23 @@ interface MenuAt {
  * for anyone who would rather not drag.
  */
 export default function TabStrip() {
-  const { t } = useTranslation(["common"]);
+  const { t } = useTranslation(["common", "savedTabs"]);
   const tabs = useTabsStore((s) => s.tabs);
   const activeTabId = useTabsStore((s) => s.activeTabId);
   const activateTab = useTabsStore((s) => s.activateTab);
   const moveTab = useTabsStore((s) => s.moveTab);
   const setPinned = useTabsStore((s) => s.setPinned);
+  const savedRows = useSavedTabsStore((s) => s.rows);
   const { openTab, closeTab, tearOffTab, moveTabToWindow } = useTabCommands();
   const { editingId, start, commit, cancel } = useTabRename();
   const { windows, refresh: refreshWindows } = useBoardWindows();
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const savedItems = useSavedTabMenuItems(
+    tabs.find((tab) => tab.id === menuAt?.tabId),
+    menuAt === null ? null : { x: menuAt.x, y: menuAt.y },
+  );
   const isTouchLayout = useTouchLayout();
 
   // Every window takes a dragged tab anywhere on it, and hands over the tabs other windows take.
@@ -148,6 +157,11 @@ export default function TabStrip() {
     <div className={styles.strip} role="tablist" aria-label={t("common:tabs")}>
       {tabs.map((tab, index) => {
         const label = tabLabel(tab, wholeTree);
+        const linked = tab.saved;
+        const savedName = linked === null
+          ? undefined
+          : savedRows === null ? linked.base.name : savedRows.find((row) => row.id === linked.id)?.name;
+        const tooltip = savedName === undefined ? label : t("savedTabs:linkedTip", { label, name: savedName });
         const classes = [
           styles.tab,
           tab.id === activeTabId ? styles.tabActive : "",
@@ -167,6 +181,7 @@ export default function TabStrip() {
             onAuxClick={(e) => { if (e.button === MIDDLE_BUTTON) { e.preventDefault(); closeTab(tab.id); } }}
             onContextMenu={(e) => { e.preventDefault(); openMenu({ tabId: tab.id, x: e.clientX, y: e.clientY }); }}
           >
+            <TabDot tab={tab} />
             {editingId === tab.id ? (
               <input
                 ref={inputRef}
@@ -189,7 +204,7 @@ export default function TabStrip() {
                 role="tab"
                 aria-selected={tab.id === activeTabId}
                 className={styles.label}
-                title={label}
+                title={tooltip}
                 onClick={() => activateTab(tab.id)}
               >
                 {label}
@@ -215,6 +230,7 @@ export default function TabStrip() {
       <button type="button" className={styles.add} aria-label={t("common:newTab")} onClick={openTab}>
         <span aria-hidden="true">{ADD_ICON}</span>
       </button>
+      <SavedTabsButton />
       {boxName !== null && (
         <span className={styles.box} title={boxName} data-testid="box-branch">
           {boxName}
@@ -227,6 +243,7 @@ export default function TabStrip() {
           onRename={() => start(menuAt.tabId)}
           pinned={menuPinned}
           onTogglePin={() => setPinned(menuAt.tabId, !menuPinned)}
+          savedItems={savedItems}
           // Tearing off the only tab would move the window rather than divide it, so the entry is
           // absent rather than present and inert.
           onTearOff={tabs.length > 1 ? () => tearOffTab(menuAt.tabId) : null}

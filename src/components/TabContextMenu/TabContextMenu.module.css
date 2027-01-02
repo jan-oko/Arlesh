@@ -25,8 +25,14 @@
   transition: background 0.1s;
 }
 
-.item:hover {
+.item:hover:not(:disabled) {
   background: var(--node-bg-hover);
+}
+
+.item:disabled {
+  color: var(--text-secondary);
+  opacity: 0.6;
+  cursor: default;
 }
 
 /* The phone layout (docs/spec/touch.md; the breakpoint is `PHONE_LAYOUT_QUERY`): a context menu rises from the bottom as a sheet. */

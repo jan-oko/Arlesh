@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import StatusToast from "./StatusToast";
 import { dismissDelay } from "@/utils/toast-timing";
 
@@ -81,6 +81,25 @@ describe("StatusToast — a message long enough to need reading", () => {
     vi.advanceTimersByTime(3000);
     expect(onDismiss).not.toHaveBeenCalled();
     vi.advanceTimersByTime(dismissDelay(long) - 3000);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("StatusToast — with a button", () => {
+  it("runs the action on a press, stays six seconds and waits while it is pointed at", () => {
+    const onDismiss = vi.fn();
+    const run = vi.fn();
+    render(<StatusToast message="Removed" onDismiss={onDismiss} action={{ label: "Undo", run }} />);
+    const button = screen.getByRole("button", { name: "Undo" });
+    fireEvent.click(button);
+    expect(run).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(5999); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(screen.getByRole("status"));
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.mouseLeave(screen.getByRole("status"));
+    act(() => { vi.advanceTimersByTime(6000); });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

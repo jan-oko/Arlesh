@@ -8,6 +8,8 @@ interface Props {
   consequences: string[];
   actions: WarningAction[];
   onCancel: () => void;
+  /** What the button that changes nothing reads; "Cancel" unless given. */
+  cancelLabel?: string;
 }
 
 /**
@@ -18,7 +20,7 @@ interface Props {
  * which meant the *global* table could not see them: a chord promoted out of a view would have
  * started firing over an open prompt.
  */
-export default function WarningConfirmModal({ heading, consequences, actions, onCancel }: Props) {
+export default function WarningConfirmModal({ heading, consequences, actions, onCancel, cancelLabel }: Props) {
   useInputCapture();
   const { t } = useTranslation("common");
   return (
@@ -39,7 +41,7 @@ export default function WarningConfirmModal({ heading, consequences, actions, on
           </ul>
         )}
         <div className={styles.actions}>
-          <button autoFocus className={styles.cancelBtn} onClick={onCancel}>{t("cancel")}</button>
+          <button autoFocus className={styles.cancelBtn} onClick={onCancel}>{cancelLabel ?? t("cancel")}</button>
           {actions.map((action, i) => (
             <button key={i} className={action.variant === "danger" ? styles.dangerBtn : styles.primaryBtn} onClick={action.onClick}>
               {action.label}

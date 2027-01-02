@@ -27,6 +27,10 @@ import { useTabCommands } from "@/hooks/use-tab-commands";
 import { activeTabStores, useSystemBack } from "@/hooks/use-system-back";
 import QuitConfirm from "@/components/QuitConfirm/QuitConfirm";
 import PinnedTabConfirm from "@/components/PinnedTabConfirm/PinnedTabConfirm";
+import SavedTabsLayer from "@/components/SavedTabs/SavedTabsLayer";
+import { useSavedTabActions } from "@/hooks/use-saved-tabs";
+import { useSavedTabsUiStore } from "@/stores/use-saved-tabs-ui-store";
+import { savedTabsAnchor } from "@/utils/saved-tabs-anchor";
 import { usePushRegistration } from "@/hooks/use-push-registration";
 import { useOpenNotifiedTask } from "@/hooks/use-open-notified-task";
 import { useSystemBars } from "@/hooks/use-system-bars";
@@ -94,6 +98,8 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  const { saveOrUpdate } = useSavedTabActions();
+
   // Tab shortcuts are live behind a modal — unlike a view binding, opening or switching a tab is
   // never ambiguous about what it would act on. The tear-off is the one exception, and carries its
   // own guard rather than taking the whole table off; `tab-bindings.ts` says why.
@@ -108,6 +114,8 @@ export default function App() {
       onNextTab: nextTab,
       onPreviousTab: previousTab,
       onJumpToTab: jumpToTab,
+      onSaveTab: () => saveOrUpdate(activeTabId, savedTabsAnchor()),
+      onOpenSavedTabs: () => useSavedTabsUiStore.getState().show({ kind: "menu", at: savedTabsAnchor() }),
     },
     true,
   );
@@ -134,6 +142,7 @@ export default function App() {
       <PlanClampPrompt />
       <QuitConfirm />
       <PinnedTabConfirm />
+      <SavedTabsLayer />
       <ScopeClampPrompt />
       <StuckDialog />
       {firstRun && !serverSettings && (

@@ -13,6 +13,8 @@ function makeContext(overrides: Partial<TabContext> = {}): TabContext {
     onNextTab: vi.fn(),
     onPreviousTab: vi.fn(),
     onJumpToTab: vi.fn(),
+    onSaveTab: vi.fn(),
+    onOpenSavedTabs: vi.fn(),
     ...overrides,
   };
 }
@@ -59,6 +61,15 @@ describe("the tab and window chords", () => {
     expect(runFor("Digit3", { ctrlKey: true }, ctx)).toBe(true);
   });
 
+  it("saves on Ctrl+D and opens the saved tabs on Ctrl+B, not over a modal", () => {
+    const ctx = makeContext();
+    expect(runFor("KeyD", { ctrlKey: true }, ctx)).toBe(true);
+    expect(runFor("KeyB", { ctrlKey: true }, ctx)).toBe(true);
+    expect(ctx.onSaveTab).toHaveBeenCalledOnce();
+    expect(ctx.onOpenSavedTabs).toHaveBeenCalledOnce();
+    expect(runFor("KeyD", { ctrlKey: true }, makeContext({ isInputCaptured: true }))).toBe(false);
+  });
+
   it("does not tear a tab off from under an open modal or inline editor", () => {
     // The tear-off carries the tab's *persisted* state, and a modal's contents are not part of it,
     // so this would silently drop whatever is being typed. Closing loses it too, but a close is a
@@ -69,8 +80,8 @@ describe("the tab and window chords", () => {
     expect(ctx.onTearOffTab).not.toHaveBeenCalled();
   });
 
-  it("guards the tear-off and nothing else, so a new guard here has to be deliberate", () => {
+  it("guards the tear-off and the saved-tab chords and nothing else, so a new guard here has to be deliberate", () => {
     const guarded = TAB_BINDINGS.filter((b) => b.when !== undefined).map((b) => b.id);
-    expect(guarded).toEqual(["tabs.tearOff"]);
+    expect(guarded).toEqual(["tabs.tearOff", "tabs.save", "tabs.savedList"]);
   });
 });
