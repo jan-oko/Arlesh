@@ -130,10 +130,16 @@ devices hear the confirmed row.
 mounted. The list then stays as it was last heard, and before the first board it is *unknown*:
 nothing is greyed, no link is judged broken, and the menu says the list is loading.
 
-**Two small repairs to the Replica's queue** (`replica/queue.rs`). A refused `remote` request counts
-today as a prediction that was taken back (line 913) and spends a waiting undo (lines 786 and 730). A
-saved-tab refusal is neither. Both counts skip an operation that is neither predicted nor an undo or
-redo. The rest already holds: `Ctrl+Z` after a saved-tab write finds no prediction at the tail
+**Two small repairs to the Replica's queue** (`replica/queue.rs`), both for an operation that is
+neither predicted nor an undo or redo:
+
+- Its refusal counts today as a prediction that was taken back (line 913) and spends a waiting undo
+  (lines 786 and 730). A refused save is neither, so both counts skip it.
+- `cancel_unsent` cancels a parked board write only when it is newer than anything queued (line 1114
+  on). A save queued after it would hide it, and the undo would reach the server first and take back an
+  older Gesture. The comparison leaves such operations out.
+
+The rest already holds: `Ctrl+Z` after a saved-tab write finds no prediction at the tail
 (`cancel_unsent`, line 1114), so it takes its turn and undoes the board's last Gesture on the server,
 and Redo is kept because only a predicted write clears `cancelled` (line 463).
 
