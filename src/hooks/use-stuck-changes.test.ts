@@ -86,7 +86,7 @@ describe("useStuckChanges", () => {
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith({
       nodeId: "",
-      message: "Restarted. 3 changes were not saved. 1 change may already be saved.",
+      message: "Restarted. 3 changes were not saved. 1 change got no response from the server, so its state is unknown.",
     }));
   });
 });

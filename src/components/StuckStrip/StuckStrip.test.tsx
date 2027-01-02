@@ -65,11 +65,11 @@ describe("the stuck-change warning", () => {
     expect(within(items[1] ?? document.body).getByText("להזמין אוכל")).toHaveAttribute("dir", "auto");
   });
 
-  it("lists a change the server may already have as that, not as waiting", () => {
+  it("lists a change the server never answered as that, not as waiting", () => {
     receive({ ...STUCK, changes: [change({ stuck_secs: 20, maybe_saved: true })] });
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
 
-    expect(screen.getByRole("listitem")).toHaveTextContent("may already be saved");
+    expect(screen.getByRole("listitem")).toHaveTextContent("No response from server - unknown state · stuck for 20 s");
   });
 
   it("asks before restarting, with Keep waiting focused and Escape meaning it", () => {

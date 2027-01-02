@@ -693,8 +693,8 @@ cannot be dismissed while it is true, and a window opened meanwhile shows it. **
 stuck change with how long it has been stuck, and every change waiting behind it, in order, in plain
 words: a gesture as the undo names it, a single write with its node's title
 (`src/utils/change-names.ts`, pinned to every queued port method and gesture by
-`conformance/change-names.json`). A change sent to the server with no answer is listed as *may
-already be saved*, not as waiting.
+`conformance/change-names.json`). A change sent to the server with no answer is listed as *No response
+from server - unknown state*, not as waiting: the server may have saved it.
 
 **Leaving.** **Restart** opens a dialog listing what would be lost, with **Copy the list**, **Keep
 waiting** (which has the focus; Escape means it) and **Restart**. Quitting asks the same way, only
