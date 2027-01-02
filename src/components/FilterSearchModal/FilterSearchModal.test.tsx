@@ -347,6 +347,31 @@ describe("FilterSearchModal — active filters", () => {
     expect(useListFilterStore.getState().filter.pills.taskStatus).toHaveLength(1);
   });
 
+  it("keeps the highlight where the keyboard left it while the mouse hovers another", () => {
+    withActive();
+    render(<FilterSearchModal onClose={vi.fn()} />);
+    const [first, second] = within(activeGroup()).getAllByRole("option");
+    if (first === undefined || second === undefined) throw new Error("two active filters expected");
+    fireEvent.mouseEnter(second);
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(second).toHaveAttribute("aria-selected", "false");
+    expect(box()).toHaveAttribute("aria-activedescendant", first.id);
+    fireEvent.keyDown(box(), { key: "Delete" });
+    expect(useFilterStore.getState().filter.tagFilters).toEqual([]);
+    expect(useListFilterStore.getState().filter.pills.taskStatus).toHaveLength(1);
+  });
+
+  it("acts on a clicked filter without moving the highlight to it", () => {
+    withActive();
+    render(<FilterSearchModal onClose={vi.fn()} />);
+    const [first, second] = within(activeGroup()).getAllByRole("option");
+    if (first === undefined || second === undefined) throw new Error("two active filters expected");
+    fireEvent.mouseEnter(second);
+    fireEvent.click(second);
+    expect(useListFilterStore.getState().filter.pills.taskStatus).toEqual([{ value: "done", mode: "all" }]);
+    expect(box()).toHaveAttribute("aria-activedescendant", first.id);
+  });
+
   it("narrows the active filters with the query too", () => {
     withActive();
     render(<FilterSearchModal onClose={vi.fn()} />);

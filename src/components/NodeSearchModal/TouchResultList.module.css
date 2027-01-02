@@ -27,8 +27,15 @@
 }
 
 /* Over the raised surface, so the row stays opaque above what shows beneath it. */
-.row:hover,
-.lit {
+@media (hover: hover) {
+  .row:hover {
+    --hover-wash: color-mix(in srgb, var(--surface-hover) 50%, transparent);
+    background: linear-gradient(var(--hover-wash), var(--hover-wash)), var(--surface-raised);
+  }
+}
+
+.lit,
+.lit:hover {
   background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised);
 }
 

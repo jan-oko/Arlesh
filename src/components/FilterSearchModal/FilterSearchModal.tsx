@@ -174,7 +174,6 @@ export default function FilterSearchModal({ onClose }: Props) {
                     aria-selected={isActive}
                     className={`${styles.option}${isActive ? ` ${styles.active}` : ""}`}
                     onMouseDown={(event) => event.preventDefault()}
-                    onMouseEnter={() => setActive(own)}
                     onClick={(event: MouseEvent) => pick(result, event)}
                   >
                     {result.kind === "active" ? <ActiveLabel result={result} /> : (
