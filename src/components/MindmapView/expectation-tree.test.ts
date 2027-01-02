@@ -7,9 +7,11 @@ import type { Domain } from "@/api/domains";
 import type { Task, TaskDependencyEdge } from "@/api/tasks";
 import type { Expectation } from "@/api/expectations";
 import type { Info } from "@/api/infos";
+import type { Flow, FlowTask } from "@/api/flows";
 import type { MindmapNode } from "@/utils/tree-layout";
 import { findNode } from "@/utils/mindmap-tree";
 import { expectationNodeId } from "@/utils/node-uuid";
+import { flowItemNodeId } from "@/api/flows";
 import { testKey } from "@/test/scope-key";
 import { storedRowId } from "@/test/stored-id";
 import { ALL_FILTER } from "@/test/all-filter";
@@ -184,5 +186,26 @@ describe("buildTree — expectations", () => {
     const note: Info = { id: storedRowId(9), body: "asked Monday", details: null, parent_type: "expectation", parent_id: storedRowId(3), position: 0, is_private: false };
     const root = build([], [wait()], [], [note]);
     expect(findNode(root, expectationNodeId(storedRowId(3)))?.children.map((child) => child.id)).toEqual([`info-${storedRowId(9)}`]);
+  });
+});
+
+describe("buildTree — Flow items know whether their Flow is a Habit", () => {
+  it.each([true, false])("passes is_habit=%s to an item however deep it is nested", (isHabit) => {
+    const flow: Flow = {
+      id: storedRowId(7), title: "Lesson", parent_type: "project", parent_id: storedRowId(1), target_type: null, target_id: null,
+      instance_type: "task", flow_duration_n: 1, flow_duration_kind: "week", flow_window_part: null,
+      flow_window_time_start: null, flow_window_time_end: null, is_habit: isHabit, archived_on: null,
+      root_plan_kind: null, root_plan_start: null, root_plan_end: null, verdict_window_n: null,
+      verdict_window_kind: null, position: 1, is_private: false,
+    };
+    const item = (id: number, parent_type: string, parent_id: number): FlowTask => ({
+      id: storedRowId(id), flow_id: flow.id, title: "Read", parent_type, parent_id: storedRowId(parent_id),
+      position: 1, is_private: false,
+    });
+    const root = buildTree(
+      [ASPECT], [], [], [], [], [flow], [], [item(8, "flow", 7), item(9, "flow_task", 8)], [], [], [], [], [], [],
+      (title) => title, (title) => title,
+    );
+    expect(findNode(root, flowItemNodeId("flow_task", storedRowId(9)))?.flowItem?.isHabit).toBe(isHabit);
   });
 });

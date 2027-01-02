@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import NodeIcon from "@/components/NodeIcon/NodeIcon";
+import NodeGlyph from "@/components/NodeIcon/NodeGlyph";
 import { useStatusLabel } from "@/hooks/use-status-label";
 import { stepPreview } from "@/utils/step-preview";
 import { SWIPE_MIN_PX } from "@/utils/touch/gestures";
-import { isNodeBlocked } from "@/utils/tree-layout";
+import { isDrawnAsHabit, isNodeBlocked } from "@/utils/tree-layout";
 import type { MindmapNode } from "@/utils/tree-layout";
 import styles from "./TouchResultList.module.css";
 
@@ -36,13 +36,12 @@ function NextStatus({ node }: { node: MindmapNode }) {
   const shown = preview.kind === "lands" ? preview.node : node;
   return (
     <>
-      <svg width={ICON_R * 2} height={ICON_R * 2} viewBox={`0 0 ${ICON_R * 2} ${ICON_R * 2}`} aria-hidden="true">
-        <NodeIcon
-          kind={shown.kind} status={shown.status} verdict={shown.verdict} expired={shown.expired === true}
-          isBlocked={isNodeBlocked(shown)} isHabit={shown.flow?.isHabit === true}
-          cx={ICON_R} cy={ICON_R} r={ICON_R * 0.9} color="currentColor" opacity={1}
-        />
-      </svg>
+      <NodeGlyph
+        halfSize={ICON_R}
+        kind={shown.kind} status={shown.status} verdict={shown.verdict} expired={shown.expired === true}
+        isBlocked={isNodeBlocked(shown)} isHabit={isDrawnAsHabit(shown)}
+        color="currentColor"
+      />
       <span dir="auto">{preview.kind === "blocked" ? t("searchSwipeBlocked") : statusLabel(shown)}</span>
     </>
   );
