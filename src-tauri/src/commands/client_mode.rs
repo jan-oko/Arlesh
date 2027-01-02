@@ -169,12 +169,12 @@ pub async fn use_standalone<R: Runtime>(
 /// on Android that only exits the app, so the activity is asked to start a new process (see
 /// `MainActivity.restartApp`).
 #[cfg(not(target_os = "android"))]
-async fn restart<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), WireError> {
+pub(crate) async fn restart<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), WireError> {
     app.restart()
 }
 
 #[cfg(target_os = "android")]
-async fn restart<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), WireError> {
+pub(crate) async fn restart<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), WireError> {
     use std::time::Duration;
 
     let window = app

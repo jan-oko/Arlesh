@@ -149,6 +149,11 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
                 windows::snapshot(app);
                 return;
             }
+            // The last window closing quits: asked about like any quit while a change is stuck.
+            if is_last && !quit_requested(app) && crate::commands::stuck::ask_before_quitting(app) {
+                api.prevent_close();
+                return;
+            }
             if is_last {
                 // The last window's geometry is only readable while it still exists, and the
                 // destruction that follows reports no windows at all.
@@ -679,10 +684,24 @@ fn toggle_windows(app: &AppHandle) {
 /// [`SessionFactory`](crate::database::session::SessionFactory) and the async runtime the MCP
 /// listener lives on are dropped with the app — where `process::exit` would abandon both.
 pub fn quit(app: &AppHandle) {
+    // While a change is stuck, quitting loses it: a window asks first, and quits by [`quit_now`].
+    if crate::commands::stuck::ask_before_quitting(app) {
+        return;
+    }
+    quit_now(app);
+}
+
+/// Records the window session and that what follows is deliberate, before the app is ended.
+pub(crate) fn leaving<R: Runtime>(app: &AppHandle<R>) {
     windows::snapshot(app);
     if let Some(preference) = app.try_state::<ClosePreference>() {
         preference.request_quit();
     }
+}
+
+/// [`quit`] without the question.
+pub(crate) fn quit_now(app: &AppHandle) {
+    leaving(app);
     tracing::info!("quitting Arlesh");
     app.exit(0);
 }
