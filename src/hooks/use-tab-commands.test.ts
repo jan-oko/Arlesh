@@ -392,7 +392,7 @@ describe("closing a pinned tab", () => {
     });
 
     expect(asked()).toBeNull();
-    expect(mockSendTab).toHaveBeenCalledWith("board-a", expect.objectContaining({ id: pinned, pinned: true }));
+    expect(mockSendTab).toHaveBeenCalledWith("board-a", expect.objectContaining({ id: pinned, pinned: true, saved: null }));
     expect(strip().tabs).toHaveLength(1);
   });
 

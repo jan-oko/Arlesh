@@ -367,7 +367,7 @@ describe("an opened habit history", () => {
   it("survives a reload of the whole strip", () => {
     localStorage.setItem(windowTabsKey(BOOTSTRAP_WINDOW_LABEL), JSON.stringify({
       activeTabId: "tab-1",
-      tabs: [{ id: "tab-1", title: null, customTitle: null, pinned: false, state: { expandedHabitGroupIds: [`habitrun-${storedRowId(7)}-virtual`] } }],
+      tabs: [{ id: "tab-1", title: null, customTitle: null, pinned: false, saved: null, state: { expandedHabitGroupIds: [`habitrun-${storedRowId(7)}-virtual`] } }],
     }));
 
     reloadTabs();
@@ -391,7 +391,7 @@ describe("one stored strip per window", () => {
   function strip(title: string) {
     return {
       activeTabId: "tab-1",
-      tabs: [{ id: "tab-1", title, customTitle: null, pinned: false, state: DEFAULT_TAB_STATE }],
+      tabs: [{ id: "tab-1", title, customTitle: null, pinned: false, saved: null, state: DEFAULT_TAB_STATE }],
     };
   }
 
@@ -454,7 +454,7 @@ describe("one stored strip per window", () => {
 
 describe("a tab handed over by another window", () => {
   it("reads back as the tab that was sent", () => {
-    const sent = { id: "tab-9", title: "Bugfixes", customTitle: "Left", pinned: true, state: DEFAULT_TAB_STATE };
+    const sent = { id: "tab-9", title: "Bugfixes", customTitle: "Left", pinned: true, saved: null, state: DEFAULT_TAB_STATE };
 
     const received = parsePersistedTab(JSON.parse(JSON.stringify(sent)));
 
@@ -475,7 +475,7 @@ describe("a tab handed over by another window", () => {
     const before = useTabsStore.getState().tabs[0]?.id;
 
     useTabsStore.getState().adoptTab({
-      id: "tab-9", title: "Arrived", customTitle: null, pinned: false, state: DEFAULT_TAB_STATE,
+      id: "tab-9", title: "Arrived", customTitle: null, pinned: false, saved: null, state: DEFAULT_TAB_STATE,
     });
 
     const { tabs, activeTabId } = useTabsStore.getState();
@@ -488,7 +488,7 @@ describe("a tab handed over by another window", () => {
     const existing = useTabsStore.getState().tabs[0];
 
     useTabsStore.getState().adoptTab({
-      id: existing?.id ?? "", title: "Back again", customTitle: null, pinned: false, state: DEFAULT_TAB_STATE,
+      id: existing?.id ?? "", title: "Back again", customTitle: null, pinned: false, saved: null, state: DEFAULT_TAB_STATE,
     });
 
     const { tabs, activeTabId } = useTabsStore.getState();
@@ -531,7 +531,7 @@ describe("pins in a stored strip", () => {
 
     const strip = readPersistedTabs("main");
 
-    expect(strip?.tabs).toEqual(beforePins.tabs.map((tab) => ({ ...tab, pinned: false })));
+    expect(strip?.tabs).toEqual(beforePins.tabs.map((tab) => ({ ...tab, pinned: false, saved: null })));
     expect(strip?.activeTabId).toBe("two");
   });
 
@@ -544,7 +544,7 @@ describe("pins in a stored strip", () => {
     const [one, two, three] = beforePins.tabs;
     localStorage.setItem(windowTabsKey("main"), JSON.stringify({
       activeTabId: "one",
-      tabs: [one, two, { ...three, pinned: true }],
+      tabs: [one, two, { ...three, pinned: true, saved: null }],
     }));
 
     const strip = readPersistedTabs("main");

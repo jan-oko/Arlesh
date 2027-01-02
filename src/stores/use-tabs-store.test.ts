@@ -256,7 +256,7 @@ describe("pinned tabs", () => {
     store().setPinned(a, true);
     store().activateTab(b);
 
-    store().adoptTab({ id: "arrived", title: null, customTitle: null, pinned: true, state: DEFAULT_TAB_STATE });
+    store().adoptTab({ id: "arrived", title: null, customTitle: null, pinned: true, saved: null, state: DEFAULT_TAB_STATE });
 
     expect(order()).toEqual([a, "arrived", b]);
     expect(pins()).toEqual([true, true, false]);

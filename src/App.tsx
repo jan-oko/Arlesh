@@ -31,6 +31,7 @@ import { usePushRegistration } from "@/hooks/use-push-registration";
 import { useOpenNotifiedTask } from "@/hooks/use-open-notified-task";
 import { useSystemBars } from "@/hooks/use-system-bars";
 import { useCurrentScopes } from "@/hooks/use-current-scopes";
+import { useSavedTabFollow } from "@/hooks/use-saved-tab-follow";
 import { useCloseToTraySync } from "@/hooks/use-close-to-tray";
 import { useHasTouch } from "@/hooks/use-media-query";
 import { useThreeFingerTap } from "@/hooks/use-three-finger-tap";
@@ -86,6 +87,8 @@ export default function App() {
   useForgetClosedWindows();
   // A tab on "always the current week" moves on by itself when the week turns.
   useCurrentScopes();
+  // A linked tab that still matches its Saved Tab follows it when another device updates it.
+  useSavedTabFollow();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

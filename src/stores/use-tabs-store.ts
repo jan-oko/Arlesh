@@ -7,6 +7,8 @@ import {
   freshTabState, legacyTabState, readPersistedTabs, writePersistedTabs,
 } from "@/stores/tab-persistence";
 import { canMove, insertionIndex } from "@/utils/pinned-tabs";
+import { rejoinedScope, type SavedLink } from "@/utils/saved-tab-link";
+import type { FilterState } from "@/utils/filter-tree";
 import { BOOTSTRAP_WINDOW_LABEL, currentWindowLabel } from "@/api/window-label";
 
 /**
@@ -29,14 +31,22 @@ export interface Tab {
   customTitle: string | null;
   /** Pinned on this device: it stands first and asks before it closes. */
   pinned: boolean;
+  /** The Saved Tab it is linked to, with the version it last heard; `null` for an ordinary tab. */
+  saved: SavedLink | null;
   stores: TabStores;
+}
+
+/** What a tab opened from a Saved Tab carries beside its state. */
+export interface TabOpening {
+  customTitle: string;
+  saved: SavedLink;
 }
 
 interface TabsStore {
   tabs: Tab[];
   activeTabId: string;
   /** Opens a tab after the active one (and after the pinned ones) and activates it. Returns its id. */
-  openTab: (state?: TabState) => string;
+  openTab: (state?: TabState, opening?: TabOpening) => string;
   /** Closes a tab. Returns false — and changes nothing — when it is the only tab left. */
   closeTab: (id: string) => boolean;
   activateTab: (id: string) => void;
@@ -51,6 +61,8 @@ interface TabsStore {
   renameTab: (id: string, name: string) => void;
   /** Pins a tab, last of the pinned ones, or unpins it, first of the others. */
   setPinned: (id: string, pinned: boolean) => void;
+  /** Links a tab to a Saved Tab, or records the version of it the tab has now heard. */
+  setSaved: (id: string, saved: SavedLink | null) => void;
   /** Opens a tab handed over by another window, as {@link TabsStore.openTab} places one, and activates it. */
   adoptTab: (tab: PersistedTab) => void;
 }
@@ -88,8 +100,24 @@ export function persistTab(tab: Tab): PersistedTab {
     title: tab.title,
     customTitle: tab.customTitle,
     pinned: tab.pinned,
+    saved: tab.saved,
     state: readTabState(tab.stores),
   };
+}
+
+/** Whether a change of filter was the scope being picked or cleared, rather than anything else. */
+function scopePicked(next: FilterState, previous: FilterState): boolean {
+  return next.planScope !== previous.planScope
+    || (previous.planScopeFollows !== undefined && next.planScopeFollows === undefined);
+}
+
+/** Picking a linked tab's saved current scope again makes it follow again (ADR 0023, decision 5). */
+function followSavedScopeAgain(id: string, stores: TabStores): void {
+  const base = useTabsStore.getState().tabs.find((tab) => tab.id === id)?.saved?.base;
+  if (base === undefined) return;
+  const { filter } = stores.filter.getState();
+  const next = rejoinedScope(filter, base, new Date());
+  if (next !== filter) stores.filter.setState({ filter: next });
 }
 
 /**
@@ -98,15 +126,19 @@ export function persistTab(tab: Tab): PersistedTab {
  * Only a change that is actually persisted triggers a write — a selection or a collapsed node is
  * per-tab working state and would otherwise write the strip down on every arrow key.
  */
-function makeTab({ id, title, customTitle, pinned, state }: PersistedTab): Tab {
+function makeTab({ id, title, customTitle, pinned, saved, state }: PersistedTab): Tab {
   const stores = createTabStores(state);
   stores.view.subscribe(saveTabs);
-  stores.filter.subscribe((s, previous) => { if (s.filter !== previous.filter) saveTabs(); });
+  stores.filter.subscribe((s, previous) => {
+    if (s.filter === previous.filter) return;
+    if (scopePicked(s.filter, previous.filter)) followSavedScopeAgain(id, stores);
+    saveTabs();
+  });
   stores.listFilter.subscribe((s, previous) => { if (s.filter !== previous.filter) saveTabs(); });
   stores.mindmap.subscribe((s, previous) => {
     if (s.subtreeRootId !== previous.subtreeRootId || s.expandedHabitGroupIds !== previous.expandedHabitGroupIds) saveTabs();
   });
-  return { id, title, customTitle, pinned, stores };
+  return { id, title, customTitle, pinned, saved, stores };
 }
 
 /**
@@ -127,7 +159,7 @@ function initialTabs(): { tabs: Tab[]; activeTabId: string } {
   // session written before windows existed ever had. A torn-off window starts fresh.
   const legacy = WINDOW_LABEL === BOOTSTRAP_WINDOW_LABEL ? legacyTabState() : null;
   const state = legacy ?? freshTabState();
-  return { tabs: [makeTab({ id, title: null, customTitle: null, pinned: false, state })], activeTabId: id };
+  return { tabs: [makeTab({ id, title: null, customTitle: null, pinned: false, saved: null, state })], activeTabId: id };
 }
 
 /**
@@ -141,11 +173,13 @@ function initialTabs(): { tabs: Tab[]; activeTabId: string } {
 export const useTabsStore = create<TabsStore>()((set, get) => ({
   ...initialTabs(),
 
-  openTab: (state = freshTabState()) => {
+  openTab: (state = freshTabState(), opening) => {
     const id = newTabId();
     set((s) => {
       const tabs = [...s.tabs];
-      tabs.splice(insertionIndex(s.tabs, s.activeTabId, false), 0, makeTab({ id, title: null, customTitle: null, pinned: false, state }));
+      tabs.splice(insertionIndex(s.tabs, s.activeTabId, false), 0, makeTab({
+        id, title: null, customTitle: opening?.customTitle ?? null, pinned: false, saved: opening?.saved ?? null, state,
+      }));
       return { tabs, activeTabId: id };
     });
     return id;
@@ -221,6 +255,12 @@ export const useTabsStore = create<TabsStore>()((set, get) => ({
     const others = current.filter((candidate) => candidate.id !== id);
     others.splice(others.filter((candidate) => candidate.pinned).length, 0, { ...tab, pinned });
     set({ tabs: others });
+  },
+
+  setSaved: (id, saved) => {
+    const current = get().tabs;
+    if (!current.some((candidate) => candidate.id === id)) return;
+    set({ tabs: current.map((candidate) => (candidate.id === id ? { ...candidate, saved } : candidate)) });
   },
 
   // The arriving tab keeps its own id where it can, so a tab that is moved and moved back is the

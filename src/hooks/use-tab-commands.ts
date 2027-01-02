@@ -73,7 +73,7 @@ export function useTabCommands(): TabCommands {
     const id = newTabId();
     writePersistedTabs(label, {
       activeTabId: id,
-      tabs: [{ id, title: null, customTitle: null, pinned: false, state: startingState() }],
+      tabs: [{ id, title: null, customTitle: null, pinned: false, saved: null, state: startingState() }],
     });
     void openBoardWindow(label).catch((error: unknown) => {
       console.error("[arlesh] could not open a new window:", error);

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useAgentActivityStore } from "@/stores/use-agent-activity-store";
+import { useSavedTabsStore } from "@/stores/use-saved-tabs-store";
 import { agentActivityFrom, stagedWaitIdsFrom } from "@/utils/agent-activity";
 import { boardFence, boardHead, boardPending, reportBoardDivergence } from "@/api/board";
 import type { BoardChange, BoardHead, BoardItem, DivergenceReport, PendingNodes } from "@/api/board";
@@ -256,6 +257,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     const next = shown(board);
     set(how === "unchanged" ? { board: next } : { board: next, viewed: next, viewedIn: how });
     mark();
+    // Before the writers hear of it: a write that is forgotten must already be in the list.
+    useSavedTabsStore.getState().receive(board.load);
     releaseSettlers();
   };
 

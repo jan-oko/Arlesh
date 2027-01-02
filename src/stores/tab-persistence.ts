@@ -13,6 +13,8 @@ import { scopeKeyFrom } from "@/utils/scope-key";
 import { followableKind, followCurrent } from "@/utils/current-scope";
 import { upgradeStoredNodeKey, upgradeStoredTagId } from "@/utils/legacy-row-id";
 import { pinnedFirst } from "@/utils/pinned-tabs";
+import type { SavedLink } from "@/utils/saved-tab-link";
+import type { SavedPlace } from "@/utils/saved-tab-setup";
 import { BOOTSTRAP_WINDOW_LABEL } from "@/api/window-label";
 
 /**
@@ -59,6 +61,8 @@ export interface PersistedTab {
   customTitle: string | null;
   /** Pinned on this device; `false` for a tab stored before pins existed. */
   pinned: boolean;
+  /** The Saved Tab it is linked to; `null` for an ordinary tab, and in a strip stored before. */
+  saved: SavedLink | null;
   state: TabState;
 }
 
@@ -210,6 +214,25 @@ function openedTabState(value: unknown): TabState {
   return { ...state, filter: followCurrent(state.filter, new Date()) };
 }
 
+function readSavedPlace(value: unknown): SavedPlace | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const kind = readString(value["kind"]);
+  const id = readString(value["id"]);
+  return kind === null || id === null ? undefined : { kind, id };
+}
+
+/** A stored link, whole or not at all: half of one could not be followed. */
+function readSavedLink(value: unknown): SavedLink | null {
+  if (!isRecord(value) || !isRecord(value["base"])) return null;
+  const id = readString(value["id"]);
+  const name = readString(value["base"]["name"]);
+  const setup = readString(value["base"]["setup"]);
+  const place = readSavedPlace(value["base"]["place"]);
+  if (id === null || name === null || setup === null || place === undefined) return null;
+  return { id, base: { name, place, setup } };
+}
+
 /** One tab as it comes back out of storage, or off a `tab-moved` event. `null` if it is neither. */
 export function parsePersistedTab(value: unknown): PersistedTab | null {
   if (!isRecord(value)) return null;
@@ -222,6 +245,7 @@ export function parsePersistedTab(value: unknown): PersistedTab | null {
     title: readString(value["title"]),
     customTitle: readString(value["customTitle"]),
     pinned: value["pinned"] === true,
+    saved: readSavedLink(value["saved"]),
     state: openedTabState(value["state"]),
   };
 }

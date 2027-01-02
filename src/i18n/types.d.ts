@@ -20,6 +20,7 @@ import type en_zenView from "./locales/en/zenView.json";
 import type en_help from "./locales/en/help.json";
 import type en_server from "./locales/en/server.json";
 import type en_stuck from "./locales/en/stuck.json";
+import type en_savedTabs from "./locales/en/savedTabs.json";
 
 declare module "i18next" {
   interface CustomTypeOptions {
@@ -27,6 +28,7 @@ declare module "i18next" {
     resources: {
       common: typeof en_common;
       stuck: typeof en_stuck;
+      savedTabs: typeof en_savedTabs;
       contextMenu: typeof en_contextMenu;
       editor: typeof en_editor;
       nodeKinds: typeof en_nodeKinds;

@@ -70,3 +70,18 @@ export function readTabState(stores: TabStores): TabState {
     expandedHabitGroupIds: [...stores.mindmap.getState().expandedHabitGroupIds],
   };
 }
+
+/**
+ * Puts `state` into a tab's live stores, as applying a Saved Tab does: in one pass, with no view
+ * remounted. Only a change of place drops the selection.
+ */
+export function writeTabState(stores: TabStores, state: TabState): void {
+  stores.view.setState(state.view);
+  stores.filter.setState({ filter: state.filter });
+  stores.listFilter.setState({ filter: state.listFilter });
+  stores.mindmap.setState({ expandedHabitGroupIds: new Set(state.expandedHabitGroupIds) });
+  if (stores.mindmap.getState().subtreeRootId === state.subtreeRootId) return;
+  stores.mindmap.setState({
+    subtreeRootId: state.subtreeRootId, subtreeNav: null, selectedNodeId: null, selectedNodeIds: new Set(),
+  });
+}

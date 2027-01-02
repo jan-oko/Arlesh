@@ -48,7 +48,7 @@ afterEach(() => {
   bus.length = 0;
 });
 
-const TAB: PersistedTab = { id: "tab-1", title: "Architecture", customTitle: null, pinned: false, state: freshTabState() };
+const TAB: PersistedTab = { id: "tab-1", title: "Architecture", customTitle: null, pinned: false, saved: null, state: freshTabState() };
 
 describe("addressing a tab to one window, with three open", () => {
   it("is adopted only by the window it was sent to — not by the others, and not by its sender", async () => {
