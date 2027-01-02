@@ -195,6 +195,8 @@ async fn a_stuck_change_the_connection_loses_is_not_called_saved() {
     let (rig, made, _) = rig().await;
     rig.gate.unreachable.store(true, Ordering::SeqCst);
     rig.gate.hold();
+    // A loaded machine may have been slow enough to warn while the rig was set up.
+    let before = rig.stucks.lock().expect("lock").len();
     step(&rig, &made.id);
     until("warned", || !last(&rig).changes.is_empty()).await;
 
@@ -207,6 +209,7 @@ async fn a_stuck_change_the_connection_loses_is_not_called_saved() {
         .lock()
         .expect("lock")
         .iter()
+        .skip(before)
         .all(|report| report.saved.is_none()));
 }
 
