@@ -10,12 +10,23 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
 ## [Unreleased]
 
 ### Added
+- **Copied nodes are marked, and shown from anywhere.** A copied node and everything beneath it get a
+  dashed outline, without fading. The top bar of every tab and view shows how many were copied; click
+  it to see them and go to one, or clear the copy with its × or `Escape`. Folded Habit history can't
+  be copied, and you are told so.
+
 - **You can see what is cut.** Cut nodes, and everything beneath them, are faded with a dashed
   outline in the Mindmap and the Steps View. While something is cut, a chip in the top bar of every
   view shows how many, with an × to cancel. Click it for their names, and click a name to go there.
   Escape now cancels a pending cut first, and deselects on the next press.
 
 ### Changed
+- **Pasting centres on the node you pasted onto.** For a cut and a copy, as a drop does. The zoom is
+  kept, and a pan of your own keeps the Mindmap where you put it.
+
+- **A pasted copy shows at once.** On a device connected to a server, the new nodes appear under
+  their new parent as soon as you paste, marked as unfinished until they are saved.
+
 - **Dragging a selected node moves the whole selection.** On the Mindmap, drag any selected node and
   all of them move to the new parent, as one step to undo, with a count on the drag showing how many.
   Whatever can't go there is left behind and named. Dragging a node that isn't selected still moves
@@ -26,6 +37,17 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Overdue again you are told again. Changing only its Plan leaves it.
 
 ### Fixed
+- **A copied Commitment stays archived.** Copying something that holds an archived Commitment gave a
+  live Commitment in the copy. It is now archived, as an archived Task's copy is.
+
+- **Refusals inside a Flow no longer contradict themselves.** Pasting, dragging or creating an
+  ordinary node in a Flow could say a Task can't sit under a Task. It now says that a Flow holds only
+  its own items.
+
+- **Pasting a copy into itself no longer freezes the app.** A copied node pasted onto itself, or
+  anywhere beneath it, was copied without end, and nothing you changed afterwards was saved. It is
+  now copied once, as it stood before the paste.
+
 - **Pasting a cut no longer takes seconds.** The Plan rules are now checked once for the whole
   paste or drag, not once for each node in it. With a server, pasted nodes also move as you paste,
   with the loading ring on them until the move is saved, and move back if it is refused.
