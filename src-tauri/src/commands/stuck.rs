@@ -100,9 +100,7 @@ fn note_path<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<PathBuf> {
 
 /// Restarts the app although a change is stuck, leaving the next start a note of what was lost.
 #[tauri::command]
-pub async fn restart_losing_changes<R: Runtime>(
-    app: tauri::AppHandle<R>,
-) -> Result<(), WireError> {
+pub async fn restart_losing_changes<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), WireError> {
     let lost = app
         .try_state::<Arc<ReplicaBackend>>()
         .and_then(|replica| replica.stuck_loss());

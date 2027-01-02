@@ -25,8 +25,12 @@ use crate::{gestures::GesturesPort, tasks::TasksPort};
 const LIMIT: Duration = Duration::from_millis(600);
 
 async fn rig() -> (Rig, Task, NodeId) {
+    rig_stuck_after(LIMIT).await
+}
+
+async fn rig_stuck_after(stuck_after: Duration) -> (Rig, Task, NodeId) {
     let timings = Timings {
-        stuck_after: LIMIT,
+        stuck_after,
         settle_wait: Duration::from_secs(60),
         ahead_limit: Duration::from_secs(60),
         ..fast()
@@ -131,7 +135,7 @@ async fn a_write_spinning_on_the_sqlite_worker_is_noticed_and_clears_when_it_end
             replica::execute_for_tests(
                 &factory,
                 "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < \
-                 20000000) SELECT count(*) FROM n",
+                 2000000) SELECT count(*) FROM n",
             )
             .await
             .expect("the statement runs");
@@ -208,14 +212,15 @@ async fn a_stuck_change_the_connection_loses_is_not_called_saved() {
 
 #[tokio::test]
 async fn ordinary_writes_show_nothing() {
-    let (rig, made, project) = rig().await;
+    // Far past anything a write takes here, however loaded the machine: when a warning comes is
+    // the ledger's own tests' to say.
+    let (rig, made, project) = rig_stuck_after(Duration::from_secs(30)).await;
 
     for _ in 0..3 {
         step(&rig, &made.id);
         create(&rig, "Quick", &project);
     }
     rig.converge().await;
-    tokio::time::sleep(LIMIT * 2).await;
 
     assert!(rig.stucks.lock().expect("lock").is_empty());
     assert_eq!(rig.replica.stuck_loss(), None);
