@@ -112,6 +112,12 @@ Canonical terms used throughout Arlesh. Code, translation keys, and documentatio
 
 **Tab** — One place in the board you are looking at, held open alongside others. A Tab **owns** everything about a view of the board: its **subtree root**, which View it shows (Mindmap, List or Plan), its branch orientation, the scope kind its Plan View pass fills, its Mindmap filter set and its List View filter set, its selection, its collapsed nodes, the Habit histories it has opened and its pan/zoom. Switching Tabs swaps all of it at once, and nothing a Tab owns is visible to, or changed by, another Tab. What is **app-wide** and shared across every Tab: the theme, the **Clipboard**, the Undo/Redo stacks, the display preferences in the settings modal and in the Plan View's two pane menus, and the board itself. A Tab's name, root, view, orientation, Plan scope kind, both filter sets and opened Habit histories are restored on reopening; its selection, collapsed nodes and pan/zoom are not — those are working state.
 
+**Saved Tab** — A named Tab setup kept to reopen: its place, view, filters, branch orientation, Plan scope kind, Steps card size, Zen strips and opened Habit histories. Shared by every device, and not part of the board's undo history. A scope filter in it is either fixed or *the current one*, which means whichever day, week, month or season is current when it is read. Names need not be unique. Distinct from a **restored tab**, which is a Tab the device reopens after a restart.
+
+**Linked tab** — An open Tab that came from, or was saved as, a Saved Tab. It **matches** until its name, place, view or filters differ from what was saved, and has then **changed**. Changing it never changes the Saved Tab; **Update** does. Several Tabs may be linked to one Saved Tab.
+
+**Pinned tab** — A Tab that sits before the others in its window and asks before it closes. A pin belongs to one device and says nothing about whether the Tab is saved.
+
 **Step** — The node you are standing on plus its direct children: one screenful of the **Steps View**. You **descend** into a card and **climb** back out, and the metaphor is a staircase. Deliberately not *level*, which already means a scope level (day → week → month → season) with "level node" as a concrete thing in Habits. A Step's header card is the node itself, drawn so it can be acted on without leaving the level; at the true root it stands for the whole board and has no node behind it.
 
 **Tab label** — What a Tab is called in the strip: the title of the subtree it is rooted at, or a fixed label for a Tab showing the whole tree. Stored with the Tab rather than looked up, since an inactive Tab has no view mounted to resolve a title; refreshed whenever that Tab is visited.
@@ -258,5 +264,8 @@ Specced, and deliberately kept, but not in the app today. Nothing above depends 
 - There is one Undo Stack for the whole app. One board, one history of changes to it.
 - A Tab's state is reachable only through that Tab. No action in one Tab changes the subtree root, view, filters, selection, collapsed set or viewport of another.
 - The Clipboard and the theme are never per-Tab. Cutting in one Tab and pasting in another is the point of having two.
+- A Saved Tab changes only when the user updates, renames, reorders or removes it; never because a Tab linked to it was changed or closed.
+- A linked tab that matches follows its Saved Tab. One that has changed never loses its changes to another device.
+- In a window, every pinned tab comes before every other.
 - There is always at least one Tab. The gesture that would close the last one closes the window instead.
 - A restored subtree root whose node no longer exists falls back to the true root rather than leaving a Tab rooted at nothing.
