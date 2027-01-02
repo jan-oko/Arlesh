@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { getErrorMessage, isWireError } from "@/api/errors";
-import { createSavedTab, deleteSavedTab, updateSavedTab, type SavedTab } from "@/api/saved-tabs";
+import { createSavedTab, deleteSavedTab, moveSavedTab, updateSavedTab, type SavedTab } from "@/api/saved-tabs";
 import { savedTabPlaces } from "@/hooks/use-saved-tab-places";
 import { useBoardStore } from "@/stores/use-board-store";
 import { isWaiting, useSavedTabsStore, type SavedAnswer, type SavedWriteKind } from "@/stores/use-saved-tabs-store";
@@ -9,6 +9,7 @@ import { useSavedTabsUiStore, type SurfaceAnchor } from "@/stores/use-saved-tabs
 import { readTabState, writeTabState } from "@/stores/tab-stores";
 import { newTabId, useTabsStore, type Tab } from "@/stores/use-tabs-store";
 import { hasAnythingToSave, scopeChoiceFor, type SavedContent, type SavedScope } from "@/utils/saved-tab-setup";
+import { neighbours } from "@/utils/neighbours";
 import { contentOf, newContent, tabStateOf, updatedContent } from "@/utils/saved-tab-link";
 import { sameScopeKey } from "@/utils/scope-key";
 import { tabLabel } from "@/utils/tab-label";
@@ -26,6 +27,8 @@ export interface SavedTabActions {
   back: (tabId: string) => void;
   rename: (rowId: string, name: string) => Promise<void>;
   remove: (rowId: string) => Promise<void>;
+  /** Moves the row at `from` to the place `to` of the user's order. */
+  move: (rowId: string, from: number, to: number) => Promise<void>;
   /** Goes to the tab linked to it in this window, or opens one; `fresh` always opens one. */
   open: (rowId: string, fresh?: boolean) => void;
 }
@@ -201,10 +204,9 @@ export function useSavedTabActions(): SavedTabActions {
       const row = rowById(rowId);
       const trimmed = name.trim();
       if (row === undefined || trimmed === "" || trimmed === row.name) return;
-      const notice = await write(
+      await write(
         "update", rowId, trimmed, () => updateSavedTab(rowId, { ...contentOf(row), name: trimmed }), answeredRow,
       );
-      if (notice !== null) ui().dismiss();
     }
 
     async function remove(rowId: string): Promise<void> {
@@ -218,6 +220,17 @@ export function useSavedTabActions(): SavedTabActions {
         message: t("savedTabs:removed", { name: row.name }),
         action: { label: t("savedTabs:undo"), run: () => void restore(row) },
       });
+    }
+
+    async function move(rowId: string, from: number, to: number): Promise<void> {
+      const rows = useSavedTabsStore.getState().rows ?? [];
+      const row = rows[from];
+      if (row?.id !== rowId || to === from || to < 0 || to >= rows.length) return;
+      const between = neighbours(rows.map((each) => each.id), from, to);
+      await write(
+        "move", rowId, row.name, async () => { await moveSavedTab(rowId, between); return true; },
+        () => ({ moved: true }),
+      );
     }
 
     function open(rowId: string, fresh = false): void {
@@ -254,6 +267,6 @@ export function useSavedTabActions(): SavedTabActions {
       ui().show({ kind: "save", tabId, at, fromMenu: false });
     }
 
-    return { saveOrUpdate, save, update, back, rename, remove, open };
+    return { saveOrUpdate, save, update, back, rename, remove, move, open };
   }, [t]);
 }

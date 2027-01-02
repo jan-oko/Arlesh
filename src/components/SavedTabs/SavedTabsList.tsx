@@ -1,5 +1,7 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useRowDrag } from "@/hooks/use-row-drag";
 import { useSavedTabLines } from "@/hooks/use-saved-tab-lines";
 import { useSavedTabActions } from "@/hooks/use-saved-tabs";
 import { isWaiting, useSavedTabsStore } from "@/stores/use-saved-tabs-store";
@@ -19,11 +21,16 @@ export default function SavedTabsList({ onRename }: Props) {
   const rows = useSavedTabsStore((s) => s.rows);
   const writes = useSavedTabsStore((s) => s.writes);
   const lineOf = useSavedTabLines();
-  const { open, remove } = useSavedTabActions();
+  const { open, remove, move } = useSavedTabActions();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const listId = useId();
+  const drag = useRowDrag({
+    ids: () => (useSavedTabsStore.getState().rows ?? []).map((row) => row.id),
+    boundsOf: () => ({ first: 0, last: (useSavedTabsStore.getState().rows?.length ?? 1) - 1 }),
+    drop: (id, from, to) => void move(id, from, to),
+  });
 
   const needle = query.trim().toLocaleLowerCase();
   const matches = (rows ?? [])
@@ -51,6 +58,17 @@ export default function SavedTabsList({ onRename }: Props) {
     }
   }
 
+  function gripOf(rowId: string, index: number) {
+    return {
+      onDragStart: (event: PointerEvent<HTMLElement>) => {
+        // The rows are measured as they are carried: all of one height.
+        flushSync(() => setExpanded(null));
+        drag.start(rowId, event);
+      },
+      onStep: (delta: 1 | -1) => void move(rowId, index, index + delta),
+    };
+  }
+
   const nothing = rows === null
     ? t("loading")
     : rows.length === 0 ? t("empty") : matches.length === 0 ? t("noMatch") : null;
@@ -71,11 +89,13 @@ export default function SavedTabsList({ onRename }: Props) {
         onKeyDown={onKeyDown}
       />
       {nothing === null ? (
-        <ul id={listId} className={styles.rows} aria-label={t("title")}>
-          {matches.map(({ row, line }) => (
+        <ul id={listId} className={styles.rows} aria-label={t("title")} data-drag-scroller="">
+          {matches.map(({ row, line }, index) => (
             <SavedTabRow
               key={row.id}
               row={row}
+              grip={needle === "" ? gripOf(row.id, index) : undefined}
+              drag={drag.row(index)}
               line={line}
               optionId={optionId(row.id)}
               highlighted={row.id === highlighted}

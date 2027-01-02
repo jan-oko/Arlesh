@@ -118,6 +118,36 @@
   composes: highlighted from "@/styles/option-looks.module.css";
 }
 
+.grip {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 0 0 var(--space-2);
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.grip + .open {
+  padding-inline-start: var(--space-1);
+}
+
+.lifted {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--node-radius);
+  background: var(--node-bg-hover);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 50%);
+}
+
+.shifting {
+  transition: transform 0.16s ease;
+}
+
 .open {
   flex: 1;
   min-width: 0;

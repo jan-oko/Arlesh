@@ -1,5 +1,8 @@
+import type { PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { SavedTab } from "@/api/saved-tabs";
+import TabGrip from "@/components/PhoneTabs/TabGrip";
+import type { DraggedRow } from "@/hooks/use-row-drag";
 import type { SavedTabLine } from "@/hooks/use-saved-tab-lines";
 import styles from "./SavedTabs.module.css";
 
@@ -21,17 +24,37 @@ interface Props {
   onOpenInNew: () => void;
   onRename: () => void;
   onRemove: () => void;
+  /** The grip that reorders the list; absent while it is searched, when places mean nothing. */
+  grip?: {
+    onDragStart: (event: PointerEvent<HTMLElement>) => void;
+    onStep: (delta: 1 | -1) => void;
+  } | undefined;
+  /** How the row is drawn while one of the list is carried. */
+  drag?: DraggedRow | undefined;
 }
 
 /** One Saved Tab in the list: its name, what it opens on, and a **⋯** for the rest. */
 export default function SavedTabRow({
-  row, line, optionId, highlighted, waiting, expanded, onOpen, onToggleMore, onOpenInNew, onRename, onRemove,
+  row, line, optionId, highlighted, waiting, expanded, onOpen, onToggleMore, onOpenInNew, onRename, onRemove, grip, drag,
 }: Props) {
   const { t } = useTranslation("savedTabs");
 
   return (
-    <li className={styles.item}>
+    <li
+      className={drag === undefined ? undefined : drag.lifted ? styles.lifted : styles.shifting}
+      style={drag?.style}
+    >
       <div className={`${styles.row}${highlighted ? ` ${styles.highlighted}` : ""}`}>
+        {grip !== undefined && (
+          <TabGrip
+            label={row.name}
+            accessibleName={t("move", { name: row.name })}
+            className={styles.grip}
+            iconSize={14}
+            onDragStart={grip.onDragStart}
+            onStep={grip.onStep}
+          />
+        )}
         <button
           type="button"
           id={optionId}

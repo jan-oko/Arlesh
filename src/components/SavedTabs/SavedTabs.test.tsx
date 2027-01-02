@@ -227,6 +227,59 @@ describe("the menu", () => {
   });
 });
 
+describe("the order", () => {
+  const ABC = [saved("1", "Alpha", 1), saved("2", "Beta", 2), saved("3", "Gamma", 3)];
+  const grip = (name: string) => screen.getByRole("button", { name: `Move ${name}` });
+
+  beforeEach(() => {
+    api.moveSavedTab.mockResolvedValue(undefined);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+  });
+
+  it("moves a row with the arrows on its grip, and shows the order only once the server has it", async () => {
+    render(<App />);
+    hear(ABC);
+    openMenu();
+    let answer: () => void = () => {};
+    api.moveSavedTab.mockReturnValue(new Promise<void>((resolve) => { answer = resolve; }));
+    fireEvent.keyDown(grip("Alpha"), { key: "ArrowDown" });
+    expect(api.moveSavedTab).toHaveBeenCalledWith("1", { after: "2", before: "3" });
+    expect(names()).toEqual(["Alpha", "Beta", "Gamma"]);
+    expect(screen.getByText("Saving…")).toBeInTheDocument();
+    await act(async () => { answer(); });
+    hear([saved("2", "Beta", 1), saved("1", "Alpha", 2), saved("3", "Gamma", 3)]);
+    expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
+  });
+
+  it("does nothing past either end, and offers no grip while searching", () => {
+    render(<App />);
+    hear(ABC);
+    openMenu();
+    fireEvent.keyDown(grip("Alpha"), { key: "ArrowUp" });
+    fireEvent.keyDown(grip("Gamma"), { key: "ArrowDown" });
+    expect(api.moveSavedTab).not.toHaveBeenCalled();
+    fireEvent.change(search(), { target: { value: "a" } });
+    expect(screen.queryByRole("button", { name: "Move Alpha" })).toBeNull();
+  });
+
+  it("writes a drag once, on the drop, following the row if another device moved it mid-drag", async () => {
+    render(<App />);
+    hear(ABC);
+    openMenu();
+    fireEvent.pointerDown(grip("Gamma"), { pointerId: 1, button: 0, clientY: 100 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientY: 20 });
+    expect(api.moveSavedTab).not.toHaveBeenCalled();
+    hear([saved("3", "Gamma", 0), saved("1", "Alpha", 1), saved("2", "Beta", 2), saved("4", "Delta", 3)]);
+    await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, clientY: 20 }); });
+    expect(api.moveSavedTab).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(grip("Gamma"), { pointerId: 2, button: 0, clientY: 100 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientY: 180 });
+    await act(async () => { fireEvent.pointerUp(window, { pointerId: 2, clientY: 180 }); });
+    expect(api.moveSavedTab).toHaveBeenCalledExactlyOnceWith("3", { after: "2", before: "4" });
+  });
+});
+
 describe("the tab's menu", () => {
   it("saves, and on a linked tab offers Update and Save as new", async () => {
     render(<App />);
