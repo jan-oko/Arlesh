@@ -11,6 +11,7 @@ import { DEFAULT_TAB_STATE } from "@/stores/tab-stores";
 import { mergeFilterDefaults } from "@/stores/persist-merge";
 import { scopeKeyFrom } from "@/utils/scope-key";
 import { upgradeStoredNodeKey, upgradeStoredTagId } from "@/utils/legacy-row-id";
+import { pinnedFirst } from "@/utils/pinned-tabs";
 import { BOOTSTRAP_WINDOW_LABEL } from "@/api/window-label";
 
 /**
@@ -55,6 +56,8 @@ export interface PersistedTab {
   title: string | null;
   /** The name the user gave the tab, or `null` — including for a tab stored before names existed. */
   customTitle: string | null;
+  /** Pinned on this device; `false` for a tab stored before pins existed. */
+  pinned: boolean;
   state: TabState;
 }
 
@@ -196,6 +199,7 @@ export function parsePersistedTab(value: unknown): PersistedTab | null {
     id,
     title: readString(value["title"]),
     customTitle: readString(value["customTitle"]),
+    pinned: value["pinned"] === true,
     state: parseTabState(value["state"]),
   };
 }
@@ -241,11 +245,12 @@ export function readPersistedTabs(label: string): PersistedTabs | null {
   if (!isRecord(raw)) return null;
   const storedTabs = raw["tabs"];
   if (!Array.isArray(storedTabs)) return null;
-  const tabs: PersistedTab[] = [];
+  const stored: PersistedTab[] = [];
   for (const value of storedTabs) {
     const tab = parsePersistedTab(value);
-    if (tab !== null) tabs.push(tab);
+    if (tab !== null) stored.push(tab);
   }
+  const tabs = pinnedFirst(stored);
   const first = tabs[0];
   if (first === undefined) return null;
   const storedActive = readString(raw["activeTabId"]);

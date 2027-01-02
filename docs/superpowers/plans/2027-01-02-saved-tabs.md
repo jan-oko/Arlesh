@@ -46,7 +46,8 @@ The renames in the ADR's *Names in the code*, and nothing else.
     pinned)`, `canMove(tabs, from, to)`.
   - `src/stores/tab-persistence.ts`: `PersistedTab.pinned`; absent or malformed reads `false`.
   - `src/stores/use-tabs-store.ts`: `Tab.pinned`, `setPinned(id, pinned)`; `initialTabs`, `openTab`,
-    `adoptTab` and `moveTab` go through the pure module. Everything that builds a `PersistedTab`
+    `adoptTab` and `moveTab` go through the pure module (the restore path through
+    `readPersistedTabs`, which puts the pinned tabs first). Everything that builds a `PersistedTab`
     by hand (`openWindow` in `use-tab-commands.ts`, test helpers) gains the field.
   - `src/stores/use-pin-close-store.ts` (new): the id waiting for an answer, like
     `use-quit-confirm-store.ts`.
@@ -55,15 +56,17 @@ The renames in the ADR's *Names in the code*, and nothing else.
   - `src/components/PinnedTabConfirm/PinnedTabConfirm.tsx` (new): `WarningConfirmModal`, mounted in
     `App.tsx` beside `QuitConfirm`.
   - `src/components/TabStrip/`, `src/components/TabContextMenu/`: the pin icon, the full label, the
-    gap, the two entries, a drag that stops at the boundary (`use-tab-drag.ts`).
+    gap, the two entries. The desktop's drag stops at the boundary in the store's `moveTab`
+    (`use-tab-drag.ts` is the phone's, and is slice 2's).
+  - `src/components/ActionIcon/`: a `pin` drawing, used by both layouts.
 - **Proof**
   - `pinned-tabs.test.ts`: every row of the ADR's order table, and that `pinnedFirst` is stable.
   - `tab-persistence.test.ts`: a strip without the field; a stored strip with a pinned tab out of place.
   - `use-tabs-store.test.ts`: open beside a pinned tab, adopt a pinned tab, move across the boundary,
     pin and unpin.
-  - `use-tab-commands.test.tsx`: each of `Ctrl+W`, middle-click and the menu asks; Cancel keeps
-    the tab; confirming the last tab closes the window; moving and tearing off do not ask and stay
+  - `use-tab-commands.test.ts`: `closeTab` (`Ctrl+W`) asks; confirming the last tab closes the window; moving and tearing off do not ask and stay
     pinned; a move that fails gives back a pinned tab; `Ctrl+W` while the question is open does nothing.
+  - `PinnedTabConfirm.test.tsx`: middle-click and the menu ask; Cancel and Android's back keep the tab.
 - **i18n** (`common.json`): `pinTab` "Pin tab", `unpinTab` "Unpin tab", `tabPinned` "Pinned",
   `pinnedCloseHeading` "Close the pinned tab “{{name}}”?", `pinnedCloseConfirm` "Close tab".
 - **Changelog:** `changelog.d/added/0610-pinned-tabs.md`.

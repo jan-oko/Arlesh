@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { DEFAULT_TAB_STATE } from "@/stores/tab-stores";
 import { reloadTabs, useTabsStore } from "./use-tabs-store";
 import { freshTabState } from "./tab-persistence";
 import { activeTabStores } from "./tab-stores-context";
@@ -208,5 +209,68 @@ describe("renameTab", () => {
 
     expect(useTabsStore.getState().tabs[0]?.customTitle).toBeNull();
     expect(useTabsStore.getState().tabs[0]?.title).toBe("Bugfixes");
+  });
+});
+
+describe("pinned tabs", () => {
+  const store = () => useTabsStore.getState();
+  const order = () => store().tabs.map((tab) => tab.id);
+  const pins = () => store().tabs.map((tab) => tab.pinned);
+
+  it("goes last of the pinned ones when pinned, first of the others when unpinned", () => {
+    const [a = "", b = "", c = "", d = ""] = openTabs(3);
+
+    store().setPinned(c, true);
+    store().setPinned(b, true);
+    expect(order()).toEqual([c, b, a, d]);
+    expect(pins()).toEqual([true, true, false, false]);
+
+    store().setPinned(c, false);
+    expect(order()).toEqual([b, c, a, d]);
+  });
+
+  it("is kept across a restart", () => {
+    const [a = "", b = ""] = openTabs(1);
+    store().setPinned(b, true);
+
+    reloadTabs();
+
+    expect(order()).toEqual([b, a]);
+    expect(pins()).toEqual([true, false]);
+  });
+
+  it("opens a new tab after the pinned ones, never among them", () => {
+    const [a = "", b = "", c = ""] = openTabs(2);
+    store().setPinned(a, true);
+    store().setPinned(b, true);
+    store().activateTab(a);
+
+    const opened = store().openTab();
+
+    expect(order()).toEqual([a, b, opened, c]);
+    expect(store().tabs[2]?.pinned).toBe(false);
+  });
+
+  it("adopts a pinned tab last of the pinned ones", () => {
+    const [a = "", b = ""] = openTabs(1);
+    store().setPinned(a, true);
+    store().activateTab(b);
+
+    store().adoptTab({ id: "arrived", title: null, customTitle: null, pinned: true, state: DEFAULT_TAB_STATE });
+
+    expect(order()).toEqual([a, "arrived", b]);
+    expect(pins()).toEqual([true, true, false]);
+  });
+
+  it("moves nothing across the boundary", () => {
+    const [a = "", b = "", c = ""] = openTabs(2);
+    store().setPinned(a, true);
+
+    store().moveTab(0, 2);
+    store().moveTab(2, 0);
+    expect(order()).toEqual([a, b, c]);
+
+    store().moveTab(1, 2);
+    expect(order()).toEqual([a, c, b]);
   });
 });

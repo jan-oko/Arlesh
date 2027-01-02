@@ -23,6 +23,7 @@ import { useHotkeys } from "@/hooks/use-hotkeys";
 import { useTabCommands } from "@/hooks/use-tab-commands";
 import { activeTabStores, useSystemBack } from "@/hooks/use-system-back";
 import QuitConfirm from "@/components/QuitConfirm/QuitConfirm";
+import PinnedTabConfirm from "@/components/PinnedTabConfirm/PinnedTabConfirm";
 import { usePushRegistration } from "@/hooks/use-push-registration";
 import { useOpenNotifiedTask } from "@/hooks/use-open-notified-task";
 import { useSystemBars } from "@/hooks/use-system-bars";
@@ -120,6 +121,7 @@ export default function App() {
       {/* Any view's editor, drag or Plan writer may ask these, so they hang above them all. */}
       <PlanClampPrompt />
       <QuitConfirm />
+      <PinnedTabConfirm />
       <ScopeClampPrompt />
       {firstRun && !serverSettings && (
         <FirstRunChooser

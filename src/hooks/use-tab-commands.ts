@@ -5,6 +5,7 @@ import { forgetPersistedTabs, freshTabState, writePersistedTabs } from "@/stores
 import { closeWindow, openBoardWindow, focusBoardWindow } from "@/api/window";
 import { newWindowLabel } from "@/api/window-label";
 import { sendTabToWindow } from "@/api/board";
+import { usePinCloseStore } from "@/stores/use-pin-close-store";
 
 /** Everything the tab shortcuts and the strip's controls do. */
 export interface TabCommands {
@@ -12,8 +13,13 @@ export interface TabCommands {
   openTab: () => void;
   /** Opens a new window holding one tab, started the same way {@link TabCommands.openTab} starts one. */
   openWindow: () => void;
-  /** Closes a tab — the active one by default. Closing the last one closes the window. */
+  /**
+   * Closes a tab — the active one by default. Closing the last one closes the window. A pinned tab
+   * is asked about first (`PinnedTabConfirm`), and while that is open nothing else closes.
+   */
   closeTab: (id?: string) => void;
+  /** Closes the pinned tab the question was about. */
+  confirmClose: (id: string) => void;
   nextTab: () => void;
   previousTab: () => void;
   /** Jumps to the nth tab (1-based, as `Ctrl+1`–`Ctrl+9` name them). */
@@ -67,7 +73,7 @@ export function useTabCommands(): TabCommands {
     const id = newTabId();
     writePersistedTabs(label, {
       activeTabId: id,
-      tabs: [{ id, title: null, customTitle: null, state: startingState() }],
+      tabs: [{ id, title: null, customTitle: null, pinned: false, state: startingState() }],
     });
     void openBoardWindow(label).catch((error: unknown) => {
       console.error("[arlesh] could not open a new window:", error);
@@ -75,11 +81,34 @@ export function useTabCommands(): TabCommands {
     });
   }, [startingState]);
 
+  const closeNow = useCallback(
+    (id: string) => {
+      if (!close(id)) void closeWindow();
+    },
+    [close],
+  );
+
+  // Every way of closing a tab comes through here, so this is the one place a pinned tab is asked
+  // about. A move or a tear-off calls the store's `closeTab` itself and does not ask.
   const closeTab = useCallback(
     (id?: string) => {
-      if (!close(id ?? activeTabId)) void closeWindow();
+      const question = usePinCloseStore.getState();
+      if (question.tabId !== null) return;
+      const target = id ?? activeTabId;
+      if (useTabsStore.getState().tabs.some((tab) => tab.id === target && tab.pinned)) question.ask(target);
+      else closeNow(target);
     },
-    [close, activeTabId],
+    [activeTabId, closeNow],
+  );
+
+  const confirmClose = useCallback(
+    (id: string) => {
+      usePinCloseStore.getState().dismiss();
+      // The store refuses a tab it does not hold as it refuses the last one: only the last one may
+      // take the window with it.
+      if (useTabsStore.getState().tabs.some((tab) => tab.id === id)) closeNow(id);
+    },
+    [closeNow],
   );
 
   // A tab leaves this window by being written down under the new window's label *before* the
@@ -155,8 +184,8 @@ export function useTabCommands(): TabCommands {
 
   return useMemo(
     () => ({
-      openTab, openWindow, closeTab, nextTab, previousTab, jumpToTab, tearOffTab, moveTabToWindow,
+      openTab, openWindow, closeTab, confirmClose, nextTab, previousTab, jumpToTab, tearOffTab, moveTabToWindow,
     }),
-    [openTab, openWindow, closeTab, nextTab, previousTab, jumpToTab, tearOffTab, moveTabToWindow],
+    [openTab, openWindow, closeTab, confirmClose, nextTab, previousTab, jumpToTab, tearOffTab, moveTabToWindow],
   );
 }

@@ -8,6 +8,7 @@ import { reloadTabs, useTabsStore } from "@/stores/use-tabs-store";
 import { boardWindowLabels, closeWindow, focusBoardWindow, openBoardWindow } from "@/api/window";
 import { sendTabToWindow } from "@/api/board";
 import { readPersistedTabs } from "@/stores/tab-persistence";
+import { usePinCloseStore } from "@/stores/use-pin-close-store";
 
 vi.mock("@/api/window", async () => (await import("@/test/window-api-mock")).windowApi());
 vi.mock("@/api/board", () => ({
@@ -34,6 +35,7 @@ beforeEach(() => {
   mockSendTab.mockResolvedValue(undefined);
   mockFocusWindow.mockClear();
   vi.mocked(boardWindowLabels).mockResolvedValue(["main"]);
+  usePinCloseStore.getState().dismiss();
 });
 
 describe("opening a tab", () => {
@@ -304,5 +306,107 @@ describe("opening a new window", () => {
     });
 
     expect(readPersistedTabs(openedWindowLabel())).toBeNull();
+  });
+});
+
+describe("closing a pinned tab", () => {
+  const strip = () => useTabsStore.getState();
+  const asked = () => usePinCloseStore.getState().tabId;
+
+  /** Two tabs, the second pinned (so first in the strip) and open. */
+  function pinnedAndAnother() {
+    const hook = renderHook(() => useTabCommands());
+    act(() => hook.result.current.openTab());
+    const pinned = strip().activeTabId;
+    act(() => strip().setPinned(pinned, true));
+    return { ...hook, pinned };
+  }
+
+  it("asks first, and closes nothing", () => {
+    const { result, pinned } = pinnedAndAnother();
+
+    act(() => result.current.closeTab());
+
+    expect(asked()).toBe(pinned);
+    expect(strip().tabs).toHaveLength(2);
+  });
+
+  it("closes it once confirmed", () => {
+    const { result, pinned } = pinnedAndAnother();
+    act(() => result.current.closeTab(pinned));
+
+    act(() => result.current.confirmClose(pinned));
+
+    expect(strip().tabs.some((tab) => tab.id === pinned)).toBe(false);
+    expect(asked()).toBeNull();
+    expect(mockCloseWindow).not.toHaveBeenCalled();
+  });
+
+  it("closes nothing else while the question is open", () => {
+    const { result, pinned } = pinnedAndAnother();
+    act(() => strip().activateAt(1));
+    act(() => result.current.closeTab(pinned));
+
+    act(() => result.current.closeTab());
+
+    expect(strip().tabs).toHaveLength(2);
+    expect(asked()).toBe(pinned);
+  });
+
+  it("asks for the window's last tab too, and closes the window once confirmed", () => {
+    const { result } = renderHook(() => useTabCommands());
+    const only = strip().activeTabId;
+    act(() => strip().setPinned(only, true));
+
+    act(() => result.current.closeTab());
+    expect(mockCloseWindow).not.toHaveBeenCalled();
+
+    act(() => result.current.confirmClose(only));
+    expect(mockCloseWindow).toHaveBeenCalledOnce();
+  });
+
+  it("closes no window for a tab that left while the question was open", () => {
+    const { result } = renderHook(() => useTabCommands());
+
+    act(() => result.current.confirmClose("gone"));
+
+    expect(mockCloseWindow).not.toHaveBeenCalled();
+    expect(strip().tabs).toHaveLength(1);
+  });
+
+  it("is torn off without asking, and stays pinned", () => {
+    const { result, pinned } = pinnedAndAnother();
+
+    act(() => result.current.tearOffTab(pinned));
+
+    expect(asked()).toBeNull();
+    expect(readPersistedTabs(openedWindowLabel())?.tabs[0]?.pinned).toBe(true);
+  });
+
+  it("is moved to another window without asking, and stays pinned", async () => {
+    const { result, pinned } = pinnedAndAnother();
+
+    await act(async () => {
+      result.current.moveTabToWindow(pinned, "board-a");
+      await Promise.resolve();
+    });
+
+    expect(asked()).toBeNull();
+    expect(mockSendTab).toHaveBeenCalledWith("board-a", expect.objectContaining({ id: pinned, pinned: true }));
+    expect(strip().tabs).toHaveLength(1);
+  });
+
+  it("is given back, pinned, when the move fails", async () => {
+    mockSendTab.mockRejectedValue(new Error("no such window"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result, pinned } = pinnedAndAnother();
+
+    await act(async () => {
+      result.current.moveTabToWindow(pinned, "board-a");
+      await Promise.resolve();
+    });
+
+    expect(strip().tabs[0]?.id).toBe(pinned);
+    expect(strip().tabs[0]?.pinned).toBe(true);
   });
 });

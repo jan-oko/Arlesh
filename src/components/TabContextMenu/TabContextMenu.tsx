@@ -7,6 +7,8 @@ interface Props {
   x: number;
   y: number;
   onRename: () => void;
+  pinned: boolean;
+  onTogglePin: () => void;
   /** Closes the tab — the same action the strip's × performs, last tab included. */
   onCloseTab: () => void;
   /** Takes the tab out into a window of its own; absent when this tab is the window's only one. */
@@ -36,7 +38,7 @@ interface Props {
  * it might offer "Paste as child". Two small menus are cheaper than one that fits neither.
  */
 export default function TabContextMenu({
-  x, y, onRename, onCloseTab, onTearOff, windows, onMoveToWindow, onDismiss,
+  x, y, onRename, pinned, onTogglePin, onCloseTab, onTearOff, windows, onMoveToWindow, onDismiss,
 }: Props) {
   const { t } = useTranslation(["common"]);
   const ref = useRef<HTMLDivElement>(null);
@@ -67,6 +69,14 @@ export default function TabContextMenu({
         onClick={() => { onDismiss(); onRename(); }}
       >
         {t("common:renameTab")}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={styles.item}
+        onClick={() => { onDismiss(); onTogglePin(); }}
+      >
+        {pinned ? t("common:unpinTab") : t("common:pinTab")}
       </button>
       {onTearOff !== null && (
         <button

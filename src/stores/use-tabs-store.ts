@@ -6,6 +6,7 @@ import type { PersistedTab } from "@/stores/tab-persistence";
 import {
   freshTabState, legacyTabState, readPersistedTabs, writePersistedTabs,
 } from "@/stores/tab-persistence";
+import { canMove, insertionIndex } from "@/utils/pinned-tabs";
 import { BOOTSTRAP_WINDOW_LABEL, currentWindowLabel } from "@/api/window-label";
 
 /**
@@ -26,13 +27,15 @@ export interface Tab {
   title: string | null;
   /** The name the user gave this tab, which wins over `title` while it is set; `null` when none. */
   customTitle: string | null;
+  /** Pinned on this device: it stands first and asks before it closes. */
+  pinned: boolean;
   stores: TabStores;
 }
 
 interface TabsStore {
   tabs: Tab[];
   activeTabId: string;
-  /** Opens a tab after the active one and activates it. Returns its id. */
+  /** Opens a tab after the active one (and after the pinned ones) and activates it. Returns its id. */
   openTab: (state?: TabState) => string;
   /** Closes a tab. Returns false — and changes nothing — when it is the only tab left. */
   closeTab: (id: string) => boolean;
@@ -41,12 +44,14 @@ interface TabsStore {
   activateAt: (index: number) => void;
   /** Moves `delta` tabs along the strip, wrapping at both ends. */
   cycleTab: (delta: number) => void;
-  /** Reorders the strip by dropping the tab at `fromIndex` at `toIndex`. */
+  /** Reorders the strip by dropping the tab at `fromIndex` at `toIndex`, within its own group. */
   moveTab: (fromIndex: number, toIndex: number) => void;
   setTabTitle: (id: string, title: string | null) => void;
   /** Names a tab, or — given a blank name — takes the name off and hands it back to `title`. */
   renameTab: (id: string, name: string) => void;
-  /** Opens a tab handed over by another window, after the active one, and activates it. */
+  /** Pins a tab, last of the pinned ones, or unpins it, first of the others. */
+  setPinned: (id: string, pinned: boolean) => void;
+  /** Opens a tab handed over by another window, as {@link TabsStore.openTab} places one, and activates it. */
   adoptTab: (tab: PersistedTab) => void;
 }
 
@@ -82,6 +87,7 @@ export function persistTab(tab: Tab): PersistedTab {
     id: tab.id,
     title: tab.title,
     customTitle: tab.customTitle,
+    pinned: tab.pinned,
     state: readTabState(tab.stores),
   };
 }
@@ -92,7 +98,7 @@ export function persistTab(tab: Tab): PersistedTab {
  * Only a change that is actually persisted triggers a write — a selection or a collapsed node is
  * per-tab working state and would otherwise write the strip down on every arrow key.
  */
-function makeTab({ id, title, customTitle, state }: PersistedTab): Tab {
+function makeTab({ id, title, customTitle, pinned, state }: PersistedTab): Tab {
   const stores = createTabStores(state);
   stores.view.subscribe(saveTabs);
   stores.filter.subscribe((s, previous) => { if (s.filter !== previous.filter) saveTabs(); });
@@ -100,7 +106,7 @@ function makeTab({ id, title, customTitle, state }: PersistedTab): Tab {
   stores.mindmap.subscribe((s, previous) => {
     if (s.subtreeRootId !== previous.subtreeRootId || s.expandedHabitGroupIds !== previous.expandedHabitGroupIds) saveTabs();
   });
-  return { id, title, customTitle, stores };
+  return { id, title, customTitle, pinned, stores };
 }
 
 /**
@@ -121,7 +127,7 @@ function initialTabs(): { tabs: Tab[]; activeTabId: string } {
   // session written before windows existed ever had. A torn-off window starts fresh.
   const legacy = WINDOW_LABEL === BOOTSTRAP_WINDOW_LABEL ? legacyTabState() : null;
   const state = legacy ?? freshTabState();
-  return { tabs: [makeTab({ id, title: null, customTitle: null, state })], activeTabId: id };
+  return { tabs: [makeTab({ id, title: null, customTitle: null, pinned: false, state })], activeTabId: id };
 }
 
 /**
@@ -138,9 +144,8 @@ export const useTabsStore = create<TabsStore>()((set, get) => ({
   openTab: (state = freshTabState()) => {
     const id = newTabId();
     set((s) => {
-      const at = s.tabs.findIndex((tab) => tab.id === s.activeTabId);
       const tabs = [...s.tabs];
-      tabs.splice(at + 1, 0, makeTab({ id, title: null, customTitle: null, state }));
+      tabs.splice(insertionIndex(s.tabs, s.activeTabId, false), 0, makeTab({ id, title: null, customTitle: null, pinned: false, state }));
       return { tabs, activeTabId: id };
     });
     return id;
@@ -178,7 +183,7 @@ export const useTabsStore = create<TabsStore>()((set, get) => ({
   moveTab: (fromIndex, toIndex) => {
     const current = get().tabs;
     const moved = current[fromIndex];
-    if (moved === undefined || toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return;
+    if (moved === undefined || !canMove(current, fromIndex, toIndex)) return;
     const tabs = [...current];
     tabs.splice(fromIndex, 1);
     tabs.splice(toIndex, 0, moved);
@@ -207,6 +212,17 @@ export const useTabsStore = create<TabsStore>()((set, get) => ({
     set({ tabs: current.map((candidate) => (candidate.id === id ? { ...candidate, customTitle } : candidate)) });
   },
 
+  // The tab goes where the two groups meet, which is both "last of the pinned" and "first of the
+  // others".
+  setPinned: (id, pinned) => {
+    const current = get().tabs;
+    const tab = current.find((candidate) => candidate.id === id);
+    if (tab === undefined || tab.pinned === pinned) return;
+    const others = current.filter((candidate) => candidate.id !== id);
+    others.splice(others.filter((candidate) => candidate.pinned).length, 0, { ...tab, pinned });
+    set({ tabs: others });
+  },
+
   // The arriving tab keeps its own id where it can, so a tab that is moved and moved back is the
   // same tab throughout. Ids are minted per window and a collision is only possible when a tab
   // comes back to a window that has since opened one of its own with that id — in which case the
@@ -216,9 +232,8 @@ export const useTabsStore = create<TabsStore>()((set, get) => ({
       // A tab that is already here is the same tab arriving twice — a hand-over retried, or one
       // delivered twice — and adopting it again would make two of one tab. It is shown, not added.
       if (s.tabs.some((candidate) => candidate.id === tab.id)) return { activeTabId: tab.id };
-      const at = s.tabs.findIndex((candidate) => candidate.id === s.activeTabId);
       const tabs = [...s.tabs];
-      tabs.splice(at + 1, 0, makeTab(tab));
+      tabs.splice(insertionIndex(s.tabs, s.activeTabId, tab.pinned), 0, makeTab(tab));
       return { tabs, activeTabId: tab.id };
     });
   },
