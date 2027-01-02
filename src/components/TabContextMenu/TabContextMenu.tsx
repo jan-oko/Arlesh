@@ -3,10 +3,22 @@ import { useTranslation } from "react-i18next";
 import type { BoardWindow } from "@/hooks/use-board-windows";
 import styles from "./TabContextMenu.module.css";
 
+/** An entry of the menu that is not one of its own. */
+export interface TabMenuItem {
+  label: string;
+  run: () => void;
+  /** Drawn greyed: there is nothing for it to do. */
+  disabled?: boolean;
+}
+
 interface Props {
   x: number;
   y: number;
   onRename: () => void;
+  pinned: boolean;
+  onTogglePin: () => void;
+  /** Saving the tab: the entries for an ordinary tab, or for a linked one. */
+  savedItems: readonly TabMenuItem[];
   /** Closes the tab — the same action the strip's × performs, last tab included. */
   onCloseTab: () => void;
   /** Takes the tab out into a window of its own; absent when this tab is the window's only one. */
@@ -36,7 +48,7 @@ interface Props {
  * it might offer "Paste as child". Two small menus are cheaper than one that fits neither.
  */
 export default function TabContextMenu({
-  x, y, onRename, onCloseTab, onTearOff, windows, onMoveToWindow, onDismiss,
+  x, y, onRename, pinned, onTogglePin, savedItems, onCloseTab, onTearOff, windows, onMoveToWindow, onDismiss,
 }: Props) {
   const { t } = useTranslation(["common"]);
   const ref = useRef<HTMLDivElement>(null);
@@ -68,6 +80,26 @@ export default function TabContextMenu({
       >
         {t("common:renameTab")}
       </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={styles.item}
+        onClick={() => { onDismiss(); onTogglePin(); }}
+      >
+        {pinned ? t("common:unpinTab") : t("common:pinTab")}
+      </button>
+      {savedItems.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          disabled={item.disabled === true}
+          onClick={() => { onDismiss(); item.run(); }}
+        >
+          {item.label}
+        </button>
+      ))}
       {onTearOff !== null && (
         <button
           type="button"

@@ -52,6 +52,25 @@
   animation: fadeout 0.4s ease 2.6s forwards;
 }
 
+/* The stack lets the pointer through to the board; a toast with a button takes it back. */
+.actionable {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  pointer-events: auto;
+}
+
+.action {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  padding: 2px var(--space-1);
+  cursor: pointer;
+}
+
 @keyframes fadeout {
   to { opacity: 0; }
 }

@@ -106,6 +106,10 @@ use statement::{Replay, SqlValue, Statement};
 ///   rows from, and the switch that turns it on (migration 0111): sync plumbing, rewritten by every
 ///   write and never a choice to take back.
 ///
+/// * `saved_tabs` — Saved Tabs (migration 0113, ADR 0023): a list of places to look from, not
+///   board data. `Ctrl+Z` is for the board, and the app takes an update or a delete back with a
+///   checked write of its own. Unlike the rest of this list it **is** replicated to devices.
+///
 /// `sqlite_*` and `_sqlx_migrations` are infrastructure rather than board data and are excluded by
 /// name wherever tables are enumerated; they are not listed here because nothing about them is a
 /// design decision.
@@ -126,6 +130,7 @@ pub const EXCLUDED_TABLES: &[&str] = &[
     "push_sent",
     "change_log",
     "change_capture",
+    "saved_tabs",
 ];
 
 /// How many Gestures the journal keeps before the oldest are dropped.

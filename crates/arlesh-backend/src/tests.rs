@@ -18,6 +18,7 @@ const PORT_FILES: &[&str] = &[
     include_str!("knowledge_base.rs"),
     include_str!("mindmap.rs"),
     include_str!("node_gestures.rs"),
+    include_str!("saved_tabs.rs"),
     include_str!("tasks.rs"),
     include_str!("undo.rs"),
 ];

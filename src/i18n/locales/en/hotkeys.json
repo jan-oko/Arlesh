@@ -93,6 +93,8 @@
   "nextTab": "Go to the next tab",
   "previousTab": "Go to the previous tab",
   "jumpToTab": "Jump to a tab by position (Ctrl+1 to Ctrl+9)",
+  "saveTab": "Save the tab, or update its saved tab",
+  "savedTabs": "Open the saved tabs",
   "toggleFullscreen": "Show the board alone (hide the tabs and top bar)",
   "statusBacklog": "Status preset: Backlog",
   "statusUnblock": "Status preset: Unblock (blocked tasks only, List View)",

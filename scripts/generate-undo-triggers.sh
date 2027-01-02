@@ -21,8 +21,8 @@
 # prints one INSERT/UPDATE/DELETE trigger per table. Paste the output into a **new** migration that
 # first drops the triggers it replaces; never edit a migration that has already run.
 #
-# EXCLUDED below must agree with `arlesh_core::undo::EXCLUDED_TABLES`, and `change` mode skips the
-# same tables (`arlesh_core::replication::UNREPLICATED_TABLES` is that list). Both are checked from the
+# UNJOURNALED below must agree with `arlesh_core::undo::EXCLUDED_TABLES`, and UNREPLICATED with
+# `arlesh_core::replication::UNREPLICATED_TABLES`. Both are checked from the
 # other side by tests that enumerate sqlite_master (`undo_journal.rs::every_journaled_table_has_its_three_triggers`,
 # `replication::tests`) and fail when a non-excluded table has no triggers, so a divergence here
 # shows up as a failing test rather than as silently unjournaled or unreplicated rows.
@@ -31,7 +31,11 @@ set -euo pipefail
 mode="${1:-undo}"
 case "$mode" in undo|change) ;; *) echo "usage: $0 [undo|change]" >&2; exit 2 ;; esac
 
-EXCLUDED="undo_context undo_journal server_tokens pairing_pins agent_pins agent_pin_failures agent_account_usage connect_tokens push_devices push_sent change_log change_capture"
+# The tables that stay on the server, which `change` mode skips.
+UNREPLICATED="undo_context undo_journal server_tokens pairing_pins agent_pins agent_pin_failures agent_account_usage connect_tokens push_devices push_sent change_log change_capture"
+# The tables `undo` mode skips: those, and the ones that travel to devices but that `Ctrl+Z` never meets.
+UNJOURNALED="$UNREPLICATED saved_tabs"
+if [ "$mode" = change ]; then excluded_tables="$UNREPLICATED"; else excluded_tables="$UNJOURNALED"; fi
 # A change image holds a stand-in for these columns (see `arlesh_core::replication::REDACTED_COLUMNS`,
 # which this must agree with): the row still applies under the same schema, a credential never
 # travels to a device, and bookkeeping rewritten on every request is a constant, so writing it
@@ -58,7 +62,7 @@ touch "$schema"
 is_excluded() {
     local table="$1"
     case "$table" in sqlite_*|_sqlx_migrations) return 0 ;; esac
-    for excluded in $EXCLUDED; do
+    for excluded in $excluded_tables; do
         [ "$table" = "$excluded" ] && return 0
     done
     return 1

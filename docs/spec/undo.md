@@ -41,7 +41,9 @@ whole-database snapshots and `sqlite3session` changesets, and says why neither i
 the code that regenerates them. The exclusion list is part of the design rather than an
 optimisation, and today it is the journal's own two tables, the server's device tokens and pairing
 PINs, and the operational state of the agents — their PINs and failed PINs, the accounts' usage
-reports and the connect token (`undo::EXCLUDED_TABLES`). (Scopes are not rows at all;
+reports and the connect token (`undo::EXCLUDED_TABLES`). The [saved tabs](tabs.md#saved-tabs) are on it
+too, for another reason: they are the user's, but not the board's, so `Ctrl+Z` leaves them alone and the
+toast after an update or a removal offers its own **Undo**. (Scopes are not rows at all;
 see [*Scopes are derived*](time-scopes.md).) Everything else on the board is journaled, including the link and dependency tables that a
 foreign-key cascade removes without any command naming them.
 

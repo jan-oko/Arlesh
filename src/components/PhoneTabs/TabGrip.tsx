@@ -8,12 +8,16 @@ interface Props {
   /** The tab's label, for the button's accessible name. */
   label: string;
   onDragStart: (event: PointerEvent<HTMLElement>) => void;
-  /** Moves the tab one place: `-1` up, `1` down. */
+  /** Moves the row one place: `-1` up, `1` down. */
   onStep: (delta: 1 | -1) => void;
+  /** Another list's grip: its own name and look. */
+  accessibleName?: string;
+  className?: string | undefined;
+  iconSize?: number;
 }
 
-/** A tab row's drag handle; the arrow keys on it move the tab too. */
-export default function TabGrip({ label, onDragStart, onStep }: Props) {
+/** A row's drag handle, of the phone's tab list and the saved list; the arrow keys move it too. */
+export default function TabGrip({ label, onDragStart, onStep, accessibleName, className, iconSize = 20 }: Props) {
   const { t } = useTranslation("touch");
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -29,13 +33,13 @@ export default function TabGrip({ label, onDragStart, onStep }: Props) {
   return (
     <button
       type="button"
-      className={styles.grip}
-      aria-label={t("tabsMove", { name: label })}
+      className={className ?? styles.grip}
+      aria-label={accessibleName ?? t("tabsMove", { name: label })}
       onPointerDown={onDragStart}
       onKeyDown={onKeyDown}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <ActionIcon name="grip" size={20} />
+      <ActionIcon name="grip" size={iconSize} />
     </button>
   );
 }

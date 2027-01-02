@@ -26,9 +26,16 @@ import { useHotkeys } from "@/hooks/use-hotkeys";
 import { useTabCommands } from "@/hooks/use-tab-commands";
 import { activeTabStores, useSystemBack } from "@/hooks/use-system-back";
 import QuitConfirm from "@/components/QuitConfirm/QuitConfirm";
+import PinnedTabConfirm from "@/components/PinnedTabConfirm/PinnedTabConfirm";
+import SavedTabsLayer from "@/components/SavedTabs/SavedTabsLayer";
+import { useSavedTabActions } from "@/hooks/use-saved-tabs";
+import { useSavedTabsUiStore } from "@/stores/use-saved-tabs-ui-store";
+import { savedTabsAnchor } from "@/utils/saved-tabs-anchor";
 import { usePushRegistration } from "@/hooks/use-push-registration";
 import { useOpenNotifiedTask } from "@/hooks/use-open-notified-task";
 import { useSystemBars } from "@/hooks/use-system-bars";
+import { useCurrentScopes } from "@/hooks/use-current-scopes";
+import { useSavedTabFollow } from "@/hooks/use-saved-tab-follow";
 import { useCloseToTraySync } from "@/hooks/use-close-to-tray";
 import { useHasTouch } from "@/hooks/use-media-query";
 import { useThreeFingerTap } from "@/hooks/use-three-finger-tap";
@@ -82,10 +89,16 @@ export default function App() {
   // are no longer open.
   useTabInbox();
   useForgetClosedWindows();
+  // A tab on "always the current week" moves on by itself when the week turns.
+  useCurrentScopes();
+  // A linked tab that still matches its Saved Tab follows it when another device updates it.
+  useSavedTabFollow();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  const { saveOrUpdate } = useSavedTabActions();
 
   // Tab shortcuts are live behind a modal — unlike a view binding, opening or switching a tab is
   // never ambiguous about what it would act on. The tear-off is the one exception, and carries its
@@ -101,6 +114,8 @@ export default function App() {
       onNextTab: nextTab,
       onPreviousTab: previousTab,
       onJumpToTab: jumpToTab,
+      onSaveTab: () => saveOrUpdate(activeTabId, savedTabsAnchor()),
+      onOpenSavedTabs: () => useSavedTabsUiStore.getState().show({ kind: "menu", at: savedTabsAnchor() }),
     },
     true,
   );
@@ -126,6 +141,8 @@ export default function App() {
       {/* Any view's editor, drag or Plan writer may ask these, so they hang above them all. */}
       <PlanClampPrompt />
       <QuitConfirm />
+      <PinnedTabConfirm />
+      <SavedTabsLayer />
       <ScopeClampPrompt />
       <StuckDialog />
       {firstRun && !serverSettings && (

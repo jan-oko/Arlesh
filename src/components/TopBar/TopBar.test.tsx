@@ -250,6 +250,18 @@ describe("TopBar", () => {
       expect(useFilterStore.getState().filter.planScope).toBeNull();
     });
 
+    it("says on hover that a following scope moves on by itself", () => {
+      useFilterStore.setState({
+        filter: {
+          ...ALL_FILTER, statusMode: "plan", planScope: { kind: "week", date: "2026-09-20" }, planScopeFollows: "week",
+        },
+      });
+      render(<TopBar />);
+
+      expect(screen.getByRole("button", { name: "filter:planScopeLabel" }).title)
+        .toBe("filter:planScopeFollows.week\nfilter:planScopeHint");
+    });
+
     it("opens the Scope Picker from the Plan scope", () => {
       useFilterStore.setState({ filter: { ...ALL_FILTER, statusMode: "plan" } });
       render(<TopBar />);

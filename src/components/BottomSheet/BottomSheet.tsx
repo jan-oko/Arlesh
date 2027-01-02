@@ -12,6 +12,10 @@ interface Props {
   note?: string;
   /** What Escape (Android's back) does, where it must first undo something inside; else it closes. */
   onEscape?: () => void;
+  /** What a tap on the dimmed backdrop does, where it must first close something inside; else it closes. */
+  onBackdrop?: () => void;
+  /** A tap in the sheet that landed on no control. */
+  onBlankTap?: () => void;
   children: ReactNode;
 }
 
@@ -23,7 +27,9 @@ interface Props {
  * It does not capture the keyboard (`useInputCapture`): the command palette is one, and the
  * bindings it lists have to stay live while it is open, since running one is what it is for.
  */
-export default function BottomSheet({ title, onClose, note, onEscape = onClose, children }: Props) {
+export default function BottomSheet({
+  title, onClose, note, onEscape = onClose, onBackdrop = onClose, onBlankTap, children,
+}: Props) {
   const { t } = useTranslation("touch");
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -42,14 +48,18 @@ export default function BottomSheet({ title, onClose, note, onEscape = onClose, 
   }
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
+    <div className={styles.backdrop} onClick={onBackdrop}>
       <div
         ref={sheetRef}
         className={styles.sheet}
         role="dialog"
         aria-label={title}
         tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          const onControl = event.target instanceof Element && event.target.closest("button, input") !== null;
+          if (!onControl) onBlankTap?.();
+        }}
         onKeyDown={handleKeyDown}
       >
         <div className={styles.grab} aria-hidden="true" />

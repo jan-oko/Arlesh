@@ -18,7 +18,7 @@ pub mod windows;
 // integration test still name the same thing.
 pub use arlesh_core::{
     access, agents, block_reasons, board, database, domains, duplicate, error, filters, flows,
-    infos, knowledge_base, mcp, mindmap, nodes, scopes, tasks, undo, wire,
+    infos, knowledge_base, mcp, mindmap, nodes, saved_tabs, scopes, tasks, undo, wire,
 };
 
 use tauri::Manager;
@@ -113,6 +113,10 @@ pub fn run() {
             commands::undo::undo,
             commands::undo::redo,
             commands::undo::undo_status,
+            commands::saved_tabs::create_saved_tab,
+            commands::saved_tabs::update_saved_tab,
+            commands::saved_tabs::delete_saved_tab,
+            commands::saved_tabs::move_saved_tab,
             commands::access::mcp_access_catalogue,
             commands::access::list_mcp_access,
             commands::access::add_mcp_root,

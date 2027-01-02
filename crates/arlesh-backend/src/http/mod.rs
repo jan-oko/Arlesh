@@ -45,6 +45,7 @@ mod node_gestures;
 pub mod pairing;
 pub mod push;
 mod replica;
+mod saved_tabs;
 mod tasks;
 mod undo;
 

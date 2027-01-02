@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ScopeKey } from "@/api/scopes";
 import { useScopePicker } from "@/hooks/use-scope-picker";
-import { useScopeLabels } from "@/hooks/use-scope-labels";
-import { formatScopeAnchor } from "@/utils/scope-format";
+import { useScopeKeyLabel } from "@/hooks/use-scope-key-label";
 import { keyForRef } from "@/utils/scope-key";
 import ScopePicker from "./ScopePicker";
 import styles from "./PlanScopeField.module.css";
@@ -24,18 +23,10 @@ interface Props {
  * read back to name it.
  */
 export default function PlanScopeField({ value, onChange, hint }: Props) {
-  const { t } = useTranslation(["filter", "scopes"]);
+  const { t } = useTranslation(["filter"]);
   const [open, setOpen] = useState(false);
-  const labels = useScopeLabels();
+  const label = useScopeKeyLabel();
   const picker = useScopePicker("single");
-
-  function label(key: ScopeKey): string {
-    switch (key.kind) {
-      case "exact": return `${key.start} – ${key.end}`;
-      case "part_of_day": return `${formatScopeAnchor("day", key.date, labels)} ${t(`scopes:part.${key.part}`)}`;
-      default: return formatScopeAnchor(key.kind, key.date, labels);
-    }
-  }
 
   function apply() {
     const ref = picker.single;

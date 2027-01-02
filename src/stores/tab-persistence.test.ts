@@ -115,10 +115,10 @@ describe("reading one tab's stored state", () => {
       .toEqual({ ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] });
   });
 
-  /** What an unreadable saved tab reads as: the defaults, on the preset it was saved under. */
-  const SAVED_TAB_FALLBACK = { ...DEFAULT_TAB_STATE, filter: ALL_FILTER, listFilter: ALL_LIST_FILTER };
+  /** What an unreadable restored tab reads as: the defaults, on the preset it was stored under. */
+  const RESTORED_TAB_FALLBACK = { ...DEFAULT_TAB_STATE, filter: ALL_FILTER, listFilter: ALL_LIST_FILTER };
 
-  it("keeps the preset a saved tab is on", () => {
+  it("keeps the preset a restored tab is on", () => {
     for (const preset of ["all", "plan", "start", "do", "backlog"] as const) {
       const state = parseTabState({ filter: { statusMode: preset }, listFilter: { preset, pills: {} } });
       expect(state.filter.statusMode).toBe(preset);
@@ -126,22 +126,22 @@ describe("reading one tab's stored state", () => {
     }
   });
 
-  it("restores a tab saved on the On Agent option, the shared preset where it was", () => {
+  it("restores a tab stored on the On Agent option, the shared preset where it was", () => {
     const state = parseTabState({ filter: { statusMode: "start" }, listFilter: { preset: "on_agent", pills: {} } });
     expect(state.filter.statusMode).toBe("start");
     expect(state.listFilter.preset).toBe("on_agent");
   });
 
-  it("reads a saved tab that names no preset as All, the default it was saved under", () => {
+  it("reads a restored tab that names no preset as All, the default it was stored under", () => {
     const state = parseTabState({ filter: {}, listFilter: { pills: {} } });
     expect(state.filter.statusMode).toBe("all");
     expect(state.listFilter.preset).toBe("all");
   });
 
   it("falls back to the defaults for a tab whose stored state is missing or nonsense", () => {
-    expect(parseTabState(undefined)).toEqual(SAVED_TAB_FALLBACK);
-    expect(parseTabState("not an object")).toEqual(SAVED_TAB_FALLBACK);
-    expect(parseTabState({ view: 7, filter: null, listFilter: [], subtreeRootId: 42 })).toEqual(SAVED_TAB_FALLBACK);
+    expect(parseTabState(undefined)).toEqual(RESTORED_TAB_FALLBACK);
+    expect(parseTabState("not an object")).toEqual(RESTORED_TAB_FALLBACK);
+    expect(parseTabState({ view: 7, filter: null, listFilter: [], subtreeRootId: 42 })).toEqual(RESTORED_TAB_FALLBACK);
   });
 });
 
@@ -367,7 +367,7 @@ describe("an opened habit history", () => {
   it("survives a reload of the whole strip", () => {
     localStorage.setItem(windowTabsKey(BOOTSTRAP_WINDOW_LABEL), JSON.stringify({
       activeTabId: "tab-1",
-      tabs: [{ id: "tab-1", title: null, customTitle: null, state: { expandedHabitGroupIds: [`habitrun-${storedRowId(7)}-virtual`] } }],
+      tabs: [{ id: "tab-1", title: null, customTitle: null, pinned: false, saved: null, state: { expandedHabitGroupIds: [`habitrun-${storedRowId(7)}-virtual`] } }],
     }));
 
     reloadTabs();
@@ -391,7 +391,7 @@ describe("one stored strip per window", () => {
   function strip(title: string) {
     return {
       activeTabId: "tab-1",
-      tabs: [{ id: "tab-1", title, customTitle: null, state: DEFAULT_TAB_STATE }],
+      tabs: [{ id: "tab-1", title, customTitle: null, pinned: false, saved: null, state: DEFAULT_TAB_STATE }],
     };
   }
 
@@ -454,13 +454,14 @@ describe("one stored strip per window", () => {
 
 describe("a tab handed over by another window", () => {
   it("reads back as the tab that was sent", () => {
-    const sent = { id: "tab-9", title: "Bugfixes", customTitle: "Left", state: DEFAULT_TAB_STATE };
+    const sent = { id: "tab-9", title: "Bugfixes", customTitle: "Left", pinned: true, saved: null, state: DEFAULT_TAB_STATE };
 
     const received = parsePersistedTab(JSON.parse(JSON.stringify(sent)));
 
     expect(received?.id).toBe("tab-9");
     expect(received?.title).toBe("Bugfixes");
     expect(received?.customTitle).toBe("Left");
+    expect(received?.pinned).toBe(true);
   });
 
   it("is refused when it carries no id, rather than opening a tab nothing can explain", () => {
@@ -474,7 +475,7 @@ describe("a tab handed over by another window", () => {
     const before = useTabsStore.getState().tabs[0]?.id;
 
     useTabsStore.getState().adoptTab({
-      id: "tab-9", title: "Arrived", customTitle: null, state: DEFAULT_TAB_STATE,
+      id: "tab-9", title: "Arrived", customTitle: null, pinned: false, saved: null, state: DEFAULT_TAB_STATE,
     });
 
     const { tabs, activeTabId } = useTabsStore.getState();
@@ -487,7 +488,7 @@ describe("a tab handed over by another window", () => {
     const existing = useTabsStore.getState().tabs[0];
 
     useTabsStore.getState().adoptTab({
-      id: existing?.id ?? "", title: "Back again", customTitle: null, state: DEFAULT_TAB_STATE,
+      id: existing?.id ?? "", title: "Back again", customTitle: null, pinned: false, saved: null, state: DEFAULT_TAB_STATE,
     });
 
     const { tabs, activeTabId } = useTabsStore.getState();
@@ -511,5 +512,57 @@ describe("a strip saved before row ids were UUIDs", () => {
   it("leaves a key that is already a UUID key alone", () => {
     const key = `goal-${storedRowId(2)}`;
     expect(parseTabState({ subtreeRootId: key }).subtreeRootId).toBe(key);
+  });
+});
+
+describe("pins in a stored strip", () => {
+  /** A strip as a build from before pins wrote it: no `pinned` on any tab. */
+  const beforePins = {
+    activeTabId: "two",
+    tabs: [
+      { id: "one", title: null, customTitle: "Today", state: DEFAULT_TAB_STATE },
+      { id: "two", title: "CODE", customTitle: null, state: { ...DEFAULT_TAB_STATE, subtreeRootId: "project-1" } },
+      { id: "three", title: null, customTitle: null, state: DEFAULT_TAB_STATE },
+    ],
+  };
+
+  it("restores a strip from before pins with every tab, in its order, none pinned", () => {
+    localStorage.setItem(windowTabsKey("main"), JSON.stringify(beforePins));
+
+    const strip = readPersistedTabs("main");
+
+    expect(strip?.tabs).toEqual(beforePins.tabs.map((tab) => ({ ...tab, pinned: false, saved: null })));
+    expect(strip?.activeTabId).toBe("two");
+  });
+
+  it("reads anything but true as not pinned", () => {
+    expect(parsePersistedTab({ id: "a", pinned: "yes" })?.pinned).toBe(false);
+    expect(parsePersistedTab({ id: "a", pinned: 1 })?.pinned).toBe(false);
+  });
+
+  it("puts a pinned tab stored out of place back among the pinned ones", () => {
+    const [one, two, three] = beforePins.tabs;
+    localStorage.setItem(windowTabsKey("main"), JSON.stringify({
+      activeTabId: "one",
+      tabs: [one, two, { ...three, pinned: true, saved: null }],
+    }));
+
+    const strip = readPersistedTabs("main");
+
+    expect(strip?.tabs.map((tab) => tab.id)).toEqual(["three", "one", "two"]);
+    expect(strip?.activeTabId).toBe("one");
+  });
+});
+
+describe("the scope a stored tab follows", () => {
+  const stored = (planScopeFollows: unknown) =>
+    parseTabState({ filter: { planScope: { kind: "week", date: "2026-12-27" }, planScopeFollows } }).filter;
+
+  it("is kept", () => {
+    expect(stored("week").planScopeFollows).toBe("week");
+  });
+
+  it.each(["fortnight", "part_of_day", "exact", 3, null])("is dropped when it is %s", (value) => {
+    expect("planScopeFollows" in stored(value)).toBe(false);
   });
 });

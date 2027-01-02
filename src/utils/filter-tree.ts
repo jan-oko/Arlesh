@@ -5,6 +5,7 @@ import { VERDICT } from "@/api/verdict";
 import { EXPECTATION_STATUS } from "@/api/expectation-status";
 import type { ScopeKey } from "@/api/scopes";
 import type { TimeScope } from "@/api/time-scope";
+import type { CanonicalKind } from "@/utils/scope-ref";
 import { intervalContains, intervalsOverlap } from "@/utils/scope-interval";
 import { keyWindow, timeScopeWindowOf } from "@/utils/scope-window";
 
@@ -80,12 +81,17 @@ export interface FilterState {
   /**
    * The **Delegated** pill (Task 269): off drops a delegated Task under Plan and Start, `include`
    * keeps it there, `exclude` hides it with its subtree under every preset. Absent reads as off — a
-   * tab saved before the pill existed. Mirrors `BoardFilter::delegated`.
+   * restored tab from before the pill existed. Mirrors `BoardFilter::delegated`.
    */
   delegatedMode?: DelegatedMode;
   /** The Plan preset's scope narrowing: under Plan, a Task shows only when its effective Time
    * Scope matches this scope. `null` narrows nothing. Persisted with the tab. */
   planScope: ScopeKey | null;
+  /**
+   * The kind of current scope `planScope` follows, in a tab opened from or saved as "always the
+   * current one" (ADR 0023, decision 5); absent for a fixed scope. No filter rule reads it.
+   */
+  planScopeFollows?: CanonicalKind;
   /**
    * How `planScope` matches. **Not persisted with the tab**: it is an app-wide preference, and the
    * views fill it in from that (see `use-board-filter`). Absent reads as `contained`.
@@ -172,7 +178,7 @@ export function isDelegated(node: MindmapNode): boolean {
   return node.kind === "task" && node.delegate !== undefined && node.delegate !== null;
 }
 
-/** The Delegated pill's mode, a tab saved before the pill existed reading as off. */
+/** The Delegated pill's mode, a restored tab from before the pill existed reading as off. */
 export function delegatedModeOf(f: FilterState): DelegatedMode {
   return f.delegatedMode ?? "inactive";
 }

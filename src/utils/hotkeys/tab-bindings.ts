@@ -3,7 +3,7 @@ import type { Binding } from "./chord";
 /** What the tab bindings act on. */
 export interface TabContext {
   /**
-   * Whether a modal or an inline editor holds the keyboard. Only the tear-off reads it — see the
+   * Whether a modal or an inline editor holds the keyboard. The tear-off and the saved-tab chords read it — see the
    * table's note on why that one chord is guarded where the rest are not.
    */
   isInputCaptured: boolean;
@@ -14,6 +14,8 @@ export interface TabContext {
   onNextTab: () => void;
   onPreviousTab: () => void;
   onJumpToTab: (position: number) => void;
+  onSaveTab: () => void;
+  onOpenSavedTabs: () => void;
 }
 
 /** The nine positional jumps, declared from one shape so the table cannot drift out of step. */
@@ -41,11 +43,13 @@ const JUMP_BINDINGS: readonly Binding<TabContext>[] = [1, 2, 3, 4, 5, 6, 7, 8, 9
  * about.
  *
  * `Ctrl+Alt+N` reads as "the same thing, but with what I am holding" — the tab comes out into the
- * new window. It is the **one guarded binding in this table**, and the difference is real rather
+ * new window. It is **guarded**, and the difference is real rather
  * than cautious: a tear-off carries the tab's *persisted* state across, and an open modal or
  * inline editor is React state inside the tab, not persisted. So tearing off from under one would
  * silently drop whatever is being typed into it. `Ctrl+W` loses it too, but a close is a gesture
  * that says "throw this away"; a move that quietly drops the contents is a different thing.
+ *
+ * `Ctrl+D` and `Ctrl+B` are guarded too, as each may open a field or a menu over whatever is there.
  *
  * `Ctrl+W` and `Ctrl+N` are the app's, not the window's — the dispatcher takes the event in the
  * capture phase and calls `preventDefault`, and Arlesh declares no native menu accelerator that
@@ -98,4 +102,23 @@ export const TAB_BINDINGS: readonly Binding<TabContext>[] = [
     run: (c) => c.onPreviousTab(),
   },
   ...JUMP_BINDINGS,
+  {
+    id: "tabs.save",
+    section: "tabs",
+    chord: { code: "KeyD", ctrl: true },
+    labelKey: "saveTab",
+    when: (c) => !c.isInputCaptured,
+    allowRepeat: false,
+    run: (c) => c.onSaveTab(),
+  },
+  {
+    id: "tabs.savedList",
+    section: "tabs",
+    chord: { code: "KeyB", ctrl: true },
+    labelKey: "savedTabs",
+    // The open menu holds the keyboard itself, and closes on a second Ctrl+B.
+    when: (c) => !c.isInputCaptured,
+    allowRepeat: false,
+    run: (c) => c.onOpenSavedTabs(),
+  },
 ];

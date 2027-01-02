@@ -28,12 +28,12 @@ const INTEGER_KEY = /^([a-z]+)-(\d+)$/;
 const HABIT_RUN_KEY = /^habitrun-(\d+)-((?:virtual|(?:day|week|month|season|year|part)-.*))$/;
 
 /**
- * A node's display key as a saved tab spelled it before the move (`task-12`, `habitrun-5-…-virtual`),
+ * A node's display key as a restored tab's stored state spells it before the move (`task-12`, `habitrun-5-…-virtual`),
  * rewritten to the key the same row has now (`task-<uuid>`). Any other string — already a UUID
  * key, a minted Expectation key, `root` — comes back unchanged. A minted Expectation key hashed
- * the integer and cannot be recovered; a saved one falls back to the root as any stale key does.
+ * the integer and cannot be recovered; a stored one falls back to the root as any stale key does.
  */
-export function upgradeSavedNodeKey(key: string): string {
+export function upgradeStoredNodeKey(key: string): string {
   const habitRun = HABIT_RUN_KEY.exec(key);
   if (habitRun?.[1] !== undefined && habitRun[2] !== undefined) {
     return `habitrun-${legacyStoredId("flow", Number(habitRun[1]))}-${habitRun[2]}`;
@@ -45,8 +45,8 @@ export function upgradeSavedNodeKey(key: string): string {
   return `${prefix}-${legacyStoredId(kind, Number(plain[2]))}`;
 }
 
-/** A saved tag id: an integer is the old row id of a tag; a string is already a UUID. */
-export function upgradeSavedTagId(value: unknown): string | null {
+/** A stored tag id: an integer is the old row id of a tag; a string is already a UUID. */
+export function upgradeStoredTagId(value: unknown): string | null {
   if (typeof value === "string") return value;
   if (typeof value === "number" && Number.isInteger(value)) return legacyStoredId("domain", value);
   return null;

@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     access::error::AccessError, agents::error::AgentError, domains::error::DomainError,
     error::AppError, flows::error::FlowError, knowledge_base::error::KnowledgeBaseError,
-    scopes::error::ScopeError, tasks::error::TaskError, undo::error::UndoError,
+    saved_tabs::SavedTabError, scopes::error::ScopeError, tasks::error::TaskError,
+    undo::error::UndoError,
 };
 
 /// Stable, machine-readable classification of a [`WireError`].
@@ -126,10 +127,11 @@ impl WireError {
         let error = error.into();
         let kind = kind_of(&error);
         let message = error.to_string();
+        let details = details_of(&error);
         Self {
             kind,
             message,
-            details: None,
+            details,
         }
     }
 
@@ -217,6 +219,16 @@ impl From<AppError> for WireError {
     }
 }
 
+/// The structured payload of an [`AppError`] a client acts on beyond its kind, if it has one.
+fn details_of(error: &AppError) -> Option<serde_json::Value> {
+    match error {
+        AppError::SavedTab(SavedTabError::Refused(refusal)) => refusal
+            .reason()
+            .map(|reason| serde_json::json!({ "reason": reason })),
+        _ => None,
+    }
+}
+
 /// Assigns a [`WireErrorKind`] to an [`AppError`], walking into nested
 /// domain errors (e.g. `TaskError::Scope`, `FlowError::Task`) so they carry
 /// the same kind the wrapped error would on its own.
@@ -230,6 +242,7 @@ fn kind_of(error: &AppError) -> WireErrorKind {
         AppError::Undo(inner) => undo_kind(inner),
         AppError::Access(inner) => access_kind(inner),
         AppError::Agents(inner) => agents_kind(inner),
+        AppError::SavedTab(inner) => saved_tab_kind(inner),
         AppError::Database(sqlx::Error::RowNotFound) => WireErrorKind::NotFound,
         AppError::Database(_) => WireErrorKind::Database,
     }
@@ -268,6 +281,15 @@ fn agents_kind(error: &AgentError) -> WireErrorKind {
         AgentError::Entropy(_) | AgentError::Corrupt(_) => WireErrorKind::Internal,
         AgentError::Access(inner) => access_kind(inner),
         AgentError::Database(_) => WireErrorKind::Database,
+    }
+}
+
+/// Classifies a [`SavedTabError`]: every refusal of the rules is the request's.
+fn saved_tab_kind(error: &SavedTabError) -> WireErrorKind {
+    match error {
+        SavedTabError::NotFound(_) => WireErrorKind::NotFound,
+        SavedTabError::Refused(_) => WireErrorKind::InvalidRequest,
+        SavedTabError::Database(_) => WireErrorKind::Database,
     }
 }
 

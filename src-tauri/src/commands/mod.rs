@@ -25,6 +25,7 @@ pub mod replica;
 #[cfg(all(desktop, target_os = "linux"))]
 pub mod reply_window;
 pub mod rules;
+pub mod saved_tabs;
 pub mod scopes;
 pub mod stuck;
 pub mod tasks;

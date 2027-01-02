@@ -93,6 +93,10 @@
     "step_task_status": "change a status",
     "toggle_task_agentic": "change whether a task is agentic",
     "press_commitment_verdict": "judge a commitment",
+    "create_saved_tab": "save a tab",
+    "update_saved_tab": "edit a saved tab",
+    "delete_saved_tab": "delete a saved tab",
+    "move_saved_tab": "move a saved tab",
     "undo": "undo",
     "redo": "redo"
   }

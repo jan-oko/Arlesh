@@ -184,3 +184,29 @@ describe("staged answers", () => {
     expect(edited.digests.total).toBe(recomputeHash(edited.load));
   });
 });
+
+describe("saved tabs", () => {
+  const saved = (id: string, name: string, position: number) =>
+    ({ id, name, place: null, setup: "{}", position, created_at: "2026-11-21T09:00:00" });
+
+  it("keys a Saved Tab by its id and hashes it with the board", () => {
+    const withSaved = load({ ...board(), saved_tabs: [saved("s1", "Today", 0)] });
+
+    expect(entriesOf(withSaved).filter((entry) => entry.collection === "saved_tabs").map((entry) => entry.key)).toEqual(["saved-s1"]);
+    expect(differingCollections(indexBoard(board()).digests.sums, indexBoard(withSaved).digests.sums)).toEqual(["saved_tabs"]);
+  });
+
+  it("applies a tab saved elsewhere to a board that had none, then a rename and a removal", () => {
+    const added = applyBoardChanges(indexBoard(board()), {
+      saved_tabs: { set: [["saved-s1", saved("s1", "Today", 0)] as const], del: [] },
+    });
+    const renamed = applyBoardChanges(added, {
+      saved_tabs: { set: [["saved-s1", saved("s1", "Now", 0)] as const], del: [] },
+    });
+    const removed = applyBoardChanges(renamed, { saved_tabs: { set: [], del: ["saved-s1"] } });
+
+    expect(added.load.saved_tabs).toEqual([saved("s1", "Today", 0)]);
+    expect(renamed.load.saved_tabs).toEqual([saved("s1", "Now", 0)]);
+    expect(removed.load.saved_tabs).toEqual([]);
+  });
+});

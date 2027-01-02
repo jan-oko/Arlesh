@@ -12,7 +12,12 @@ import { carriesTab, encodeTabDrag, TAB_DRAG_TYPE } from "@/utils/tab-drag";
 import { useTabTearOff } from "@/hooks/use-tab-tear-off";
 import { currentWindowLabel } from "@/api/window-label";
 import { boxInstanceName } from "@/api/box-instance";
+import ActionIcon from "@/components/ActionIcon/ActionIcon";
 import TabContextMenu from "@/components/TabContextMenu/TabContextMenu";
+import SavedTabsButton from "@/components/SavedTabs/SavedTabsButton";
+import TabDot from "@/components/SavedTabs/TabDot";
+import { useSavedTabMenuItems } from "@/hooks/use-saved-tab-menu-items";
+import { useSavedTabsStore } from "@/stores/use-saved-tabs-store";
 import { useTouchLayout } from "@/hooks/use-media-query";
 import styles from "./TabStrip.module.css";
 
@@ -35,6 +40,7 @@ interface MenuAt {
  * for that — in which case the name wins and the derived label keeps being maintained underneath
  * it. One showing the whole tree is labelled for that rather than left nameless. Closing is offered
  * three times — an ×, a middle-click and the menu — because each is a gesture somebody already has.
+ * A pinned tab stands first, wears a pin where the × would be, and is asked about before it closes.
  *
  * A drag **inside** the strip reorders. Dropped anywhere on **another** Arlesh window, the tab moves
  * into it; dropped where no Arlesh window takes it, it becomes a window of its own. Drag-out and
@@ -43,17 +49,23 @@ interface MenuAt {
  * for anyone who would rather not drag.
  */
 export default function TabStrip() {
-  const { t } = useTranslation(["common"]);
+  const { t } = useTranslation(["common", "savedTabs"]);
   const tabs = useTabsStore((s) => s.tabs);
   const activeTabId = useTabsStore((s) => s.activeTabId);
   const activateTab = useTabsStore((s) => s.activateTab);
   const moveTab = useTabsStore((s) => s.moveTab);
+  const setPinned = useTabsStore((s) => s.setPinned);
+  const savedRows = useSavedTabsStore((s) => s.rows);
   const { openTab, closeTab, tearOffTab, moveTabToWindow } = useTabCommands();
   const { editingId, start, commit, cancel } = useTabRename();
   const { windows, refresh: refreshWindows } = useBoardWindows();
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const savedItems = useSavedTabMenuItems(
+    tabs.find((tab) => tab.id === menuAt?.tabId),
+    menuAt === null ? null : { x: menuAt.x, y: menuAt.y },
+  );
   const isTouchLayout = useTouchLayout();
 
   // Every window takes a dragged tab anywhere on it, and hands over the tabs other windows take.
@@ -135,6 +147,7 @@ export default function TabStrip() {
 
   const wholeTree = t("common:tabWholeTree");
   const boxName = boxInstanceName();
+  const menuPinned = tabs.find((tab) => tab.id === menuAt?.tabId)?.pinned === true;
 
   // The phone layout shows one tab and no strip (docs/spec/touch.md); the tab chords still work
   // from a keyboard.
@@ -144,10 +157,22 @@ export default function TabStrip() {
     <div className={styles.strip} role="tablist" aria-label={t("common:tabs")}>
       {tabs.map((tab, index) => {
         const label = tabLabel(tab, wholeTree);
+        const linked = tab.saved;
+        const savedName = linked === null
+          ? undefined
+          : savedRows === null ? linked.base.name : savedRows.find((row) => row.id === linked.id)?.name;
+        const tooltip = savedName === undefined ? label : t("savedTabs:linkedTip", { label, name: savedName });
+        const classes = [
+          styles.tab,
+          tab.id === activeTabId ? styles.tabActive : "",
+          draggingIndex === index ? styles.tabDragging : "",
+          tab.pinned ? styles.tabPinned : "",
+          tab.pinned && tabs[index + 1]?.pinned === false ? styles.tabLastPinned : "",
+        ].filter(Boolean).join(" ");
         return (
           <div
             key={tab.id}
-            className={`${styles.tab}${tab.id === activeTabId ? ` ${styles.tabActive}` : ""}${draggingIndex === index ? ` ${styles.tabDragging}` : ""}`}
+            className={classes}
             draggable={editingId !== tab.id}
             onDragStart={(e) => startDrag(e, tab.id, index)}
             onDragEnd={() => endDrag(tab.id)}
@@ -156,6 +181,7 @@ export default function TabStrip() {
             onAuxClick={(e) => { if (e.button === MIDDLE_BUTTON) { e.preventDefault(); closeTab(tab.id); } }}
             onContextMenu={(e) => { e.preventDefault(); openMenu({ tabId: tab.id, x: e.clientX, y: e.clientY }); }}
           >
+            <TabDot tab={tab} />
             {editingId === tab.id ? (
               <input
                 ref={inputRef}
@@ -178,26 +204,33 @@ export default function TabStrip() {
                 role="tab"
                 aria-selected={tab.id === activeTabId}
                 className={styles.label}
-                title={label}
+                title={tooltip}
                 onClick={() => activateTab(tab.id)}
               >
                 {label}
               </button>
             )}
-            <button
-              type="button"
-              className={styles.close}
-              aria-label={t("common:closeTab")}
-              onClick={() => closeTab(tab.id)}
-            >
-              <span aria-hidden="true">{CLOSE_ICON}</span>
-            </button>
+            {tab.pinned ? (
+              <span className={styles.pin} role="img" aria-label={t("common:tabPinned")}>
+                <ActionIcon name="pin" size={13} />
+              </span>
+            ) : (
+              <button
+                type="button"
+                className={styles.close}
+                aria-label={t("common:closeTab")}
+                onClick={() => closeTab(tab.id)}
+              >
+                <span aria-hidden="true">{CLOSE_ICON}</span>
+              </button>
+            )}
           </div>
         );
       })}
       <button type="button" className={styles.add} aria-label={t("common:newTab")} onClick={openTab}>
         <span aria-hidden="true">{ADD_ICON}</span>
       </button>
+      <SavedTabsButton />
       {boxName !== null && (
         <span className={styles.box} title={boxName} data-testid="box-branch">
           {boxName}
@@ -208,6 +241,9 @@ export default function TabStrip() {
           x={menuAt.x}
           y={menuAt.y}
           onRename={() => start(menuAt.tabId)}
+          pinned={menuPinned}
+          onTogglePin={() => setPinned(menuAt.tabId, !menuPinned)}
+          savedItems={savedItems}
           // Tearing off the only tab would move the window rather than divide it, so the entry is
           // absent rather than present and inert.
           onTearOff={tabs.length > 1 ? () => tearOffTab(menuAt.tabId) : null}

@@ -114,6 +114,15 @@ pub struct Op {
     pub entry: stuck::Entry,
 }
 
+impl Op {
+    /// Whether this is only a request to the server: neither predicted nor an undo or redo. It
+    /// changes nothing on the board until the server answers it, so its refusal takes nothing back
+    /// and undo looks past it to the newest change (ADR 0023, decision 2).
+    fn is_request(&self) -> bool {
+        self.local.is_none() && self.undo.is_none() && !self.redo
+    }
+}
+
 /// An undo that may be answered by cancelling the newest write, unsent.
 pub struct UndoAnswer {
     /// Delivers the summary of what was cancelled, or `None` when the press is spent.
@@ -226,6 +235,11 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Where the newest pending operation that is not only a request stands: what undo reaches.
+    fn newest_change(&self) -> Option<usize> {
+        self.pending.iter().rposition(|item| !item.op.is_request())
+    }
+
     /// Starts the buffer again from `position`, after a snapshot.
     pub fn reset_buffer(&mut self, position: i64) {
         self.buffer = Buffer {
@@ -813,7 +827,9 @@ impl Syncer {
             Err(error) => {
                 item.state = State::Refused;
                 item.refusal = Some(error);
-                self.queue.refusals += 1;
+                if !item.op.is_request() {
+                    self.queue.refusals += 1;
+                }
             }
         }
         // The wait for the events to catch up runs from the newest answer, not the first of a burst.
@@ -940,8 +956,11 @@ impl Syncer {
                     }
                 }
                 State::Refused => {
-                    refused += 1;
-                    lost.extend(item.subjects.iter().cloned());
+                    // A refused request took nothing back: only its caller is told.
+                    if !item.op.is_request() {
+                        refused += 1;
+                        lost.extend(item.subjects.iter().cloned());
+                    }
                     if let (Some(fail), Some(error)) = (item.op.fail.take(), item.refusal.take()) {
                         fail(error);
                     }
@@ -1143,7 +1162,7 @@ impl Syncer {
     /// The press on undo while the newest write is still unsent: cancels it on the Replica and
     /// sends nothing. `false` when it has to go to the server instead.
     async fn cancel_unsent(&mut self, op: &mut Op) -> bool {
-        // The newest press is the tail: a press parked behind the provisional guard may be newer
+        // The newest press is the newest change queued, whatever requests follow it: a press parked behind the provisional guard may be newer
         // than anything queued, and it has predicted nothing, so cancelling it needs no rollback.
         let newest_parked = self
             .queue
@@ -1153,7 +1172,8 @@ impl Syncer {
             .filter(|(_, parked)| parked.local.is_some())
             .max_by_key(|(_, parked)| parked.submitted)
             .map(|(index, parked)| (index, parked.submitted));
-        let newest_queued = self.queue.pending.back().map(|tail| tail.op.submitted);
+        let tail = self.queue.newest_change();
+        let newest_queued = tail.map(|index| self.queue.pending[index].op.submitted);
         if let Some((index, submitted)) = newest_parked {
             if newest_queued.is_none_or(|queued| submitted > queued) {
                 let mut parked = self.queue.parked.remove(index);
@@ -1169,7 +1189,9 @@ impl Syncer {
                 return true;
             }
         }
-        let Some(tail) = self.queue.pending.back() else {
+        let Some((index, tail)) =
+            tail.and_then(|index| Some((index, self.queue.pending.get(index)?)))
+        else {
             return false;
         };
         let (State::Queued, Some(range)) = (&tail.state, tail.range) else {
@@ -1178,7 +1200,7 @@ impl Syncer {
         let Ok(entries) = replica::cancel(&self.factory, range).await else {
             return false;
         };
-        self.queue.pending.pop_back();
+        self.queue.pending.remove(index);
         self.queue.cancelled += 1;
         self.unchecked = true;
         let summary = StackedGesture::new(GestureId("cancelled".to_owned()), entries)
@@ -1198,7 +1220,7 @@ impl Syncer {
 
     /// The summary of the newest write that is still unsent, for the undo status.
     pub(super) async fn unsent_tail(&mut self) -> Option<GestureSummary> {
-        let tail = self.queue.pending.back()?;
+        let tail = self.queue.pending.get(self.queue.newest_change()?)?;
         let (State::Queued, Some(range)) = (&tail.state, tail.range) else {
             return None;
         };

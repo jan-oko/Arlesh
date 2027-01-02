@@ -13,9 +13,11 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::model::{RowChange, SourceDelta, SourceHead, StoredRow};
 
-/// Tables that stay on the server: the undo journal's exclusions (credentials, pairings, push
-/// registrations, the journal itself) and the change log's own two tables. `scripts/generate-undo-triggers.sh`
-/// holds the same list, and `replication::tests` checks the schema against it.
+/// Tables that stay on the server: credentials, pairings, push registrations, the journal and the
+/// change log's own two tables. Each is also left off the undo journal
+/// ([`crate::undo::EXCLUDED_TABLES`]), but not every table left off it stays on the server:
+/// `saved_tabs` travels. `scripts/generate-undo-triggers.sh` holds the same list, and
+/// `replication::tests` checks the schema against it.
 pub const UNREPLICATED_TABLES: &[&str] = &[
     "undo_context",
     "undo_journal",

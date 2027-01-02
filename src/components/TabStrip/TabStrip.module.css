@@ -33,6 +33,24 @@
   height: 26px;
 }
 
+/* A pinned tab keeps its full label: it neither shrinks nor truncates. */
+.tabPinned {
+  flex-shrink: 0;
+  max-width: none;
+  padding-inline-end: var(--space-2);
+}
+
+/* The small gap between the pinned tabs and the others. */
+.tabLastPinned {
+  margin-inline-end: var(--space-2);
+}
+
+.pin {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
 .tab:hover {
   background: var(--surface-raised);
 }

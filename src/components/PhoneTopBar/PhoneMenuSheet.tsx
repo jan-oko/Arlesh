@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import BottomSheet from "@/components/BottomSheet/BottomSheet";
 import PlanScopeField from "@/components/ScopePicker/PlanScopeField";
+import { usePlanScopeHint } from "@/hooks/use-plan-scope-hint";
 import { useFilterStore } from "@/stores/use-filter-store";
-import { useDisplayStore } from "@/stores/use-display-store";
 import { useHelpStore } from "@/stores/use-help-store";
 import { useHotkeysStore } from "@/stores/use-hotkeys-store";
 import { TOUCH_ONLY_QUERY, useMediaQuery } from "@/hooks/use-media-query";
@@ -22,7 +22,7 @@ export default function PhoneMenuSheet({ showPlanScope, onOpenSettings, onClose 
   const setFilterPopover = useFilterStore((s) => s.setFilterPopover);
   const planScope = useFilterStore((s) => s.filter.planScope);
   const setPlanScope = useFilterStore((s) => s.setPlanScope);
-  const planScopeOverlapping = useDisplayStore((s) => s.planScopeOverlapping);
+  const planScopeHint = usePlanScopeHint();
   const toggleHotkeys = useHotkeysStore((s) => s.toggle);
   const showHelp = useHelpStore((s) => s.show);
   const openPalette = usePaletteStore((s) => s.open);
@@ -43,7 +43,7 @@ export default function PhoneMenuSheet({ showPlanScope, onOpenSettings, onClose 
             <PlanScopeField
               value={planScope}
               onChange={setPlanScope}
-              hint={planScopeOverlapping ? t("filter:planScopeHintOverlapping") : t("filter:planScopeHint")}
+              hint={planScopeHint}
             />
           </li>
         )}

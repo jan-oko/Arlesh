@@ -175,17 +175,35 @@ for the tabs anywhere.
   the derived label) is a small muted line under the title, starting at the title's left edge: in
   portrait, under the `‹`. A tab with no name of its own has no second line, and with one tab no
   name is shown. The breadcrumb's own taps are unchanged.
-- **The tab list** is a bottom sheet under the hint *Hold a tab to rename it*. A row is the view's
+- **The tab list** is a bottom sheet headed *Open tabs*, under the hint *Hold one for more*. A row is the view's
   icon, the tab's label (its name, else its root; the whole tree is **Arlesh**, as in the title)
   and beneath it `root · view · preset` (the root only for a named tab; the preset is the one the
   chip would show for that tab). The open tab is highlighted. An **×** closes a tab; the only tab
-  has none. **+ New tab here** does what `Ctrl+T` does. A tap on a row switches to it and closes the
+  has none. A [linked](tabs.md#saved-tabs) tab that has changed has the dot after its label.
+  **+ New tab here** does what `Ctrl+T` does. A tap on a row switches to it and closes the
   list. A long list scrolls, and opens with the current tab in view. Full screen closes the list.
-- **Rename.** A long-press on a row (the usual time and slop, with the short vibration) turns its
-  label into a text field **when the finger lifts**, focused with the text selected, the derived
+- **Holding a tab** (user, 2027-01-02; before, it renamed at once). A long-press on a row (the usual
+  time and slop, with the short vibration) opens that tab's menu in place under the row **when the
+  finger lifts**: **Rename**; **Pin** or **Unpin**; **Save tab…**, or for a linked tab **Update**, **Back
+  to saved** (once it differs) and **Save as new…**; and **Close tab**, left out for the only tab. A
+  second hold, a tap elsewhere or **Android's back** closes the menu and leaves the list open. The lift
+  never also switches tabs.
+- **Pinned tabs** (user, 2027-01-02) are this phone's own and behave as [on the
+  desktop](tabs.md#pinned-tabs): first in the list, a small gap after them, a **pin** where the × would
+  be. They close only from the hold menu, which asks first. The grip moves a tab within its own group,
+  and swipes follow the list's order.
+- **Saved tabs** (user, 2027-01-02) have one row at the bottom of the list, *Saved tabs* with their
+  number. It opens them **as a submenu in the same sheet**, with a back arrow. At the top are the open
+  tab's own actions (Save, or Update, Back to saved and Save as new), then the search and the list, as in
+  the [desktop's menu](tabs.md#saved-tabs): each row has its grip and its **⋯**. Saving, renaming, removing and
+  reordering stay in the submenu. Opening a saved tab closes the sheet. **Android's back** and the arrow
+  go back one level: from a field to the submenu, from the submenu to the open tabs, then out. An Undo
+  toast shows above the sheet.
+- **Rename**, from that menu, turns the row's
+  label into a text field, focused with the text selected, the derived
   label as the placeholder. A **tick** (Done) takes the ×'s place. The tick, the keyboard's Done and
   tapping elsewhere save; **Android's back** cancels and leaves the list open, and the next back
-  closes it. An empty name takes the name off. The lift never also switches tabs.
+  closes it. An empty name takes the name off.
 - **Swipes** on the action bar and the bottom navigation, with one finger: left goes to the next
   tab and right to the previous, **stopping at the ends**; up opens the list. A swipe never also presses the button it began on or fires
   its long-press; a finger held still for the long-press time is no swipe. With one tab a sideways
@@ -604,8 +622,8 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Long-press the hot square | Opens the command palette |
 | Everywhere | Swipe the bottom bars sideways | Left goes to the next tab, right to the previous, stopping at the ends |
 | Everywhere | Swipe the bottom bars up | Opens the tab list |
-| Everywhere | Long-press a tab in the tab list | Renames it, once the finger lifts |
-| Everywhere | Drag a tab's handle in the tab list | Moves it in the tab order |
+| Everywhere | Long-press a tab in the tab list | Opens its menu, once the finger lifts |
+| Everywhere | Drag a tab's handle in the tab list | Moves it in the tab order, within the pinned tabs or the others |
 | Everywhere | Long-press a search result | Opens its editor over the search, once the finger lifts |
 | Everywhere | Swipe a search result right | Steps its status, as Alt+Enter does; the search stays open |
 | Everywhere | Swipe a search result left | Shows its card over the search, as Alt+S does |

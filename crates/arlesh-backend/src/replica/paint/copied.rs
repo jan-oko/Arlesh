@@ -55,11 +55,12 @@ fn part(collection: Collection) -> Part {
         Collection::FlowDependencies => Part::About(&["dependent_id", "flow_id", "depends_on_id"]),
         Collection::Facts => Part::Facts,
         // A Habit's progress and a short id are worked out for the new node, and neither the
-        // agent's activity nor a staged answer is copied.
+        // agent's activity, a staged answer nor a Saved Tab is copied.
         Collection::Habits
         | Collection::ShortIds
         | Collection::AgentActivity
-        | Collection::AnswerDrafts => Part::Nothing,
+        | Collection::AnswerDrafts
+        | Collection::SavedTabs => Part::Nothing,
     }
 }
 

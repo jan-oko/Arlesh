@@ -2,7 +2,8 @@
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
-  z-index: 200;
+  /* Above a bottom sheet (210): a warning may be asked from one. */
+  z-index: 220;
   display: flex;
   align-items: center;
   justify-content: center;

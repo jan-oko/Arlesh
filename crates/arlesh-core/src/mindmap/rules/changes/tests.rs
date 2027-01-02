@@ -4,6 +4,7 @@
 use super::*;
 use crate::nodes::id::tid;
 use crate::nodes::id::tkey;
+use crate::saved_tabs::model::SavedTab;
 use serde_json::{json, Value};
 
 const CORPUS: &str = concat!(
@@ -99,6 +100,12 @@ fn base() -> Value {
         "agent_activity": {"review": 0, "waits": 0, "on_agent": 1},
         "answer_drafts": [
             {"wait_id": tid(30), "answer": "blue", "verdict": null, "saved_at": "2026-11-21T09:00:00"}
+        ],
+        "saved_tabs": [
+            {"id": tid(40), "name": "Today é \"quoted\"", "place": {"kind": "domain", "id": tid(2)},
+             "setup": "{\"zoom\": 2.50,\n\"é\":[]}", "position": 0, "created_at": "2026-11-21T09:00:00"},
+            {"id": tid(41), "name": "All", "place": null, "setup": "{}", "position": 1,
+             "created_at": "2026-11-21T09:00:00"}
         ]
     })
 }
@@ -260,6 +267,31 @@ fn cases() -> Vec<(&'static str, Value, Value)> {
             before.clone(),
             edited(&|b| {
                 b.as_object_mut().unwrap().remove("agent_activity");
+            }),
+        ),
+        (
+            "a tab saved on another device",
+            before.clone(),
+            edited(&|b| {
+                b["saved_tabs"].as_array_mut().unwrap().push(json!(
+                    {"id": tid(42), "name": "Bugfixes", "place": {"kind": "habitrun", "id": "a-b-virtual"},
+                     "setup": "{}", "position": 2, "created_at": "2026-11-21T09:05:00"}
+                ));
+            }),
+        ),
+        (
+            "a saved tab moved, the two it passed renumbered",
+            before.clone(),
+            edited(&|b| {
+                b["saved_tabs"][0]["position"] = json!(1);
+                b["saved_tabs"][1]["position"] = json!(0);
+            }),
+        ),
+        (
+            "a saved tab removed",
+            before.clone(),
+            edited(&|b| {
+                b["saved_tabs"].as_array_mut().unwrap().remove(1);
             }),
         ),
         (
@@ -483,6 +515,7 @@ fn written_back(collection: Collection, json: &str) -> String {
         Collection::Facts => through::<NodeFacts>(json),
         Collection::AgentActivity => through::<AgentActivity>(json),
         Collection::AnswerDrafts => through::<AnswerDraft>(json),
+        Collection::SavedTabs => through::<SavedTab>(json),
     }
 }
 

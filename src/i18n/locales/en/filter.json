@@ -41,6 +41,12 @@
   "planScopeClear": "Clear",
   "planScopeApply": "Apply",
   "planScopePicker": "Plan scope picker",
+  "planScopeFollows": {
+    "day": "Always the current day",
+    "week": "Always the current week",
+    "month": "Always the current month",
+    "season": "Always the current season"
+  },
   "planScopeHint": "Shows only Tasks whose Time Scope is within this scope.",
   "planScopeHintOverlapping": "Shows only Tasks whose Time Scope overlaps this scope.",
   "switchesLabel": "Switches",

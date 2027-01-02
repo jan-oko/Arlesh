@@ -51,6 +51,7 @@ from arlesh.models import (
     CreateFlowRequest,
     CreateGoalRequest,
     CreateInfoRequest,
+    CreateSavedTabRequest,
     CreateTaskRequest,
     Dependency,
     DependencyExpectation,
@@ -88,10 +89,12 @@ from arlesh.models import (
     MaterializedFlow,
     McpAccessCatalogue,
     MindmapLoad,
+    MoveSavedTabRequest,
     NodeTable,
     PlanClampTarget,
     Reconcile,
     ReparentConflicts,
+    SavedTab,
     SendOutcome,
     SendRequest,
     SetRecurrenceRequest,
@@ -115,6 +118,7 @@ from arlesh.models import (
     UpdateFlowRequest,
     UpdateGoalRequest,
     UpdateInfoRequest,
+    UpdateSavedTabRequest,
     UpdateSpawnedWaitRequest,
     UpdateTaskRequest,
     VerdictPress,
@@ -820,6 +824,24 @@ class Database(ABC):
     @abstractmethod
     async def remove_mcp_root(self, node_kind: NodeTable, node_id: str) -> None:
         """Stops one node being an MCP root."""
+
+    @abstractmethod
+    async def create_saved_tab(self, request: CreateSavedTabRequest) -> SavedTab:
+        """Saves a tab. An id that is already saved writes nothing and answers with what is
+        stored. The list comes with the board."""
+
+    @abstractmethod
+    async def update_saved_tab(self, id: str, request: UpdateSavedTabRequest) -> SavedTab:
+        """Replaces a saved tab's name, place and setup, unless it changed since the caller
+        read it."""
+
+    @abstractmethod
+    async def delete_saved_tab(self, id: str) -> None:
+        """Deletes a saved tab. Passes when there is none."""
+
+    @abstractmethod
+    async def move_saved_tab(self, id: str, request: MoveSavedTabRequest) -> None:
+        """Moves a saved tab in the list."""
 
     @abstractmethod
     async def list_agents(self) -> AgentsOverview:
@@ -1625,6 +1647,18 @@ class Arlesh(Database):
     async def remove_mcp_root(self, node_kind: NodeTable, node_id: str) -> None:
         await self._call(_NOTHING, "remove_mcp_root", node_kind=node_kind, node_id=node_id)
 
+    async def create_saved_tab(self, request: CreateSavedTabRequest) -> SavedTab:
+        return await self._call(_SAVED_TAB, "create_saved_tab", request=request)
+
+    async def update_saved_tab(self, id: str, request: UpdateSavedTabRequest) -> SavedTab:
+        return await self._call(_SAVED_TAB, "update_saved_tab", id=id, request=request)
+
+    async def delete_saved_tab(self, id: str) -> None:
+        await self._call(_NOTHING, "delete_saved_tab", id=id)
+
+    async def move_saved_tab(self, id: str, request: MoveSavedTabRequest) -> None:
+        await self._call(_NOTHING, "move_saved_tab", id=id, request=request)
+
     async def list_agents(self) -> AgentsOverview:
         return await self._call(_AGENTS, "list_agents")
 
@@ -1759,6 +1793,7 @@ _SPAWNED_WAIT = TypeAdapter(SpawnedWait)
 _ANSWER_DRAFT = TypeAdapter(AnswerDraft)
 _SEND_OUTCOME = TypeAdapter(SendOutcome)
 _INFO = TypeAdapter(Info)
+_SAVED_TAB = TypeAdapter(SavedTab)
 _DOMAIN = TypeAdapter(Domain)
 _DOMAINS = TypeAdapter(list[Domain])
 _FLOW = TypeAdapter(Flow)

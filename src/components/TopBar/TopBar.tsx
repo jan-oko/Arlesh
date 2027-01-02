@@ -11,7 +11,7 @@ import FilterChips from "@/components/FilterChips/FilterChips";
 import FilterSearchModal from "@/components/FilterSearchModal/FilterSearchModal";
 import Select from "@/components/Select/Select";
 import PlanScopeField from "@/components/ScopePicker/PlanScopeField";
-import { useDisplayStore } from "@/stores/use-display-store";
+import { usePlanScopeHint } from "@/hooks/use-plan-scope-hint";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
 import { useSettingsStore } from "@/stores/use-settings-store";
 import SubtreeBreadcrumb from "./SubtreeBreadcrumb";
@@ -34,7 +34,7 @@ export default function TopBar() {
   const { t } = useTranslation(["common", "listView", "planView", "zenView", "filter"]);
   const planScope = useFilterStore((s) => s.filter.planScope);
   const setPlanScope = useFilterStore((s) => s.setPlanScope);
-  const planScopeOverlapping = useDisplayStore((s) => s.planScopeOverlapping);
+  const planScopeHint = usePlanScopeHint();
   // Popover-open state lives in the store so the Alt+F keyboard shortcut can toggle it too.
   const filterOpen = useFilterStore((s) => s.popoverOpen);
   const setFilterPopover = useFilterStore((s) => s.setFilterPopover);
@@ -124,7 +124,7 @@ export default function TopBar() {
             <PlanScopeField
               value={planScope}
               onChange={setPlanScope}
-              hint={planScopeOverlapping ? t("filter:planScopeHintOverlapping") : t("filter:planScopeHint")}
+              hint={planScopeHint}
             />
           )}
         </div>

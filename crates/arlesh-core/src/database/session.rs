@@ -47,6 +47,7 @@ use crate::nodes::id::RowId;
 use crate::nodes::overlay::OverlayOperator;
 use crate::nodes::relations::RelationOperator;
 use crate::push::PushOperator;
+use crate::saved_tabs::SavedTabOperator;
 use crate::server_pairing::PairingPinOperator;
 use crate::server_tokens::ServerTokenOperator;
 use crate::tasks::answer_drafts::AnswerDraftOperator;
@@ -236,6 +237,11 @@ impl<M: SessionMode> Db<M> {
     /// Expectations — waits that tasks depend on.
     pub fn expectations(&mut self) -> ExpectationOperator<'_> {
         ExpectationOperator::new(self.connection())
+    }
+
+    /// Saved Tabs: named tab setups shared between devices.
+    pub fn saved_tabs(&mut self) -> SavedTabOperator<'_> {
+        SavedTabOperator::new(self.connection())
     }
 
     /// Staged answers: drafts of answers not yet sent.

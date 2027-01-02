@@ -1,4 +1,4 @@
-import type { FilterState, TagFilter } from "@/utils/filter-tree";
+import type { FilterState, StatusMode, TagFilter } from "@/utils/filter-tree";
 import { DEFAULT_FILTER } from "@/utils/filter-tree";
 import type { ListFilterState } from "@/utils/list-filter";
 import { DEFAULT_LIST_FILTER, isListPreset, withCurrentPillDimensions } from "@/utils/list-filter";
@@ -10,7 +10,11 @@ import type { TabState } from "@/stores/tab-stores";
 import { DEFAULT_TAB_STATE } from "@/stores/tab-stores";
 import { mergeFilterDefaults } from "@/stores/persist-merge";
 import { scopeKeyFrom } from "@/utils/scope-key";
-import { upgradeSavedNodeKey, upgradeSavedTagId } from "@/utils/legacy-row-id";
+import { followableKind, followCurrent } from "@/utils/current-scope";
+import { upgradeStoredNodeKey, upgradeStoredTagId } from "@/utils/legacy-row-id";
+import { pinnedFirst } from "@/utils/pinned-tabs";
+import type { SavedLink } from "@/utils/saved-tab-link";
+import type { SavedPlace } from "@/utils/saved-tab-setup";
 import { BOOTSTRAP_WINDOW_LABEL } from "@/api/window-label";
 
 /**
@@ -55,6 +59,10 @@ export interface PersistedTab {
   title: string | null;
   /** The name the user gave the tab, or `null` — including for a tab stored before names existed. */
   customTitle: string | null;
+  /** Pinned on this device; `false` for a tab stored before pins existed. */
+  pinned: boolean;
+  /** The Saved Tab it is linked to; `null` for an ordinary tab, and in a strip stored before. */
+  saved: SavedLink | null;
   state: TabState;
 }
 
@@ -95,8 +103,8 @@ function readStringList(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function upgradeSavedKey(key: string | null): string | null {
-  return key === null ? null : upgradeSavedNodeKey(key);
+function upgradeStoredKey(key: string | null): string | null {
+  return key === null ? null : upgradeStoredNodeKey(key);
 }
 
 /**
@@ -124,35 +132,50 @@ function readViewState(value: unknown): ViewState {
 }
 
 /**
- * What a **saved** tab's missing fields are filled from. It is today's defaults except for the
- * preset: a new tab starts under Plan, but a tab already saved keeps what it was on, and one saved
+ * What a **restored** tab's missing fields are filled from. It is today's defaults except for the
+ * preset: a new tab starts under Plan, but a restored tab keeps what it was on, and one stored
  * without a preset was on All.
  */
-const SAVED_FILTER_FALLBACK: FilterState = { ...DEFAULT_FILTER, statusMode: "all" };
-const SAVED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER, preset: "all" };
+const RESTORED_FILTER_FALLBACK: FilterState = { ...DEFAULT_FILTER, statusMode: "all" };
+const RESTORED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER, preset: "all" };
 
 /**
  * A stored mindmap filter, with every field this build knows about present. The Plan preset's
  * scope is read back through the key's own validator, so a malformed one narrows nothing rather
  * than reaching the filter; how it matches is an app-wide setting, never the tab's, so a stored one
- * is dropped.
+ * is dropped. The kind of current scope the tab follows is kept only if it is one that can be.
  */
 function readFilterState(value: unknown): FilterState {
-  const merged: FilterState = { ...mergeFilterDefaults(value, SAVED_FILTER_FALLBACK) };
+  const merged: FilterState = { ...mergeFilterDefaults(value, RESTORED_FILTER_FALLBACK) };
   delete merged.scopeMatch;
   delete merged.startHidesCheckedWaits;
   delete merged.startShowsStarted;
   delete merged.doShowsStarted;
-  return { ...merged, planScope: scopeKeyFrom(merged.planScope), tagFilters: readTagFilters(merged.tagFilters) };
+  const follows = followableKind(merged.planScopeFollows);
+  delete merged.planScopeFollows;
+  return {
+    ...merged,
+    statusMode: readStatusMode(merged.statusMode),
+    planScope: scopeKeyFrom(merged.planScope),
+    tagFilters: readTagFilters(merged.tagFilters),
+    ...(follows === undefined ? {} : { planScopeFollows: follows }),
+  };
 }
 
-/** Stored tag filters, with an id saved as an integer (before row ids were UUIDs) carried over. */
+const STATUS_MODES: readonly StatusMode[] = ["all", "plan", "start", "do", "backlog"];
+
+/** A preset this build does not know reads as the fallback, as an unknown view does. */
+function readStatusMode(value: unknown): StatusMode {
+  return STATUS_MODES.find((mode) => mode === value) ?? RESTORED_FILTER_FALLBACK.statusMode;
+}
+
+/** Stored tag filters, with an id stored as an integer (before row ids were UUIDs) carried over. */
 function readTagFilters(value: unknown): TagFilter[] {
   if (!Array.isArray(value)) return [];
   const filters: TagFilter[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) continue;
-    const tagId = upgradeSavedTagId(entry["tagId"]);
+    const tagId = upgradeStoredTagId(entry["tagId"]);
     const mode = entry["mode"];
     if (tagId !== null && (mode === "any" || mode === "all" || mode === "exclude")) filters.push({ tagId, mode });
   }
@@ -166,8 +189,8 @@ function readTagFilters(value: unknown): TagFilter[] {
  * `undefined` and a retired one would keep narrowing the list with no chip to clear it.
  */
 function readListFilterState(value: unknown): ListFilterState {
-  const merged = mergeFilterDefaults(value, SAVED_LIST_FILTER_FALLBACK);
-  const preset = isListPreset(merged.preset) ? merged.preset : SAVED_LIST_FILTER_FALLBACK.preset;
+  const merged = mergeFilterDefaults(value, RESTORED_LIST_FILTER_FALLBACK);
+  const preset = isListPreset(merged.preset) ? merged.preset : RESTORED_LIST_FILTER_FALLBACK.preset;
   const pills = isRecord(merged.pills) ? merged.pills : {};
   return withCurrentPillDimensions({ preset, kinds: merged.kinds, pills });
 }
@@ -177,12 +200,37 @@ function readListFilterState(value: unknown): ListFilterState {
 export function parseTabState(value: unknown): TabState {
   const source = isRecord(value) ? value : {};
   return {
-    subtreeRootId: upgradeSavedKey(readString(source["subtreeRootId"])),
+    subtreeRootId: upgradeStoredKey(readString(source["subtreeRootId"])),
     view: readViewState(source["view"]),
     filter: readFilterState(source["filter"]),
     listFilter: readListFilterState(source["listFilter"]),
-    expandedHabitGroupIds: readStringList(source["expandedHabitGroupIds"]).map(upgradeSavedNodeKey),
+    expandedHabitGroupIds: readStringList(source["expandedHabitGroupIds"]).map(upgradeStoredNodeKey),
   };
+}
+
+/** A tab's stored state as it opens: a scope it follows is moved on to the current one. */
+function openedTabState(value: unknown): TabState {
+  const state = parseTabState(value);
+  return { ...state, filter: followCurrent(state.filter, new Date()) };
+}
+
+function readSavedPlace(value: unknown): SavedPlace | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const kind = readString(value["kind"]);
+  const id = readString(value["id"]);
+  return kind === null || id === null ? undefined : { kind, id };
+}
+
+/** A stored link, whole or not at all: half of one could not be followed. */
+function readSavedLink(value: unknown): SavedLink | null {
+  if (!isRecord(value) || !isRecord(value["base"])) return null;
+  const id = readString(value["id"]);
+  const name = readString(value["base"]["name"]);
+  const setup = readString(value["base"]["setup"]);
+  const place = readSavedPlace(value["base"]["place"]);
+  if (id === null || name === null || setup === null || place === undefined) return null;
+  return { id, base: { name, place, setup } };
 }
 
 /** One tab as it comes back out of storage, or off a `tab-moved` event. `null` if it is neither. */
@@ -196,7 +244,9 @@ export function parsePersistedTab(value: unknown): PersistedTab | null {
     id,
     title: readString(value["title"]),
     customTitle: readString(value["customTitle"]),
-    state: parseTabState(value["state"]),
+    pinned: value["pinned"] === true,
+    saved: readSavedLink(value["saved"]),
+    state: openedTabState(value["state"]),
   };
 }
 
@@ -241,11 +291,12 @@ export function readPersistedTabs(label: string): PersistedTabs | null {
   if (!isRecord(raw)) return null;
   const storedTabs = raw["tabs"];
   if (!Array.isArray(storedTabs)) return null;
-  const tabs: PersistedTab[] = [];
+  const stored: PersistedTab[] = [];
   for (const value of storedTabs) {
     const tab = parsePersistedTab(value);
-    if (tab !== null) tabs.push(tab);
+    if (tab !== null) stored.push(tab);
   }
+  const tabs = pinnedFirst(stored);
   const first = tabs[0];
   if (first === undefined) return null;
   const storedActive = readString(raw["activeTabId"]);

@@ -9,6 +9,7 @@ const shell = read("src/components/SearchModalShell/SearchModalShell.module.css"
 const touchList = read("src/components/NodeSearchModal/TouchResultList.module.css");
 const inlineSearch = read("src/components/FilterPopover/FilterPopover.module.css");
 const select = read("src/components/Select/Select.module.css");
+const savedTabs = read("src/components/SavedTabs/SavedTabs.module.css");
 const createMenu = read("src/components/StepsView/StepCreateMenu.module.css");
 
 const composes = (name: string): string => `composes: ${name} from "@/styles/option-looks.module.css"`;
@@ -35,6 +36,7 @@ describe("an option under the mouse, and under the keyboard's highlight", () => 
   const lists: Array<[string, string, string, string]> = [
     ["the searches and the dependency picker", shell, "result", "active"],
     ["Select", select, "option", "optionHighlighted"],
+    ["the saved tabs", savedTabs, "row", "highlighted"],
     ["the Step's create menu", createMenu, "item", "itemHighlighted"],
   ];
 

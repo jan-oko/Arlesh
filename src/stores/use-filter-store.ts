@@ -16,7 +16,7 @@ export interface FilterStore {
   setFilterSearch: (open: boolean) => void;
   setStatusMode: (mode: StatusMode) => void;
   toggleModeFlows: () => void;
-  /** Sets or clears (`null`) the Plan preset's scope narrowing. */
+  /** Sets or clears (`null`) the Plan preset's scope narrowing. A picked scope follows nothing. */
   setPlanScope: (scope: ScopeKey | null) => void;
   /** Adds a tag filter in `mode`; no-op when the tag is already filtered. */
   addTagFilter: (tagId: string, mode: TagFilterMode) => void;
@@ -53,7 +53,12 @@ export function createFilterStore(seed: FilterState = DEFAULT_FILTER): StoreApi<
     setFilterSearch: (open) => set({ searchOpen: open }),
     setStatusMode: (mode) => set((s) => ({ filter: { ...s.filter, statusMode: mode } })),
     toggleModeFlows: () => set((s) => ({ filter: { ...s.filter, modeIncludeFlows: !s.filter.modeIncludeFlows } })),
-    setPlanScope: (scope) => set((s) => ({ filter: { ...s.filter, planScope: scope } })),
+    setPlanScope: (scope) =>
+      set((s) => {
+        const filter = { ...s.filter, planScope: scope };
+        delete filter.planScopeFollows;
+        return { filter };
+      }),
     addTagFilter: (tagId, mode) =>
       set((s) =>
         s.filter.tagFilters.some((t) => t.tagId === tagId)

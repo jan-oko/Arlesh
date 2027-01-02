@@ -38,6 +38,7 @@ export const COLLECTIONS = [
   "facts",
   "agent_activity",
   "answer_drafts",
+  "saved_tabs",
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];
@@ -104,6 +105,7 @@ const ROW_COLLECTIONS: ReadonlySet<string> = new Set<RowCollection>([
   "lifecycles",
   "habits",
   "answer_drafts",
+  "saved_tabs",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -139,6 +141,8 @@ export function keyOf(collection: Exclude<CollectionName, MapCollection | "agent
       return field(item, "flow_id");
     case "answer_drafts":
       return `draft-${field(item, "wait_id")}`;
+    case "saved_tabs":
+      return `saved-${field(item, "id")}`;
     case "block_reasons":
       return `${field(item, "owner_type")}-${field(item, "owner_id")}`;
     case "task_dependencies":
@@ -149,7 +153,7 @@ export function keyOf(collection: Exclude<CollectionName, MapCollection | "agent
 }
 
 function rowsOf(load: MindmapLoad, collection: RowCollection | GroupCollection): readonly unknown[] {
-  // `answer_drafts` is left off the wire when no answer is staged.
+  // `answer_drafts` and `saved_tabs` are left off the wire when there are none.
   return load[collection] ?? [];
 }
 

@@ -25,6 +25,8 @@ pub fn subjects(name: &str, args: &Value, answer: &Value) -> BTreeSet<String> {
     match name {
         // Writes about agents, not about a node.
         "apply_agent_action" | "set_agent_account_locked" | "" => {}
+        // Writes of a Saved Tab, which is no node.
+        "create_saved_tab" | "update_saved_tab" | "delete_saved_tab" | "move_saved_tab" => {}
         "run_gesture" => return gesture(&args[1], answer),
         "delete_nodes" => entries(&args[0]).for_each(|node| add(&node["id"])),
         "duplicate_domain" | "duplicate_task" | "duplicate_goal" | "duplicate_info" => {

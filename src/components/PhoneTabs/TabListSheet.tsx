@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import BottomSheet from "@/components/BottomSheet/BottomSheet";
 import { useInputCapture } from "@/hooks/use-input-capture";
@@ -10,6 +12,7 @@ import { tabLabel } from "@/utils/tab-label";
 import { VIEW_NAV } from "@/utils/touch/view-nav";
 import { presetInForce } from "@/utils/view-preset";
 import TabGrip from "./TabGrip";
+import TabHoldMenu from "./TabHoldMenu";
 import TabListRow from "./TabListRow";
 import styles from "./PhoneTabs.module.css";
 
@@ -17,9 +20,11 @@ import styles from "./PhoneTabs.module.css";
 const DETAIL_SEPARATOR = " · ";
 
 /**
- * The touch layout's tab list (`docs/spec/touch.md`): every open tab, to switch to, close, rename or
- * drag into another order, and a new one. Android's back cancels a drag or a rename first and closes
- * the list second.
+ * The touch layout's tab list (`docs/spec/touch.md`): every open tab, to switch to, close or drag
+ * into another order, a menu from holding one, and a new one. Android's back cancels a drag, that
+ * menu or a rename first and closes the list second.
+ *
+ * While the menu is open a tap anywhere else only closes it.
  */
 export default function TabListSheet() {
   const { t } = useTranslation(["touch", "common", "listView"]);
@@ -27,6 +32,10 @@ export default function TabListSheet() {
   const activeTabId = useTabsStore((s) => s.activeTabId);
   const activateTab = useTabsStore((s) => s.activateTab);
   const moveTab = useTabsStore((s) => s.moveTab);
+  const setPinned = useTabsStore((s) => s.setPinned);
+  const menuId = useTabListStore((s) => s.menuId);
+  const toggleMenu = useTabListStore((s) => s.toggleMenu);
+  const closeMenu = useTabListStore((s) => s.closeMenu);
   const drag = useTabDrag();
   const close = useTabListStore((s) => s.close);
   const { openTab, closeTab } = useTabCommands();
@@ -35,12 +44,26 @@ export default function TabListSheet() {
 
   const appName = t("common:appName");
 
+  /** `action`, unless the menu is open: then the tap is spent closing it. */
+  const elsewhere = (action: () => void) => () => (menuId === null ? action() : closeMenu());
+  /** A menu entry: the menu closes and `action` runs, in the tap itself. */
+  const fromMenu = (action: () => void) => () => { closeMenu(); action(); };
+
+  function back() {
+    if (drag.dragging) drag.cancel();
+    else if (menuId !== null) closeMenu();
+    else if (editingId !== null) cancel();
+    else close();
+  }
+
   return (
     <BottomSheet
       title={t("touch:tabsTitle")}
       note={t("touch:tabsHint")}
       onClose={close}
-      onEscape={drag.dragging ? drag.cancel : editingId === null ? close : cancel}
+      onEscape={back}
+      onBackdrop={elsewhere(close)}
+      onBlankTap={closeMenu}
     >
       <ul className={styles.list}>
         {tabs.map((tab, index) => {
@@ -53,34 +76,51 @@ export default function TabListSheet() {
             t(`touch:${VIEW_NAV[view].labelKey}`),
             t(`listView:preset.${preset}`),
           ].filter((part) => part !== null).join(DETAIL_SEPARATOR);
+          const label = tabLabel(tab, appName);
           return (
-            <TabListRow
-              key={tab.id}
-              icon={VIEW_NAV[view].icon}
-              label={tabLabel(tab, appName)}
-              detail={detail}
-              name={tab.customTitle ?? ""}
-              root={root}
-              current={tab.id === activeTabId}
-              drag={drag.row(index)}
-              {...(tabs.length > 1 ? { grip: (
-                <TabGrip
-                  label={tabLabel(tab, appName)}
-                  onDragStart={(event) => drag.start(tab.id, event)}
-                  onStep={(delta) => moveTab(index, index + delta)}
+            <Fragment key={tab.id}>
+              <TabListRow
+                icon={VIEW_NAV[view].icon}
+                label={label}
+                detail={detail}
+                name={tab.customTitle ?? ""}
+                root={root}
+                current={tab.id === activeTabId}
+                pinned={tab.pinned}
+                afterPinned={!tab.pinned && tabs[index - 1]?.pinned === true}
+                drag={drag.row(index)}
+                {...(tabs.length > 1 ? { grip: (
+                  <TabGrip
+                    label={label}
+                    onDragStart={(event) => {
+                      // Closed before the drag measures the list.
+                      flushSync(closeMenu);
+                      drag.start(tab.id, event);
+                    }}
+                    onStep={(delta) => moveTab(index, index + delta)}
+                  />
+                ) } : {})}
+                editing={tab.id === editingId}
+                onSwitch={elsewhere(() => { activateTab(tab.id); close(); })}
+                {...(tabs.length > 1 && !tab.pinned ? { onClose: elsewhere(() => closeTab(tab.id)) } : {})}
+                onHold={() => toggleMenu(tab.id)}
+                onCommit={(name) => commit(tab.id, name)}
+                onCancel={cancel}
+              />
+              {menuId === tab.id && (
+                <TabHoldMenu
+                  label={label}
+                  pinned={tab.pinned}
+                  onRename={fromMenu(() => start(tab.id))}
+                  onTogglePin={fromMenu(() => setPinned(tab.id, !tab.pinned))}
+                  {...(tabs.length > 1 ? { onCloseTab: fromMenu(() => closeTab(tab.id)) } : {})}
                 />
-              ) } : {})}
-              editing={tab.id === editingId}
-              onSwitch={() => { activateTab(tab.id); close(); }}
-              {...(tabs.length > 1 ? { onClose: () => closeTab(tab.id) } : {})}
-              onRename={() => start(tab.id)}
-              onCommit={(name) => commit(tab.id, name)}
-              onCancel={cancel}
-            />
+              )}
+            </Fragment>
           );
         })}
       </ul>
-      <button type="button" className={styles.add} onClick={() => { openTab(); close(); }}>
+      <button type="button" className={styles.add} onClick={elsewhere(() => { openTab(); close(); })}>
         {t("touch:tabsNew")}
       </button>
     </BottomSheet>

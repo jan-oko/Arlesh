@@ -120,6 +120,7 @@ pub struct BoardInputs {
     blocking: crate::capacity::blocks::Blocking,
     access: Option<Vec<crate::access::model::EffectiveAccess>>,
     answer_drafts: Vec<crate::tasks::answer_drafts::AnswerDraft>,
+    saved_tabs: Vec<crate::saved_tabs::SavedTab>,
 }
 
 impl BoardInputs {
@@ -141,6 +142,7 @@ impl BoardInputs {
             blocking,
             access,
             answer_drafts: db.answer_drafts().list().await?,
+            saved_tabs: db.saved_tabs().list().await?,
         })
     }
 
@@ -148,6 +150,7 @@ impl BoardInputs {
     pub fn derive(self, now: NaiveDateTime) -> Result<MindmapLoad, AppError> {
         let mut load = rules::derive_board(self.sources, now, Horizon::default(), self.blocking)?;
         load.answer_drafts = self.answer_drafts;
+        load.saved_tabs = self.saved_tabs;
         load.short_ids = crate::mcp::ids::board_short_ids(&load);
         let (facts, activity) = rules::facts::derive(&load, self.access.as_deref());
         load.facts = facts;

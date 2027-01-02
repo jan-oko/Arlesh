@@ -30,10 +30,10 @@ describe("reset", () => {
 });
 
 describe("cycleDelegatedMode", () => {
-  it("cycles off -> include -> exclude -> off, a tab saved before the pill reading as off", () => {
-    const saved: FilterState = { ...DEFAULT_FILTER };
-    delete saved.delegatedMode;
-    useFilterStore.setState({ filter: saved });
+  it("cycles off -> include -> exclude -> off, a restored tab from before the pill reading as off", () => {
+    const restored: FilterState = { ...DEFAULT_FILTER };
+    delete restored.delegatedMode;
+    useFilterStore.setState({ filter: restored });
     const modes: string[] = [];
     for (let step = 0; step < 3; step += 1) {
       useFilterStore.getState().cycleDelegatedMode();
@@ -68,5 +68,22 @@ describe("switch setters", () => {
     useFilterStore.getState().setPrivateMode(true);
     const { archivedMode, backlogMode, privateMode } = useFilterStore.getState().filter;
     expect({ archivedMode, backlogMode, privateMode }).toEqual({ archivedMode: "exclude", backlogMode: "include", privateMode: true });
+  });
+});
+
+describe("a scope that follows the current one", () => {
+  const week = { kind: "week", date: "2026-12-27" } as const;
+
+  it.each([
+    ["another scope", { kind: "week", date: "2026-12-13" } as const],
+    ["the same scope", week],
+    ["no scope", null],
+  ])("stops following once the user picks %s", (_name, scope) => {
+    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, planScope: week, planScopeFollows: "week" } });
+
+    useFilterStore.getState().setPlanScope(scope);
+
+    expect(useFilterStore.getState().filter).toEqual({ ...DEFAULT_FILTER, planScope: scope });
+    expect("planScopeFollows" in useFilterStore.getState().filter).toBe(false);
   });
 });
