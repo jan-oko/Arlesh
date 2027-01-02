@@ -17,6 +17,9 @@ sqlite = []
 http = ["dep:reqwest", "dep:rustls"]
 # `ReplicaBackend`: the board kept in memory on the device and served from there (Client mode).
 replica = ["sqlite", "http"]
+# Builds the way to get a change stuck on purpose into a build without debug assertions, as a box's
+# phone build is (`src/replica/hook.rs`). Never on in a release.
+stuck-hook = []
 
 [dependencies]
 arlesh-core = { path = "../arlesh-core" }

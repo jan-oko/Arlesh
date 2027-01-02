@@ -13,6 +13,8 @@ pub mod cache;
 #[cfg(test)]
 mod capacity_tests;
 mod forward;
+#[cfg(any(debug_assertions, feature = "stuck-hook"))]
+mod hook;
 mod http_source;
 #[cfg(test)]
 mod http_tests;
@@ -35,6 +37,9 @@ mod rig;
 pub mod source;
 #[cfg(test)]
 mod stage_tests;
+pub mod stuck;
+#[cfg(test)]
+mod stuck_flow_tests;
 mod subjects;
 pub mod sync;
 #[cfg(test)]
@@ -86,6 +91,9 @@ pub struct ReplicaConfig {
     /// Told which nodes have writes that are not finished, when that changes: the shell turns it
     /// into `board-pending`.
     pub on_pending: pending::OnPending,
+    /// Told when a change is stuck while saving, and when it no longer is: the shell turns it into
+    /// `stuck-changes`.
+    pub on_stuck: stuck::OnStuck,
     /// The runtime the publisher and the sync task run on.
     pub runtime: tokio::runtime::Handle,
     /// When the Replica doubts its rows.
@@ -149,12 +157,20 @@ impl ReplicaBackend {
     /// Opens the Replica's database and starts following the server.
     pub async fn start(config: ReplicaConfig) -> Result<Arc<Self>, ReplicaError> {
         let factory = replica::open_memory().await?;
+        let timings = config.timings;
+        let watch = stuck::Watch::start(
+            timings.stuck_after,
+            timings.tick.min(timings.stuck_after / 4),
+            config.on_stuck,
+        )
+        .map_err(|error| ReplicaError::Open(error.to_string()))?;
         let (applied, _) = watch::channel(Applied::default());
         let shared = Arc::new(Shared {
             local: watch::channel(None).0,
             applied,
             presses: std::sync::Mutex::default(),
             pending: std::sync::Mutex::default(),
+            watch,
         });
         let cache = config.cache.clone();
         let (commands_tx, commands) = mpsc::unbounded_channel();
@@ -279,7 +295,24 @@ impl ReplicaBackend {
         &self.remote
     }
 
-    fn enqueue(&self, op: queue::Op) -> Result<(), WireError> {
+    /// The warning about a stuck change as it stands, for a window that was not listening when it
+    /// came up.
+    pub fn stuck(&self) -> stuck::StuckReport {
+        self.shared.watch.current()
+    }
+
+    /// While a change is stuck: how many changes closing the app would lose, and how many more the
+    /// server may have. `None` otherwise. Answers at once whatever the queue is doing.
+    pub fn stuck_loss(&self) -> Option<(usize, usize)> {
+        self.shared.watch.stuck_loss()
+    }
+
+    /// Queues `op`, which the port method `method` asked for.
+    fn enqueue(&self, method: &str, mut op: queue::Op) -> Result<(), WireError> {
+        let description = stuck::Description::of(method, &op.args);
+        op.entry = self.shared.watch.submit(description);
+        #[cfg(any(debug_assertions, feature = "stuck-hook"))]
+        hook::apply(&mut op);
         self.commands
             .send(queue::Command::Submit(op))
             .map_err(|_| unreachable())
@@ -324,7 +357,7 @@ impl ReplicaBackend {
             })
         });
         let fail_slot = slot.clone();
-        self.enqueue(queue::Op {
+        let op = queue::Op {
             name,
             local: Some(local),
             remote,
@@ -333,20 +366,27 @@ impl ReplicaBackend {
             submitted: std::time::Instant::now(),
             undo: None,
             redo: false,
-        })?;
+            entry: Default::default(),
+        };
+        self.enqueue(name, op)?;
         answer.await.unwrap_or_else(|_| Err(unreachable()))
     }
 
     /// A request only the server can answer, which waits until the Replica is settled and then
     /// answers with what the server did.
-    async fn remote_item<T, F>(&self, args: serde_json::Value, operation: F) -> Result<T, WireError>
+    async fn remote_item<T, F>(
+        &self,
+        method: &str,
+        args: serde_json::Value,
+        operation: F,
+    ) -> Result<T, WireError>
     where
         T: Send + 'static,
         F: Fn(Arc<dyn Backend>) -> BoxFuture<'static, Result<T, WireError>> + Send + Sync + 'static,
     {
         let (slot, answer) = Slot::new();
         let fail_slot = slot.clone();
-        self.enqueue(queue::Op {
+        let op = queue::Op {
             name: "",
             local: None,
             remote: delivering(slot, operation),
@@ -355,7 +395,9 @@ impl ReplicaBackend {
             submitted: std::time::Instant::now(),
             undo: None,
             redo: false,
-        })?;
+            entry: Default::default(),
+        };
+        self.enqueue(method, op)?;
         answer.await.unwrap_or_else(|_| Err(unreachable()))
     }
 
@@ -375,7 +417,7 @@ impl ReplicaBackend {
     {
         let (slot, answer) = Slot::new();
         let (fail_slot, cancel_slot) = (slot.clone(), slot.clone());
-        self.enqueue(queue::Op {
+        let op = queue::Op {
             name: "",
             local: None,
             remote: delivering(slot, operation),
@@ -386,7 +428,9 @@ impl ReplicaBackend {
                 answer: Box::new(move |summary| cancel_slot.send(Ok(summary))),
             }),
             redo: !is_undo,
-        })?;
+            entry: Default::default(),
+        };
+        self.enqueue(if is_undo { "undo" } else { "redo" }, op)?;
         answer.await.unwrap_or_else(|_| Err(unreachable()))
     }
 }

@@ -71,6 +71,7 @@ async fn a_snapshot_is_fetched_on_every_connect() {
         on_dropped: Arc::new(|_| {}),
         on_item: std::sync::Arc::new(|_| {}),
         on_pending: std::sync::Arc::new(|_| {}),
+        on_stuck: std::sync::Arc::new(|_| {}),
         timings: Timings {
             tick: Duration::from_millis(50),
             max_backoff: Duration::from_millis(100),
