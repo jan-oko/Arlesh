@@ -620,9 +620,8 @@ fails when the two differ, so a gesture is added to both or to neither.
 | Everywhere | Long-press the hot square | Opens the command palette |
 | Everywhere | Swipe the bottom bars sideways | Left goes to the next tab, right to the previous, stopping at the ends |
 | Everywhere | Swipe the bottom bars up | Opens the tab list |
-| Everywhere | Long-press a tab in the tab list | Opens its menu, once the finger lifts: rename, pin, save, close |
-| Everywhere | Drag a tab's handle in the tab list | Moves it in the tab order, among the pinned tabs or the others |
-| Everywhere | Drag a saved tab's handle | Moves it in the saved list, on every device |
+| Everywhere | Long-press a tab in the tab list | Renames it, once the finger lifts |
+| Everywhere | Drag a tab's handle in the tab list | Moves it in the tab order |
 | Everywhere | Long-press a search result | Opens its editor over the search, once the finger lifts |
 | Everywhere | Swipe a search result right | Steps its status, as Alt+Enter does; the search stays open |
 | Everywhere | Swipe a search result left | Shows its card over the search, as Alt+S does |
