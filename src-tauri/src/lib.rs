@@ -249,6 +249,11 @@ pub fn run() {
             commands::replica::report_press_timing,
             commands::replica::report_item_drawn,
             commands::replica::board_pending,
+            commands::stuck::stuck_changes,
+            commands::stuck::restart_losing_changes,
+            commands::stuck::take_restart_note,
+            #[cfg(desktop)]
+            commands::stuck::quit_losing_changes,
             commands::node_gestures::delete_nodes,
             commands::node_gestures::run_gesture,
             commands::windows::open_board_window,
@@ -411,6 +416,7 @@ fn setup_client(
             on_dropped: commands::replica::dropped_notifier(app.handle()),
             on_item: commands::replica::item_notifier(app.handle()),
             on_pending: commands::replica::pending_notifier(app.handle()),
+            on_stuck: commands::stuck::stuck_notifier(app.handle()),
             runtime: tauri::async_runtime::handle().inner().clone(),
             timings: backend::replica::sync::Timings::default(),
             cache: Some(std::sync::Arc::new(

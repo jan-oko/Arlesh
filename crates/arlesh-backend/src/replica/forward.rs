@@ -31,7 +31,7 @@ macro_rules! method_body {
     }};
     (remote $s:ident $name:ident [$($arg:ident)*]) => {{
         let args = serde_json::to_value(($(&$arg,)*)).unwrap_or(serde_json::Value::Null);
-        $s.remote_item(args, move |backend| {
+        $s.remote_item(stringify!($name), args, move |backend| {
             $( let $arg = $arg.clone(); )*
             Box::pin(async move { backend.$name($($arg),*).await })
         })

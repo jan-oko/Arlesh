@@ -6,6 +6,8 @@ import PlanClampPrompt from "@/components/PlanClampPrompt/PlanClampPrompt";
 import ScopeClampPrompt from "@/components/ScopeClampPrompt/ScopeClampPrompt";
 import HotkeysModal from "@/components/HotkeysModal/HotkeysModal";
 import ServerBanner from "@/components/ServerBanner/ServerBanner";
+import StuckStrip from "@/components/StuckStrip/StuckStrip";
+import StuckDialog from "@/components/StuckDialog/StuckDialog";
 import FirstRunChooser from "@/components/FirstRunChooser/FirstRunChooser";
 import HelpView from "@/components/HelpView/HelpView";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
@@ -13,6 +15,7 @@ import { runStandalone } from "@/api/client-mode";
 import { useClientModeStore } from "@/stores/use-client-mode-store";
 import { useClientModeSync } from "@/hooks/use-client-mode";
 import { useReplicaToasts } from "@/hooks/use-replica-toasts";
+import { useStuckChanges } from "@/hooks/use-stuck-changes";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { useHelpStore } from "@/stores/use-help-store";
 import { useHotkeysStore } from "@/stores/use-hotkeys-store";
@@ -61,6 +64,8 @@ export default function App() {
   useClientModeSync();
   // Changes the Replica made and then had to take back: the server refused them, or was out of reach.
   useReplicaToasts();
+  // A change stuck while saving: the warning, and what is said once it ends.
+  useStuckChanges();
   // The phone's push token, kept registered with the server; a tapped notification opens its Task.
   usePushRegistration();
   useOpenNotifiedTask();
@@ -110,6 +115,7 @@ export default function App() {
     <div className={styles.shell}>
       {!isFullscreen && <TabStrip />}
       <ServerBanner />
+      <StuckStrip />
       {active !== undefined && (
         <TabStoresContext.Provider value={active.stores}>
           <ActiveTab />
@@ -126,6 +132,7 @@ export default function App() {
       <QuitConfirm />
       <PinnedTabConfirm />
       <ScopeClampPrompt />
+      <StuckDialog />
       {firstRun && !serverSettings && (
         <FirstRunChooser
           onStandalone={() => { answered(); void runStandalone(); }}

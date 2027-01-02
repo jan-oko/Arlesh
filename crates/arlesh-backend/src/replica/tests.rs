@@ -112,6 +112,8 @@ pub(super) fn fast() -> Timings {
         tick: Duration::from_millis(50),
         max_backoff: Duration::from_millis(200),
         settle_wait: Duration::from_millis(500),
+        // Out of the way of every test but the stuck warning's own.
+        stuck_after: Duration::from_secs(3600),
     }
 }
 
@@ -124,6 +126,7 @@ pub(super) struct Rig {
     pub(super) dropped: Arc<Mutex<Vec<Dropped>>>,
     pub(super) items: Arc<Mutex<Vec<super::paint::ItemPaint>>>,
     pub(super) pendings: Arc<Mutex<Vec<super::pending::PendingNodes>>>,
+    pub(super) stucks: Arc<Mutex<Vec<super::stuck::StuckReport>>>,
 }
 
 impl Rig {
@@ -181,6 +184,8 @@ impl Rig {
         let painted = Arc::clone(&items);
         let pendings = Arc::new(Mutex::new(Vec::new()));
         let marked = Arc::clone(&pendings);
+        let stucks = Arc::new(Mutex::new(Vec::new()));
+        let warned = Arc::clone(&stucks);
         let replica = ReplicaBackend::start(ReplicaConfig {
             source: Arc::clone(&source) as _,
             remote: Arc::clone(&gate) as Arc<dyn Backend>,
@@ -189,6 +194,7 @@ impl Rig {
             on_dropped: Arc::new(move |notice| told.lock().expect("lock").push(notice)),
             on_item: Arc::new(move |item| painted.lock().expect("lock").push(item.clone())),
             on_pending: Arc::new(move |told| marked.lock().expect("lock").push(told.clone())),
+            on_stuck: Arc::new(move |report| warned.lock().expect("lock").push(report.clone())),
             timings,
             cache,
         })
@@ -203,6 +209,7 @@ impl Rig {
             dropped,
             items,
             pendings,
+            stucks,
         };
         if !down {
             rig.local().await;
@@ -560,6 +567,7 @@ async fn a_schema_mismatch_is_read_only_and_names_the_side() {
             on_dropped: Arc::new(|_| {}),
             on_item: std::sync::Arc::new(|_| {}),
             on_pending: std::sync::Arc::new(|_| {}),
+            on_stuck: std::sync::Arc::new(|_| {}),
             timings: fast(),
             cache: None,
         })

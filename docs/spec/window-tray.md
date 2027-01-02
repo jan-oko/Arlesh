@@ -213,6 +213,13 @@ lowest free ones. The number is the backend's, and so is the whole title: the fr
 never names its window. Quit is a real shutdown — the database session factory and
 the MCP listener are released with the app, not abandoned.
 
+**Quitting while a change is stuck asks first** (*Client Mode*, *A change that gets stuck*). While
+the stuck-change strip is up, the tray's Quit, `Ctrl+Q` and closing the last window where that quits
+open a dialog in one window (shown first if it was hidden) listing what would be lost; only its
+**Quit** ends the app. Closing a window to the tray does not ask, and with nothing stuck nothing is
+asked. A quit never waits on the stuck write: saving the board for the next start gives up after
+three seconds and leaves the last one.
+
 **On Linux the tray icon is Arlesh's own, not Tauri's.** A Linux tray is a protocol, not a widget:
 the app exports a [StatusNotifierItem](https://www.freedesktop.org/wiki/Specifications/StatusNotifierItem/)
 on the session bus and the panel calls `Activate` on it when the icon is clicked. Tauri exports

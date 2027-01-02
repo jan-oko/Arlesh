@@ -4261,6 +4261,22 @@ class EnvFileTests(IsolatedEnv):
         self.assertEqual(seen, ["from-file"])
 
 
+class AndroidCargoArgs(unittest.TestCase):
+    def test_only_a_branch_that_has_the_stuck_hook_is_built_with_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wt = Path(tmp)
+            manifest = wt / "src-tauri" / "Cargo.toml"
+            manifest.parent.mkdir()
+            manifest.write_text("[features]\nstandalone = []\n")
+            self.assertEqual(box.android_cargo_args(wt), ["--no-default-features"])
+
+            manifest.write_text('[features]\nstuck-hook = ["arlesh-backend/stuck-hook"]\n')
+            self.assertEqual(
+                box.android_cargo_args(wt),
+                ["--no-default-features", "--features", "stuck-hook"],
+            )
+
+
 class StartVite(IsolatedEnv):
     def test_the_vite_server_is_told_which_instance_it_serves(self) -> None:
         spawned: list[dict[str, str] | None] = []
