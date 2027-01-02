@@ -82,7 +82,7 @@ pub async fn added_edges<M: crate::database::session::SessionMode>(
 ///
 /// Answered from the registry when a row with this id has been served — the ordinary case, since
 /// the id reached the caller in a row. Otherwise (a restart between the read and the request, an
-/// id carried in a saved tab) every Habit is derived again, which registers every row it serves,
+/// id carried in a restored tab) every Habit is derived again, which registers every row it serves,
 /// and the registry is asked once more. An id no Habit derives is not found.
 pub async fn resolve_key(
     db: &mut Db<Transactional>,

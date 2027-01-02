@@ -10,7 +10,7 @@ import type { TabState } from "@/stores/tab-stores";
 import { DEFAULT_TAB_STATE } from "@/stores/tab-stores";
 import { mergeFilterDefaults } from "@/stores/persist-merge";
 import { scopeKeyFrom } from "@/utils/scope-key";
-import { upgradeSavedNodeKey, upgradeSavedTagId } from "@/utils/legacy-row-id";
+import { upgradeStoredNodeKey, upgradeStoredTagId } from "@/utils/legacy-row-id";
 import { BOOTSTRAP_WINDOW_LABEL } from "@/api/window-label";
 
 /**
@@ -95,8 +95,8 @@ function readStringList(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function upgradeSavedKey(key: string | null): string | null {
-  return key === null ? null : upgradeSavedNodeKey(key);
+function upgradeStoredKey(key: string | null): string | null {
+  return key === null ? null : upgradeStoredNodeKey(key);
 }
 
 /**
@@ -124,12 +124,12 @@ function readViewState(value: unknown): ViewState {
 }
 
 /**
- * What a **saved** tab's missing fields are filled from. It is today's defaults except for the
- * preset: a new tab starts under Plan, but a tab already saved keeps what it was on, and one saved
+ * What a **restored** tab's missing fields are filled from. It is today's defaults except for the
+ * preset: a new tab starts under Plan, but a restored tab keeps what it was on, and one stored
  * without a preset was on All.
  */
-const SAVED_FILTER_FALLBACK: FilterState = { ...DEFAULT_FILTER, statusMode: "all" };
-const SAVED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER, preset: "all" };
+const RESTORED_FILTER_FALLBACK: FilterState = { ...DEFAULT_FILTER, statusMode: "all" };
+const RESTORED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER, preset: "all" };
 
 /**
  * A stored mindmap filter, with every field this build knows about present. The Plan preset's
@@ -138,7 +138,7 @@ const SAVED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER, pr
  * is dropped.
  */
 function readFilterState(value: unknown): FilterState {
-  const merged: FilterState = { ...mergeFilterDefaults(value, SAVED_FILTER_FALLBACK) };
+  const merged: FilterState = { ...mergeFilterDefaults(value, RESTORED_FILTER_FALLBACK) };
   delete merged.scopeMatch;
   delete merged.startHidesCheckedWaits;
   delete merged.startShowsStarted;
@@ -146,13 +146,13 @@ function readFilterState(value: unknown): FilterState {
   return { ...merged, planScope: scopeKeyFrom(merged.planScope), tagFilters: readTagFilters(merged.tagFilters) };
 }
 
-/** Stored tag filters, with an id saved as an integer (before row ids were UUIDs) carried over. */
+/** Stored tag filters, with an id stored as an integer (before row ids were UUIDs) carried over. */
 function readTagFilters(value: unknown): TagFilter[] {
   if (!Array.isArray(value)) return [];
   const filters: TagFilter[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) continue;
-    const tagId = upgradeSavedTagId(entry["tagId"]);
+    const tagId = upgradeStoredTagId(entry["tagId"]);
     const mode = entry["mode"];
     if (tagId !== null && (mode === "any" || mode === "all" || mode === "exclude")) filters.push({ tagId, mode });
   }
@@ -166,8 +166,8 @@ function readTagFilters(value: unknown): TagFilter[] {
  * `undefined` and a retired one would keep narrowing the list with no chip to clear it.
  */
 function readListFilterState(value: unknown): ListFilterState {
-  const merged = mergeFilterDefaults(value, SAVED_LIST_FILTER_FALLBACK);
-  const preset = isListPreset(merged.preset) ? merged.preset : SAVED_LIST_FILTER_FALLBACK.preset;
+  const merged = mergeFilterDefaults(value, RESTORED_LIST_FILTER_FALLBACK);
+  const preset = isListPreset(merged.preset) ? merged.preset : RESTORED_LIST_FILTER_FALLBACK.preset;
   const pills = isRecord(merged.pills) ? merged.pills : {};
   return withCurrentPillDimensions({ preset, kinds: merged.kinds, pills });
 }
@@ -177,11 +177,11 @@ function readListFilterState(value: unknown): ListFilterState {
 export function parseTabState(value: unknown): TabState {
   const source = isRecord(value) ? value : {};
   return {
-    subtreeRootId: upgradeSavedKey(readString(source["subtreeRootId"])),
+    subtreeRootId: upgradeStoredKey(readString(source["subtreeRootId"])),
     view: readViewState(source["view"]),
     filter: readFilterState(source["filter"]),
     listFilter: readListFilterState(source["listFilter"]),
-    expandedHabitGroupIds: readStringList(source["expandedHabitGroupIds"]).map(upgradeSavedNodeKey),
+    expandedHabitGroupIds: readStringList(source["expandedHabitGroupIds"]).map(upgradeStoredNodeKey),
   };
 }
 

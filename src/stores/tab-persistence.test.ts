@@ -115,10 +115,10 @@ describe("reading one tab's stored state", () => {
       .toEqual({ ...DEFAULT_LIST_FILTER.pills, antecedent: [{ value: "aspect-1", mode: "any" }] });
   });
 
-  /** What an unreadable saved tab reads as: the defaults, on the preset it was saved under. */
-  const SAVED_TAB_FALLBACK = { ...DEFAULT_TAB_STATE, filter: ALL_FILTER, listFilter: ALL_LIST_FILTER };
+  /** What an unreadable restored tab reads as: the defaults, on the preset it was stored under. */
+  const RESTORED_TAB_FALLBACK = { ...DEFAULT_TAB_STATE, filter: ALL_FILTER, listFilter: ALL_LIST_FILTER };
 
-  it("keeps the preset a saved tab is on", () => {
+  it("keeps the preset a restored tab is on", () => {
     for (const preset of ["all", "plan", "start", "do", "backlog"] as const) {
       const state = parseTabState({ filter: { statusMode: preset }, listFilter: { preset, pills: {} } });
       expect(state.filter.statusMode).toBe(preset);
@@ -126,22 +126,22 @@ describe("reading one tab's stored state", () => {
     }
   });
 
-  it("restores a tab saved on the On Agent option, the shared preset where it was", () => {
+  it("restores a tab stored on the On Agent option, the shared preset where it was", () => {
     const state = parseTabState({ filter: { statusMode: "start" }, listFilter: { preset: "on_agent", pills: {} } });
     expect(state.filter.statusMode).toBe("start");
     expect(state.listFilter.preset).toBe("on_agent");
   });
 
-  it("reads a saved tab that names no preset as All, the default it was saved under", () => {
+  it("reads a restored tab that names no preset as All, the default it was stored under", () => {
     const state = parseTabState({ filter: {}, listFilter: { pills: {} } });
     expect(state.filter.statusMode).toBe("all");
     expect(state.listFilter.preset).toBe("all");
   });
 
   it("falls back to the defaults for a tab whose stored state is missing or nonsense", () => {
-    expect(parseTabState(undefined)).toEqual(SAVED_TAB_FALLBACK);
-    expect(parseTabState("not an object")).toEqual(SAVED_TAB_FALLBACK);
-    expect(parseTabState({ view: 7, filter: null, listFilter: [], subtreeRootId: 42 })).toEqual(SAVED_TAB_FALLBACK);
+    expect(parseTabState(undefined)).toEqual(RESTORED_TAB_FALLBACK);
+    expect(parseTabState("not an object")).toEqual(RESTORED_TAB_FALLBACK);
+    expect(parseTabState({ view: 7, filter: null, listFilter: [], subtreeRootId: 42 })).toEqual(RESTORED_TAB_FALLBACK);
   });
 });
 

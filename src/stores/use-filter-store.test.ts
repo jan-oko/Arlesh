@@ -30,10 +30,10 @@ describe("reset", () => {
 });
 
 describe("cycleDelegatedMode", () => {
-  it("cycles off -> include -> exclude -> off, a tab saved before the pill reading as off", () => {
-    const saved: FilterState = { ...DEFAULT_FILTER };
-    delete saved.delegatedMode;
-    useFilterStore.setState({ filter: saved });
+  it("cycles off -> include -> exclude -> off, a restored tab from before the pill reading as off", () => {
+    const restored: FilterState = { ...DEFAULT_FILTER };
+    delete restored.delegatedMode;
+    useFilterStore.setState({ filter: restored });
     const modes: string[] = [];
     for (let step = 0; step < 3; step += 1) {
       useFilterStore.getState().cycleDelegatedMode();

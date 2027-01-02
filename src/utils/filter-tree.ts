@@ -80,7 +80,7 @@ export interface FilterState {
   /**
    * The **Delegated** pill (Task 269): off drops a delegated Task under Plan and Start, `include`
    * keeps it there, `exclude` hides it with its subtree under every preset. Absent reads as off — a
-   * tab saved before the pill existed. Mirrors `BoardFilter::delegated`.
+   * restored tab from before the pill existed. Mirrors `BoardFilter::delegated`.
    */
   delegatedMode?: DelegatedMode;
   /** The Plan preset's scope narrowing: under Plan, a Task shows only when its effective Time
@@ -172,7 +172,7 @@ export function isDelegated(node: MindmapNode): boolean {
   return node.kind === "task" && node.delegate !== undefined && node.delegate !== null;
 }
 
-/** The Delegated pill's mode, a tab saved before the pill existed reading as off. */
+/** The Delegated pill's mode, a restored tab from before the pill existed reading as off. */
 export function delegatedModeOf(f: FilterState): DelegatedMode {
   return f.delegatedMode ?? "inactive";
 }

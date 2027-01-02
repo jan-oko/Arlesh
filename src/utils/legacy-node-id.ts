@@ -41,13 +41,13 @@ function mint(structuralKey: string): string {
 }
 
 /**
- * The node a saved key from before ADR 0008 now names in `tree`, if any — so a tab restored with
+ * The node a stored key from before ADR 0008 now names in `tree`, if any — so a tab restored with
  * the old key of a Habit occurrence or a wait's derived node lands on the same node, and one whose
  * node is gone drops back to the root as any stale key does.
  */
-export function migratedNodeId(tree: MindmapNode, savedId: string): string | undefined {
+export function migratedNodeId(tree: MindmapNode, storedId: string): string | undefined {
   const walk = (node: MindmapNode): string | undefined => {
-    if (legacyNodeId(node) === savedId) return node.id;
+    if (legacyNodeId(node) === storedId) return node.id;
     for (const child of node.children) {
       const found = walk(child);
       if (found !== undefined) return found;
