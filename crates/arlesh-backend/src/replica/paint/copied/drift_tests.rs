@@ -409,10 +409,34 @@ fn comparable(collection: &str, rows: &[String]) -> Vec<String> {
     out
 }
 
+/// Where the filled Project is pasted.
+#[derive(Clone, Copy)]
+enum Onto {
+    AnotherProject,
+    Itself,
+    /// With a second Project pasted first, into the filled one, which is then pasted into itself.
+    ItselfAfterAnother,
+}
+
 #[tokio::test]
 async fn what_is_told_ahead_is_what_the_write_makes() {
+    assert_told_as_made(Onto::AnotherProject).await;
+}
+
+/// A copy pasted into what it copies is told, and made, from the subtree as it stood.
+#[tokio::test]
+async fn several_copies_landing_in_one_of_them_are_told_as_they_are_made() {
+    assert_told_as_made(Onto::ItselfAfterAnother).await;
+}
+
+#[tokio::test]
+async fn what_is_told_ahead_of_a_paste_onto_itself_is_what_the_write_makes() {
+    assert_told_as_made(Onto::Itself).await;
+}
+
+async fn assert_told_as_made(onto: Onto) {
     let factory = replica::open_memory().await.expect("a database");
-    let (project, target) = {
+    let (project, target, outside) = {
         let mut db = factory.begin().await.expect("a session");
         let aspect = db
             .domains()
@@ -425,13 +449,22 @@ async fn what_is_told_ahead_is_what_the_write_makes() {
         let outside = domain(&mut db, DomainSubtype::Project, aspect).await;
         fill(&mut db, project, outside).await;
         db.commit().await.expect("committed");
-        (project, target)
+        match onto {
+            Onto::AnotherProject => (project, target, outside),
+            Onto::Itself | Onto::ItselfAfterAnother => (project, project, outside),
+        }
     };
     let before = load(&factory).await;
-    let steps = json!([{
-        "op": "duplicate", "kind": "project", "id": project,
-        "parent_kind": "project", "parent_id": target, "position": 3,
-    }]);
+    let pasted = |id: RowId, position: i64| {
+        json!({
+            "op": "duplicate", "kind": "project", "id": id,
+            "parent_kind": "project", "parent_id": target, "position": position,
+        })
+    };
+    let steps = Value::Array(match onto {
+        Onto::ItselfAfterAnother => vec![pasted(outside, 2), pasted(project, 3)],
+        Onto::AnotherProject | Onto::Itself => vec![pasted(project, 3)],
+    });
     let seed: RowId = "01890000-0000-7000-8000-0000000000aa"
         .parse()
         .expect("a seed");
@@ -440,12 +473,14 @@ async fn what_is_told_ahead_is_what_the_write_makes() {
     {
         let mut db = factory.begin().await.expect("a session");
         let steps = serde_json::from_value(steps).expect("steps");
-        with_seed(
+        let paste = with_seed(
             seed,
             gestures::run(&mut db, GestureName::Paste, steps, now()),
-        )
-        .await
-        .expect("a paste");
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(20), paste)
+            .await
+            .expect("the paste ends")
+            .expect("a paste");
         db.commit().await.expect("committed");
     }
     let after = load(&factory).await;
