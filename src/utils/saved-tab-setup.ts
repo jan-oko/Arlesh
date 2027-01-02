@@ -8,9 +8,8 @@ import { parseTabState } from "@/stores/tab-persistence";
 import type { FilterState } from "@/utils/filter-tree";
 import { habitGroupFlowId } from "@/utils/habit-collapse";
 import { PILL_DIMENSIONS, type ListFilterState } from "@/utils/list-filter";
-import { localNowIso } from "@/utils/local-now";
-import { currentDateIso } from "@/utils/scope-calendar";
-import { keyContaining, sameScopeKey, scopeKeyFrom } from "@/utils/scope-key";
+import { currentScopeKey, followableKind } from "@/utils/current-scope";
+import { sameScopeKey, scopeKeyFrom } from "@/utils/scope-key";
 import type { CanonicalKind } from "@/utils/scope-ref";
 
 /** A saved scope filter that opens on whatever day, week, month or season is current then. */
@@ -52,8 +51,6 @@ export interface SetupTab {
   state: TabState;
 }
 
-const CURRENT_KINDS: readonly CanonicalKind[] = ["day", "week", "month", "season"];
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -69,8 +66,15 @@ function parseObject(raw: string): Record<string, unknown> {
 
 function readScope(value: unknown): SavedScope {
   if (!isRecord(value) || value["kind"] !== "current") return scopeKeyFrom(value);
-  const scope = CURRENT_KINDS.find((kind) => kind === value["scope"]);
+  const scope = followableKind(value["scope"]);
   return scope === undefined ? null : { kind: "current", scope };
+}
+
+/** A tab's filter as a setup holds it: the scope as saved, and nothing of what the tab follows. */
+function savedFilter(filter: FilterState, planScope: SavedScope): SavedFilter {
+  const held: FilterState = { ...filter };
+  delete held.planScopeFollows;
+  return { ...held, planScope };
 }
 
 /** A stored setup, read as a restored tab is: what is missing or unknown reads as its default. */
@@ -79,7 +83,7 @@ export function readSetup(raw: string): SavedSetup {
   const { view, filter, listFilter, expandedHabitGroupIds } = parseTabState(source);
   const storedFilter = source["filter"];
   const planScope = readScope(isRecord(storedFilter) ? storedFilter["planScope"] : null);
-  return { view, filter: { ...filter, planScope }, listFilter, expandedHabitGroupIds };
+  return { view, filter: savedFilter(filter, planScope), listFilter, expandedHabitGroupIds };
 }
 
 /** The scope a tab stands on, as it would be saved if nothing were chosen. */
@@ -90,7 +94,7 @@ function tabScope({ planScope, planScopeFollows }: FilterState): SavedScope {
 /** A tab's state as a setup, read through the same reader a stored setup goes through. */
 function setupOf(state: TabState, planScope: SavedScope): SavedSetup {
   const { view, filter, listFilter, expandedHabitGroupIds } = parseTabState(state);
-  return { view, filter: { ...filter, planScope }, listFilter, expandedHabitGroupIds };
+  return { view, filter: savedFilter(filter, planScope), listFilter, expandedHabitGroupIds };
 }
 
 /** The filter fields a Saved Tab holds: all of them but the app-wide settings the views add. */
@@ -186,15 +190,10 @@ export function writeSetup(stored: string | null, tab: TabState, planScope: Save
   });
 }
 
-/** The day that holds `now`, by the 02:00 boundary on the local clock. */
-function today(now: Date): string {
-  return currentDateIso(new Date(`${localNowIso(now)}Z`));
-}
-
 /** The concrete key a saved scope opens on. */
 export function resolveScope(saved: SavedScope, now: Date): ScopeKey | null {
   if (saved === null || saved.kind !== "current") return saved;
-  return keyContaining(saved.scope, today(now));
+  return currentScopeKey(saved.scope, now);
 }
 
 /**
@@ -203,7 +202,7 @@ export function resolveScope(saved: SavedScope, now: Date): ScopeKey | null {
  */
 export function scopeChoiceFor(key: ScopeKey | null, now: Date): CurrentScope | null {
   if (key === null || key.kind === "part_of_day" || key.kind === "exact") return null;
-  return sameScopeKey(key, keyContaining(key.kind, today(now))) ? { kind: "current", scope: key.kind } : null;
+  return sameScopeKey(key, currentScopeKey(key.kind, now)) ? { kind: "current", scope: key.kind } : null;
 }
 
 /**

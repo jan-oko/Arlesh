@@ -553,3 +553,16 @@ describe("pins in a stored strip", () => {
     expect(strip?.activeTabId).toBe("one");
   });
 });
+
+describe("the scope a stored tab follows", () => {
+  const stored = (planScopeFollows: unknown) =>
+    parseTabState({ filter: { planScope: { kind: "week", date: "2026-12-27" }, planScopeFollows } }).filter;
+
+  it("is kept", () => {
+    expect(stored("week").planScopeFollows).toBe("week");
+  });
+
+  it.each(["fortnight", "part_of_day", "exact", 3, null])("is dropped when it is %s", (value) => {
+    expect("planScopeFollows" in stored(value)).toBe(false);
+  });
+});

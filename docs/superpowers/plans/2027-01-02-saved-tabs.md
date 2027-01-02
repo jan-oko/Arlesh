@@ -161,10 +161,13 @@ The renames in the ADR's *Names in the code*, and nothing else.
 
 ## Slice 6: following the current scope
 
-- **Files:** `src/stores/use-filter-store.ts` (picking
-  clears it), `tab-persistence.ts` (kept, and resolved on restore), `src/hooks/use-current-scopes.ts`
-  (new, mounted once in `App.tsx`), `src/components/ScopePicker/PlanScopeField.tsx` (its tooltip says the
-  scope follows).
+- **Files:** `src/utils/current-scope.ts` (new, pure: the current key of a kind, a filter moved on to
+  it, the time to the next turn of the day; apart from `saved-tab-setup.ts`, which imports
+  `tab-persistence.ts`), `src/stores/use-filter-store.ts` (picking clears it), `tab-persistence.ts` (kept,
+  and resolved on restore and on a move between windows), `src/hooks/use-current-scopes.ts` (new,
+  mounted once in `App.tsx`), `src/hooks/use-plan-scope-hint.ts` (new: the tooltip of both top bars says
+  the scope follows; `PlanScopeField` is unchanged). The hook waits at most a minute at a time and also
+  looks on focus: a suspended machine holds a timer back, and need not change the page's visibility.
 - It must not reach a filter rule: assert that `filterTree` gives one result with and without it, and
   strip it where the views build the board filter if the corpus types require it.
 - **Proof:** fake timers across 02:00 and a week's end, a window that slept through the boundary, a
@@ -180,6 +183,8 @@ The renames in the ADR's *Names in the code*, and nothing else.
   state and `base`), `PersistedTab.saved`, `src/hooks/use-saved-tabs.ts` (new: save, update, back, save as
   new, rename, remove, open, open in a new tab, and the two undos), `src/hooks/use-saved-tab-follow.ts`.
 - Applying a setup to an open tab writes its four stores in one pass and does not remount its view.
+- In a linked tab, picking the current scope of the saved kind sets `planScopeFollows` again (ADR
+  decision 5), so the dot goes. Slice 6 only clears it, having no link to read.
 - **Proof**
   - `saved-tab-link.test.ts`: matched, changed, renamed only, a place that is gone, several updates
     missed, the same row twice.

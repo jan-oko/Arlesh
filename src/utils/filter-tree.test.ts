@@ -860,3 +860,20 @@ describe("filterTreeWithFocus — the focus exemption", () => {
     expect(exemptedIds.has("goal-1")).toBe(true);
   });
 });
+
+describe("filterTree — a Plan scope that follows the current one", () => {
+  const week = { start_id: { kind: "week", date: "2026-12-27" }, end_id: { kind: "week", date: "2026-12-27" } } as const;
+  const tree = () =>
+    n("root", "domain", {}, [
+      n("task-in", "task", { status: "todo", timeScope: week }),
+      n("task-out", "task", { status: "todo" }),
+    ]);
+
+  it("narrows exactly as the same scope chosen outright does", () => {
+    const chosen = f({ statusMode: "plan", planScope: week.start_id });
+
+    const followed = filterTree(tree(), { ...chosen, planScopeFollows: "week" });
+
+    expect(ids(followed)).toEqual(ids(filterTree(tree(), chosen)));
+  });
+});

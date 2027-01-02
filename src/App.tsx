@@ -27,6 +27,7 @@ import PinnedTabConfirm from "@/components/PinnedTabConfirm/PinnedTabConfirm";
 import { usePushRegistration } from "@/hooks/use-push-registration";
 import { useOpenNotifiedTask } from "@/hooks/use-open-notified-task";
 import { useSystemBars } from "@/hooks/use-system-bars";
+import { useCurrentScopes } from "@/hooks/use-current-scopes";
 import { useCloseToTraySync } from "@/hooks/use-close-to-tray";
 import { useHasTouch } from "@/hooks/use-media-query";
 import { useThreeFingerTap } from "@/hooks/use-three-finger-tap";
@@ -78,6 +79,8 @@ export default function App() {
   // are no longer open.
   useTabInbox();
   useForgetClosedWindows();
+  // A tab on "always the current week" moves on by itself when the week turns.
+  useCurrentScopes();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

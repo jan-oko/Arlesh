@@ -210,7 +210,8 @@ are untouched. Beside it a new optional field, `planScopeFollows`, holds the kin
 - **Cleared** when the user picks or clears the scope. Picking the saved kind's current scope again in a
   linked tab sets it again, so the dot goes.
 - **Re-resolved** when the tab is restored, at 02:00, and when a sleeping window wakes
-  (`use-current-scopes`: one timer to the next boundary, plus `visibilitychange`).
+  (`use-current-scopes`: a timer to the next boundary that waits at most a minute at a time, since a
+  suspended machine holds it back, plus `visibilitychange` and window focus).
 - **On Update**, a scope equal to the saved *fixed* one stays fixed. Otherwise a current scope becomes
   *the current one*, as on a first save.
 

@@ -10,6 +10,7 @@ import type { TabState } from "@/stores/tab-stores";
 import { DEFAULT_TAB_STATE } from "@/stores/tab-stores";
 import { mergeFilterDefaults } from "@/stores/persist-merge";
 import { scopeKeyFrom } from "@/utils/scope-key";
+import { followableKind, followCurrent } from "@/utils/current-scope";
 import { upgradeStoredNodeKey, upgradeStoredTagId } from "@/utils/legacy-row-id";
 import { pinnedFirst } from "@/utils/pinned-tabs";
 import { BOOTSTRAP_WINDOW_LABEL } from "@/api/window-label";
@@ -138,7 +139,7 @@ const RESTORED_LIST_FILTER_FALLBACK: ListFilterState = { ...DEFAULT_LIST_FILTER,
  * A stored mindmap filter, with every field this build knows about present. The Plan preset's
  * scope is read back through the key's own validator, so a malformed one narrows nothing rather
  * than reaching the filter; how it matches is an app-wide setting, never the tab's, so a stored one
- * is dropped.
+ * is dropped. The kind of current scope the tab follows is kept only if it is one that can be.
  */
 function readFilterState(value: unknown): FilterState {
   const merged: FilterState = { ...mergeFilterDefaults(value, RESTORED_FILTER_FALLBACK) };
@@ -146,11 +147,14 @@ function readFilterState(value: unknown): FilterState {
   delete merged.startHidesCheckedWaits;
   delete merged.startShowsStarted;
   delete merged.doShowsStarted;
+  const follows = followableKind(merged.planScopeFollows);
+  delete merged.planScopeFollows;
   return {
     ...merged,
     statusMode: readStatusMode(merged.statusMode),
     planScope: scopeKeyFrom(merged.planScope),
     tagFilters: readTagFilters(merged.tagFilters),
+    ...(follows === undefined ? {} : { planScopeFollows: follows }),
   };
 }
 
@@ -200,6 +204,12 @@ export function parseTabState(value: unknown): TabState {
   };
 }
 
+/** A tab's stored state as it opens: a scope it follows is moved on to the current one. */
+function openedTabState(value: unknown): TabState {
+  const state = parseTabState(value);
+  return { ...state, filter: followCurrent(state.filter, new Date()) };
+}
+
 /** One tab as it comes back out of storage, or off a `tab-moved` event. `null` if it is neither. */
 export function parsePersistedTab(value: unknown): PersistedTab | null {
   if (!isRecord(value)) return null;
@@ -212,7 +222,7 @@ export function parsePersistedTab(value: unknown): PersistedTab | null {
     title: readString(value["title"]),
     customTitle: readString(value["customTitle"]),
     pinned: value["pinned"] === true,
-    state: parseTabState(value["state"]),
+    state: openedTabState(value["state"]),
   };
 }
 

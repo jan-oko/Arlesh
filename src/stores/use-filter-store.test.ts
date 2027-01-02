@@ -70,3 +70,20 @@ describe("switch setters", () => {
     expect({ archivedMode, backlogMode, privateMode }).toEqual({ archivedMode: "exclude", backlogMode: "include", privateMode: true });
   });
 });
+
+describe("a scope that follows the current one", () => {
+  const week = { kind: "week", date: "2026-12-27" } as const;
+
+  it.each([
+    ["another scope", { kind: "week", date: "2026-12-13" } as const],
+    ["the same scope", week],
+    ["no scope", null],
+  ])("stops following once the user picks %s", (_name, scope) => {
+    useFilterStore.setState({ filter: { ...DEFAULT_FILTER, planScope: week, planScopeFollows: "week" } });
+
+    useFilterStore.getState().setPlanScope(scope);
+
+    expect(useFilterStore.getState().filter).toEqual({ ...DEFAULT_FILTER, planScope: scope });
+    expect("planScopeFollows" in useFilterStore.getState().filter).toBe(false);
+  });
+});
