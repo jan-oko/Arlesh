@@ -57,6 +57,7 @@
 }
 
 .result {
+  composes: pointed from "@/styles/option-looks.module.css";
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -69,17 +70,8 @@
   font-size: var(--text-sm);
 }
 
-/* The keyboard's highlight. Hover is a fainter wash and nothing else, and only where there is a
-   mouse, so a tap leaves none behind; a highlighted row keeps its own look under the pointer. */
-@media (hover: hover) {
-  .result:hover {
-    background: color-mix(in srgb, var(--surface-hover) 50%, transparent);
-  }
-}
-
-.active,
-.active:hover {
-  background: var(--surface-hover);
+.active {
+  composes: highlighted from "@/styles/option-looks.module.css";
 }
 
 .empty {

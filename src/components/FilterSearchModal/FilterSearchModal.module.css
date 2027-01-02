@@ -53,7 +53,6 @@
 
 .active {
   composes: active from "../SearchModalShell/SearchModalShell.module.css";
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .label {

@@ -46,6 +46,7 @@
 }
 
 .item {
+  composes: pointed from "@/styles/option-looks.module.css";
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -61,7 +62,7 @@
 }
 
 .itemHighlighted {
-  background: var(--node-bg-hover);
+  composes: highlighted from "@/styles/option-looks.module.css";
 }
 
 .chord {

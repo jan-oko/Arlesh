@@ -66,4 +66,31 @@ describe("Select", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onChange).toHaveBeenCalledWith("plan");
   });
+
+  describe("the mouse and the keyboard's highlight", () => {
+    function open() {
+      const onChange = vi.fn();
+      render(<Select value="plan" options={OPTIONS} onChange={onChange} ariaLabel="Status" />);
+      fireEvent.click(screen.getByRole("button", { name: /Status/i }));
+      const option = (name: string) => screen.getByRole("option", { name });
+      return { onChange, option };
+    }
+
+    it("keeps the current value highlighted while another is hovered, and Enter takes it", () => {
+      const { onChange, option } = open();
+      fireEvent.mouseEnter(option("Start"));
+      expect(option("Plan").className).toContain("optionHighlighted");
+      expect(option("Start").className).not.toContain("optionHighlighted");
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith("plan");
+    });
+
+    it("moves with the arrows from the keyboard's highlight, whatever is hovered", () => {
+      const { onChange, option } = open();
+      fireEvent.mouseEnter(option("All"));
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith("start");
+    });
+  });
 });

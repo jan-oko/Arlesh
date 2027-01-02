@@ -111,7 +111,6 @@ export default function Select({ value, options, onChange, ariaLabel, title }: P
                 aria-disabled={option.disabled === true ? true : undefined}
                 title={option.title}
                 className={`${styles.option}${i === highlighted ? ` ${styles.optionHighlighted}` : ""}${option.value === value ? ` ${styles.optionSelected}` : ""}${option.disabled === true ? ` ${styles.optionDisabled}` : ""}`}
-                onMouseEnter={() => setHighlighted(i)}
                 onClick={() => {
                   if (option.disabled === true) return;
                   onChange(option.value);
