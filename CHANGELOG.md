@@ -27,6 +27,11 @@ Releases are cut by merging `dev` into `master`; entries for the next release co
   Escape now cancels a pending cut first, and deselects on the next press.
 
 ### Changed
+- **The mouse no longer moves the highlight in searches and menus.** In Ctrl+O, Ctrl+F, the
+  dependency picker (D), the Filter menu's searches, the dropdowns and the Steps View's add menu,
+  only the arrow keys move the highlight, so a pointer resting over a list picks nothing. Hovering
+  marks an option more faintly; a click still acts on the option clicked.
+
 - **Flow items are marked as such.** A task, goal, commitment or wait inside a Flow now carries a
   little Flow icon above its own, or the Habit icon when the Flow is a Habit.
 

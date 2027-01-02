@@ -28,8 +28,8 @@ interface Props {
  * and Expectations it may be made to depend on.
  *
  * It searches as `Ctrl+O` does — nothing until you type, titles in any case, a shared title told
- * apart by its parent path. **↑ ↓** move the highlight, **Enter** or a click adds the highlighted
- * one, **Esc** or a click outside closes and writes nothing. It holds the keyboard while it is
+ * apart by its parent path. **↑ ↓** move the highlight, **Enter** adds the highlighted one and a
+ * click the one clicked, **Esc** or a click outside closes and writes nothing. It holds the keyboard while it is
  * open, so the view's own letters stay quiet.
  */
 export default function QuickDependencyPicker({ target, anchorAttribute, onPick, onClose }: Props) {
@@ -130,7 +130,6 @@ export default function QuickDependencyPicker({ target, anchorAttribute, onPick,
               aria-selected={index === highlighted}
               className={`${styles.result}${index === highlighted ? ` ${styles.active}` : ""}`}
               onMouseDown={(event) => { event.preventDefault(); pick(index); }}
-              onMouseEnter={() => setActive(index)}
             >
               <span className={styles.label}>
                 <span className={styles.title}>{candidate.title}</span>

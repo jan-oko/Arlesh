@@ -57,6 +57,7 @@
 }
 
 .result {
+  composes: pointed from "@/styles/option-looks.module.css";
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -69,9 +70,8 @@
   font-size: var(--text-sm);
 }
 
-.result:hover,
 .active {
-  background: var(--surface-hover);
+  composes: highlighted from "@/styles/option-looks.module.css";
 }
 
 .empty {

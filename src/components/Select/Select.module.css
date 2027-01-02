@@ -54,6 +54,7 @@
 }
 
 .option {
+  composes: pointed from "@/styles/option-looks.module.css";
   background: none;
   border: none;
   color: var(--text-primary);
@@ -66,7 +67,7 @@
 }
 
 .optionHighlighted {
-  background: var(--node-bg-hover);
+  composes: highlighted from "@/styles/option-looks.module.css";
 }
 
 .optionSelected {

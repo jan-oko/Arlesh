@@ -90,7 +90,6 @@ export default function StepCreateMenu({ kinds, onCreate }: Props) {
                 type="button"
                 role="menuitem"
                 className={`${styles.item}${index === highlighted ? ` ${styles.itemHighlighted}` : ""}`}
-                onMouseEnter={() => setHighlighted(index)}
                 onClick={() => choose(kind)}
               >
                 <span>{t(`nodeKinds:${kind}`)}</span>

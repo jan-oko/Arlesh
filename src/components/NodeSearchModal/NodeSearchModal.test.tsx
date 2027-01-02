@@ -137,6 +137,36 @@ describe("NodeSearchModal", () => {
     expect(onSelect).toHaveBeenCalledWith("task-3");
   });
 
+  describe("the mouse and the keyboard's highlight", () => {
+    const box = () => screen.getByRole("textbox");
+    const row = (title: string) => {
+      const found = screen.getByText(title).closest("li");
+      if (found === null) throw new Error("no row");
+      return found;
+    };
+
+    it("keeps the first result highlighted while another is hovered, and Enter takes it", () => {
+      const onSelect = vi.fn();
+      render(<NodeSearchModal nodes={NODES} onSelect={onSelect} onClose={vi.fn()} />);
+      fireEvent.change(box(), { target: { value: "ship" } });
+      fireEvent.mouseEnter(row("Ship the newsletter"));
+      expect(row("Ship MVP").className).toContain("active");
+      expect(row("Ship the newsletter").className).not.toContain("active");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(onSelect).toHaveBeenCalledWith("goal-1");
+    });
+
+    it("moves with the arrows from the keyboard's highlight, whatever is hovered", () => {
+      const onShowCard = vi.fn();
+      render(<NodeSearchModal nodes={NODES} onSelect={vi.fn()} onClose={vi.fn()} onShowCard={onShowCard} />);
+      fireEvent.change(box(), { target: { value: "s" } });
+      fireEvent.mouseEnter(row("Ship the newsletter"));
+      fireEvent.keyDown(box(), { key: "ArrowDown" });
+      fireEvent.keyDown(box(), { code: "KeyS", key: "s", altKey: true });
+      expect(onShowCard).toHaveBeenCalledWith("task-2");
+    });
+  });
+
   it("closes on Escape", () => {
     const onClose = vi.fn();
     render(<NodeSearchModal nodes={NODES} onSelect={vi.fn()} onClose={onClose} />);
